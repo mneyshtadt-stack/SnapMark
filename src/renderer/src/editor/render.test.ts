@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
 import { drawOp, nextStep, render, type Op } from './render'
-import { keyName, parseConfig, DEFAULT_KEYS } from '../../../shared/keys'
+import { isNewer, keyName, parseConfig, DEFAULT_KEYS } from '../../../shared/keys'
 
 const blank = () => {
   const c = createCanvas(200, 200)
@@ -60,5 +60,13 @@ describe('keys', () => {
     expect(c.edit).toEqual([0, 44])
     expect(c.widget.visible).toBe(true)
     expect(parseConfig('{"edit":[0,999]}').edit).toEqual(DEFAULT_KEYS.edit)
+    expect(parseConfig(null).widget.style).toBe('round')
+    expect(parseConfig('{"widget":{"style":"bar"}}').widget.style).toBe('bar')
+    expect(parseConfig('{"widget":{"style":"huge"}}').widget.style).toBe('round')
+  })
+  it('compares versions', () => {
+    expect(isNewer('2.10.0', '2.9.1')).toBe(true)
+    expect(isNewer('2.2.0', '2.2.0')).toBe(false)
+    expect(isNewer('2.1.1', '2.2.0')).toBe(false)
   })
 })

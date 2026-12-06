@@ -8,8 +8,88 @@ const ITEMS = [
   { action: 'hide', label: 'Hide', hint: 'Show again from the tray icon' }
 ] as const
 
-/** Round floating button: click = region capture, drag = move, hover = menu. */
 export default function Widget() {
+  const style = new URLSearchParams(location.search).get('style')
+  return style === 'bar' ? <Bar /> : style === 'edge' ? <Edge /> : <Round />
+}
+
+/** Thin tab docked at the top edge; slides out into the bar while the mouse is on it. */
+function Edge() {
+  const [open, setOpen] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  const held = useRef(false)
+  const set = (v: boolean, ms: number) => {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(async () => {
+      await window.snap.widgetExpand(v)
+      setOpen(v)
+    }, ms)
+  }
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  return (
+    <div
+      className="flex h-full flex-col justify-end"
+      onMouseEnter={() => set(true, 120)}
+      onMouseLeave={() => !held.current && set(false, 600)}
+      // while the handle is held (dragging), stay open even if the pointer strays below the bar
+      onPointerDownCapture={() => (held.current = true)}
+      onPointerUpCapture={(e) => {
+        held.current = false
+        const inside = e.clientX >= 0 && e.clientY >= 0 && e.clientX < innerWidth && e.clientY < innerHeight
+        if (!inside) set(false, 600)
+      }}
+    >
+      {open ? (
+        <Bar onAct={() => set(false, 0)} />
+      ) : (
+        // the window pokes above the screen; only its bottom 14 px (this tab, = TAB.height in main) are on screen
+        <div className="grid h-[14px] place-items-center rounded-b-lg bg-[#1f6feb] shadow-[0_1px_4px_rgba(0,0,0,.45)]" title="SnapMark: point here">
+          <div className="h-[3px] w-8 rounded-full bg-white/70" />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Floating always-on-top capture bar. The handle on the left drags it. */
+function Bar({ onAct }: { onAct?: () => void }) {
+  const b = 'rounded px-2.5 py-1 text-[13px] text-white hover:bg-white/20'
+  const dragging = useRef(false)
+  return (
+    <div className="flex h-full items-center gap-0.5 rounded-lg bg-[#1f2328]/90 px-1.5 shadow-lg select-none">
+      {/* same cursor-tracking drag as the round button (main keeps it on screen) */}
+      <span
+        className="mr-1 cursor-move px-1 text-white/40"
+        title="Drag to move"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          dragging.current = true
+          window.snap.widgetDrag('start', e.clientX, e.clientY) // the bar sits at the window's top-left
+        }}
+        onPointerMove={(e) => dragging.current && window.snap.widgetDrag('move')}
+        onPointerUp={() => {
+          if (dragging.current) window.snap.widgetDrag('end')
+          dragging.current = false
+        }}
+        onLostPointerCapture={() => {
+          if (dragging.current) window.snap.widgetDrag('end')
+          dragging.current = false
+        }}
+      >
+        ⋮⋮
+      </span>
+      {ITEMS.map((i) => (
+        <button key={i.action} className={b} title={i.hint} onClick={() => (onAct?.(), window.snap.widget(i.action))}>
+          {i.action === 'settings' ? '⚙' : i.action === 'hide' ? '✕' : i.action === 'full' ? 'Full' : i.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Round floating button: click = region capture, drag = move, hover = menu. */
+function Round() {
   const [open, setOpen] = useState(false)
   const [dir, setDir] = useState({ up: false, left: false })
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)

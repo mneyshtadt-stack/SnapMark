@@ -3,8 +3,13 @@ export type Hotkey = [number, number]
 export interface Config {
   edit: Hotkey
   quick: Hotkey
-  widget: { visible: boolean; x?: number; y?: number }
+  widget: { visible: boolean; style: WidgetStyle; x?: number; y?: number }
 }
+
+/** round = floating button with hover menu; bar = row of buttons with a drag handle;
+ *  edge = that bar hidden as a thin tab at the top of the screen, sliding out on hover. */
+export type WidgetStyle = 'round' | 'bar' | 'edge'
+export const isWidgetStyle = (v: unknown): v is WidgetStyle => v === 'round' || v === 'bar' || v === 'edge'
 
 export const DEFAULT_KEYS: { edit: Hotkey; quick: Hotkey } = { edit: [0, 44], quick: [2, 44] }
 
@@ -26,10 +31,19 @@ export function parseConfig(text: string | null): Config {
     quick: isKey(d.quick) ? d.quick : DEFAULT_KEYS.quick,
     widget: {
       visible: w.visible !== false,
+      style: isWidgetStyle(w.style) ? w.style : 'round',
       x: Number.isFinite(w.x) ? w.x : undefined,
       y: Number.isFinite(w.y) ? w.y : undefined
     }
   }
+}
+
+/** True when version a ("2.10.0") is later than b ("2.9.1"). */
+export function isNewer(a: string, b: string): boolean {
+  const pa = a.split('.').map(Number)
+  const pb = b.split('.').map(Number)
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0)
+  return false
 }
 
 const NAMES: Record<number, string> = {

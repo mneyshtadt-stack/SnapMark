@@ -1,11 +1,13 @@
 import {
-  app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray,
+  app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, nativeImage, net, Notification, screen, shell, Tray,
   type Display, type NativeImage
 } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import { basename, join } from 'node:path'
-import { keyName, parseConfig, type Config } from '../shared/keys'
+import { isNewer, isWidgetStyle, keyName, parseConfig, type Config, type WidgetStyle } from '../shared/keys'
+
+const RELEASES = 'https://github.com/mneyshtadt-stack/SnapMark/releases'
 
 app.setPath('userData', join(app.getPath('appData'), 'SnapMark')) // same folder as v1, so config.json carries over
 app.setAppUserModelId('com.snapmark.app')
@@ -32,9 +34,10 @@ const notify = (body: string) => new Notification({ title: 'SnapMark', body }).s
 const copyPng = (png: Buffer) =>
   clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })])
 
-function load(win: BrowserWindow, view: string) {
-  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) win.loadURL(`${process.env.ELECTRON_RENDERER_URL}?view=${view}`)
-  else win.loadFile(join(__dirname, '../renderer/index.html'), { query: { view } })
+function load(win: BrowserWindow, view: string, extra: Record<string, string> = {}) {
+  const query = { view, ...extra }
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) win.loadURL(`${process.env.ELECTRON_RENDERER_URL}?${new URLSearchParams(query)}`)
+  else win.loadFile(join(__dirname, '../renderer/index.html'), { query })
 }
 
 // ---------- hotkeys (native/hotkey-helper.exe: low-level keyboard hook that can override PrintScreen) ----------
@@ -259,11 +262,14 @@ function openEditor(image: NativeImage, file: string) {
 function openSettings() {
   if (settings) return settings.focus()
   settings = new BrowserWindow({
-    width: 440, height: 230, resizable: false, minimizable: false, maximizable: false, alwaysOnTop: true,
-    title: 'SnapMark hotkeys', icon: resource('icon.ico'), autoHideMenuBar: true, webPreferences: { preload: PRELOAD }
+    width: 520, height: 630, useContentSize: true, resizable: false, minimizable: false, maximizable: false, alwaysOnTop: true,
+    title: 'SnapMark settings', icon: resource('icon.ico'), autoHideMenuBar: true, webPreferences: { preload: PRELOAD }
   })
   const id = settings.webContents.id
-  startData.set(id, { edit: config.edit, quick: config.quick, login: app.getLoginItemSettings().openAtLogin })
+  startData.set(id, {
+    edit: config.edit, quick: config.quick, login: app.getLoginItemSettings().openAtLogin, widgetStyle: config.widget.style,
+    version: app.getVersion()
+  })
   tell('pause') // so the current hotkeys can be typed into the boxes
   settings.on('closed', () => {
     startData.delete(id)
@@ -285,26 +291,74 @@ const MENU = { width: 150, height: 5 * 36 + 12 }
 let widgetPos = { x: 0, y: 0 }
 let dragOrigin = { x: 0, y: 0 }
 
+// bar style: fixed size, moved by its CSS drag handle.
+// edge style: the same bar docked at the top of the screen, shrunk to a thin TAB until the mouse comes near.
+const BAR = { width: 290, height: 44 }
+const TAB = { width: 140, height: 14 }
+// Windows keeps windows at least ~37 DIP tall, so the tab window pokes up above the screen top
+// and only its bottom TAB.height shows (the renderer draws the tab at the window's bottom).
+
+/** Keeps the widget wholly inside the work area of the display it is (mostly) on; edge style docks to its top. */
+function fit(x: number, y: number) {
+  const s = config.widget.style === 'round' ? { width: BTN, height: BTN } : BAR
+  const a = screen.getDisplayNearestPoint({ x: Math.round(x + s.width / 2), y: Math.round(y + s.height / 2) }).workArea
+  return {
+    x: Math.round(Math.min(Math.max(x, a.x), a.x + a.width - s.width)),
+    y: config.widget.style === 'edge' ? a.y : Math.round(Math.min(Math.max(y, a.y), a.y + a.height - s.height))
+  }
+}
+
+/** Puts the widget back at a valid spot: after a monitor/resolution change, or from the tray ("Reset"). */
+function placeWidget(reset = false) {
+  if (!widget) return
+  const wa = screen.getPrimaryDisplay().workArea
+  const def = config.widget.style === 'edge'
+    ? { x: wa.x + (wa.width - BAR.width) / 2, y: wa.y }
+    : { x: wa.x + wa.width - (config.widget.style === 'round' ? BTN : BAR.width) - 24, y: wa.y + wa.height * 0.4 }
+  widgetPos = fit(reset ? def.x : widgetPos.x, reset ? def.y : widgetPos.y)
+  ;[config.widget.x, config.widget.y] = [widgetPos.x, widgetPos.y]
+  saveConfig()
+  if (config.widget.style === 'edge') collapseToTab(widget)
+  else widget.setBounds({ ...widgetPos, ...(config.widget.style === 'round' ? { width: BTN, height: BTN } : BAR) })
+}
+
+function collapseToTab(w: BrowserWindow) {
+  const x = Math.round(widgetPos.x + (BAR.width - TAB.width) / 2)
+  w.setBounds({ x, y: widgetPos.y, ...TAB })
+  const h = w.getBounds().height
+  if (h > TAB.height) w.setPosition(x, widgetPos.y - (h - TAB.height))
+}
+
 function createWidget() {
   const wa = screen.getPrimaryDisplay().workArea
+  const { style } = config.widget
+  const size = style === 'round' ? { width: BTN, height: BTN } : BAR
   let { x, y } = config.widget
   if (x === undefined || y === undefined || !onScreen(x, y)) {
-    x = wa.x + wa.width - BTN - 24
+    x = style === 'edge' ? Math.round(wa.x + (wa.width - BAR.width) / 2) : wa.x + wa.width - size.width - 24
     y = Math.round(wa.y + wa.height * 0.4)
   }
+  ;({ x, y } = fit(x, y))
   widgetPos = { x, y }
-  widget = new BrowserWindow({
-    x, y, width: BTN, height: BTN, frame: false, transparent: true, resizable: false, maximizable: false,
+  const w = (widget = new BrowserWindow({
+    x, y, ...size, frame: false, transparent: true, resizable: false, maximizable: false,
     minimizable: false, skipTaskbar: true, show: false, hasShadow: false, focusable: false,
+    thickFrame: false, minWidth: 1, minHeight: 1, // else Windows' minimum window height (~37 DIP) swallows the thin edge tab
     webPreferences: { preload: PRELOAD }
-  })
-  widget.setAlwaysOnTop(true, 'floating')
-  widget.once('ready-to-show', () => config.widget.visible && widget!.showInactive())
-  load(widget, 'widget')
+  }))
+  if (style === 'edge') collapseToTab(w)
+  w.setAlwaysOnTop(true, 'screen-saver') // highest level: stays above other always-on-top windows
+  w.once('ready-to-show', () => config.widget.visible && w.showInactive())
+  load(w, 'widget', { style })
 }
 
 ipcMain.handle('widget-expand', (_e, open: boolean) => {
   if (!widget) return { up: false, left: false }
+  if (config.widget.style === 'edge') {
+    if (open) widget.setBounds({ ...widgetPos, ...BAR })
+    else collapseToTab(widget)
+    return { up: false, left: false }
+  }
   const { x, y } = widgetPos
   if (!open) {
     widget.setBounds({ x, y, width: BTN, height: BTN })
@@ -327,15 +381,11 @@ ipcMain.handle('widget-expand', (_e, open: boolean) => {
 ipcMain.on('widget-drag', (_e, phase: 'start' | 'move' | 'end', grabX = 0, grabY = 0) => {
   if (!widget) return
   const c = screen.getCursorScreenPoint()
-  if (phase === 'start') dragOrigin = { x: grabX, y: grabY }
+  if (phase === 'start') dragOrigin = { x: Math.round(grabX), y: Math.round(grabY) }
   else {
     // 'end' moves too: the last pointermove can be coalesced away before the release
-    const wa = screen.getDisplayNearestPoint(c).workArea
-    widgetPos = {
-      x: Math.min(Math.max(c.x - dragOrigin.x, wa.x), wa.x + wa.width - BTN),
-      y: Math.min(Math.max(c.y - dragOrigin.y, wa.y), wa.y + wa.height - BTN)
-    }
-    widget.setBounds({ ...widgetPos, width: BTN, height: BTN })
+    widgetPos = fit(c.x - dragOrigin.x, c.y - dragOrigin.y) // never off screen; edge stays docked
+    widget.setBounds({ ...widgetPos, ...(config.widget.style === 'round' ? { width: BTN, height: BTN } : BAR) })
     if (phase === 'end') {
       config.widget.x = widgetPos.x
       config.widget.y = widgetPos.y
@@ -349,29 +399,66 @@ function setWidgetVisible(v: boolean) {
   saveConfig()
   if (v) widget?.showInactive()
   else widget?.hide()
-  updateTray()
 }
 
-function updateTray() {
-  tray?.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: `Capture + edit\t${keyName(config.edit)}`, click: () => capture('edit') },
-      { label: `Quick capture\t${keyName(config.quick)}`, click: () => capture('quick') },
-      { label: 'Full screen', click: () => capture('edit', true) },
-      { type: 'separator' },
-      { label: 'Show widget', type: 'checkbox', checked: config.widget.visible, click: (i) => setWidgetVisible(i.checked) },
-      { label: 'Hotkey settings...', click: openSettings },
-      { label: 'Open library folder', click: () => (fs.mkdirSync(LIBRARY, { recursive: true }), shell.openPath(LIBRARY)) },
-      {
-        label: 'Start at sign-in', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
-        click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked })
-      },
-      { type: 'separator' },
-      { label: 'Quit SnapMark', click: () => app.quit() }
-    ])
-  )
+// Tray right-click: SnapMark's own menu window (the design), not a native Menu.
+// Opens above the tray icon, closes when it loses focus or an item is picked.
+let trayMenu: BrowserWindow | null = null
+const TRAY_MENU = { width: 316, height: 478 } // 300 x 462 menu + 8 px for its shadow
+
+function openTrayMenu() {
+  trayMenu?.destroy()
+  const c = screen.getCursorScreenPoint()
+  const a = screen.getDisplayNearestPoint(c).workArea
+  const x = Math.min(Math.max(c.x - TRAY_MENU.width + 8, a.x), a.x + a.width - TRAY_MENU.width)
+  const y = c.y - TRAY_MENU.height >= a.y ? Math.min(c.y, a.y + a.height) - TRAY_MENU.height : Math.max(c.y, a.y)
+  const m = (trayMenu = new BrowserWindow({
+    x, y, ...TRAY_MENU, useContentSize: true, frame: false, transparent: true, resizable: false, movable: false,
+    minimizable: false, maximizable: false, skipTaskbar: true, show: false, hasShadow: false, alwaysOnTop: true,
+    thickFrame: false, webPreferences: { preload: PRELOAD }
+  }))
+  m.setAlwaysOnTop(true, 'pop-up-menu')
+  startData.set(m.webContents.id, {
+    version: app.getVersion(), edit: keyName(config.edit), quick: keyName(config.quick),
+    widget: config.widget.visible, style: config.widget.style, login: app.getLoginItemSettings().openAtLogin
+  })
+  const id = m.webContents.id
+  m.on('blur', () => !m.isDestroyed() && m.close())
+  m.on('closed', () => {
+    startData.delete(id)
+    if (trayMenu === m) trayMenu = null
+  })
+  m.once('ready-to-show', () => (m.show(), m.focus()))
+  load(m, 'traymenu')
 }
 
+function setWidgetStyle(style: WidgetStyle) {
+  if (style === config.widget.style) return
+  config.widget.style = style
+  saveConfig()
+  // the styles differ in size and drag handling, so rebuild the window at the same spot
+  widget?.destroy()
+  createWidget()
+}
+
+ipcMain.on('tray-menu', (_e, action: string, value?: unknown) => {
+  const close = () => trayMenu?.close()
+  if (action === 'edit' || action === 'quick' || action === 'full') {
+    close()
+    // let the menu vanish before the screen is frozen for the capture
+    setTimeout(() => (action === 'full' ? capture('edit', true) : capture(action)), 150)
+  } else if (action === 'widget') setWidgetVisible(value === true)
+  else if (action === 'style' && isWidgetStyle(value)) {
+    setWidgetStyle(value)
+    setWidgetVisible(true)
+  } else if (action === 'reset') (close(), placeWidget(true), setWidgetVisible(true))
+  else if (action === 'library') (close(), fs.mkdirSync(LIBRARY, { recursive: true }), shell.openPath(LIBRARY))
+  else if (action === 'settings') (close(), openSettings())
+  else if (action === 'login') {
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: value === true })
+  } else if (action === 'quit') app.quit()
+  else if (action === 'close') close()
+})
 // ---------- IPC from views ----------
 
 ipcMain.handle('init', (e) => startData.get(e.sender.id))
@@ -391,15 +478,30 @@ ipcMain.handle('write-image', (e, path: string, dataUrl: string) => {
   if (!m) throw new Error('Not an image')
   fs.writeFileSync(path, Buffer.from(m[2], 'base64'))
 })
-ipcMain.handle('save-settings', (_e, s: { edit: unknown; quick: unknown; login: unknown }) => {
-  const parsed = parseConfig(JSON.stringify({ edit: s.edit, quick: s.quick }))
+ipcMain.handle('save-settings', (_e, s: { edit: unknown; quick: unknown; login: unknown; widgetStyle: unknown }) => {
+  const parsed = parseConfig(JSON.stringify({ edit: s.edit, quick: s.quick, widget: { style: s.widgetStyle } }))
   config = { ...config, edit: parsed.edit, quick: parsed.quick }
+  setWidgetStyle(parsed.widget.style)
   saveConfig()
   sendKeys()
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: s.login === true })
-  updateTray()
   settings?.close()
 })
+// About box: latest GitHub release vs this build. Installing stays manual (download the setup from Releases).
+ipcMain.handle('check-update', async () => {
+  try {
+    const r = await net.fetch('https://api.github.com/repos/mneyshtadt-stack/SnapMark/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'SnapMark' }
+    })
+    if (!r.ok) return { error: `GitHub answered ${r.status}` }
+    const latest = String(((await r.json()) as { tag_name?: string }).tag_name ?? '').replace(/^v/, '')
+    return { latest, newer: isNewer(latest, app.getVersion()) }
+  } catch {
+    return { error: 'No connection to GitHub' }
+  }
+})
+ipcMain.on('open-releases', () => shell.openExternal(`${RELEASES}/latest`))
+
 ipcMain.on('widget', (_e, action: string) => {
   if (action === 'edit') capture('edit')
   else if (action === 'full') capture('edit', true)
@@ -422,8 +524,13 @@ else {
     tray = new Tray(resource('icon.ico'))
     tray.setToolTip('SnapMark')
     tray.on('click', () => capture('edit'))
-    updateTray()
+    tray.on('right-click', openTrayMenu)
     createWidget()
     startHelper()
+    // monitor unplugged, resolution or scaling changed: pull the widget back on screen
+    for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const)
+      screen.on(ev as 'display-added', () => setTimeout(() => placeWidget(), 500))
+    // other apps can claim topmost too (e.g. after a full-screen window); keep the widget above them
+    setInterval(() => widget?.isVisible() && widget.moveTop(), 2000)
   })
 }
