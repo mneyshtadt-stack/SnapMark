@@ -66,10 +66,19 @@ Example workflow (once presets exist):
 Create a preset for a fixed 1200 x 800 pixel region, configure cursor inclusion if needed, assign a shortcut, and open each capture in SnapMark Editor.
 
 ============================================================
-2. SNAPMARK EDITOR – IMAGE EDITING FUNCTIONALITY
+2. SNAPFORGE (SNAPMARK EDITOR) – IMAGE EDITING FUNCTIONALITY
 ============================================================
 
-SnapMark Editor is the workspace for annotating, editing, enhancing, combining, organizing, and exporting screenshots and other images.
+SnapForge is SnapMark's editor: the workspace for annotating, editing, enhancing, combining, organizing, and exporting screenshots and other images. Below, "SnapMark Editor" means SnapForge.
+
+SNAPFORGE AT A GLANCE (version 2.3.0)
+Open it: Capture + edit (PrintScreen), the widget's SnapForge button, the tray menu (Open last capture / Open image in SnapForge), the recent-captures strip, or SnapMark.exe --edit <image>.
+Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, ellipse, line, solid fill), Stamp (K), Highlight (H), Blur (B), Step (S), Pen (P), Crop (X).
+Objects: click to select, drag to move, Delete to remove, double-click text or a callout to edit it, restyle from the properties panel.
+Properties panel: 12 quick styles, 10 colours plus a colour picker, size 1-20, opacity 10-100%, shape type and fill, stamp symbol.
+Keys: Ctrl+Z undo, Ctrl+Y redo, Ctrl+C copy all, Ctrl+S save as PNG/JPG, Ctrl+wheel or Ctrl+plus/minus zoom, Ctrl+0 fit, Ctrl+1 actual size, Esc deselect.
+Bottom bar: recent captures (hide/show), zoom, image size in pixels.
+Next on the roadmap: resize and rotate objects, multi-select, arrange order, copy/paste annotations, editable project files, magnify, spotlight, borders and shadow, resize/rotate image, OCR (Grab Text).
 
 2.1 Annotation and markup tools
 
