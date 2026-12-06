@@ -1,0 +1,18 @@
+import { contextBridge, ipcRenderer } from 'electron'
+
+const api = {
+  /** View-specific start data that main prepared for this window. */
+  init: () => ipcRenderer.invoke('init'),
+  pickRegion: (r: { x: number; y: number; width: number; height: number }) => ipcRenderer.send('pick', { type: 'region', ...r }),
+  pickWindow: (x: number, y: number) => ipcRenderer.send('pick', { type: 'window', x, y }),
+  pickFull: () => ipcRenderer.send('pick', { type: 'full' }),
+  pickCancel: () => ipcRenderer.send('pick', { type: 'cancel' }),
+  copy: (dataUrl: string) => ipcRenderer.invoke('copy', dataUrl),
+  saveDialog: (defaultPath: string): Promise<string | null> => ipcRenderer.invoke('save-dialog', defaultPath),
+  writeImage: (path: string, dataUrl: string) => ipcRenderer.invoke('write-image', path, dataUrl),
+  saveSettings: (s: { edit: [number, number]; quick: [number, number]; login: boolean }) => ipcRenderer.invoke('save-settings', s),
+  widget: (action: 'edit' | 'full' | 'quick' | 'settings' | 'hide') => ipcRenderer.send('widget', action)
+}
+
+export type SnapApi = typeof api
+contextBridge.exposeInMainWorld('snap', api)

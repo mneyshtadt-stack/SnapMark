@@ -1,1 +1,30 @@
 # SnapMark
+
+A fast, free screen capture and annotation tool for Windows.
+
+- **Capture**: drag a region (live size readout), click a window, or press F for the full screen. Works across monitors and DPI settings.
+- **Annotate**: arrow, rectangle, ellipse, line, pen, text, highlight, blur (pixelate for redaction), numbered steps, crop, undo.
+- **Share fast**: Ctrl+C copies to the clipboard; Ctrl+S saves PNG/JPG. Every capture is also saved to `Pictures\SnapMark`.
+- **Quick capture**: region straight to the clipboard, no editor.
+- **Hotkeys you choose**, even keys other apps already own (e.g. PrintScreen). Defaults: Ctrl+PrintScreen (edit), Ctrl+Shift+PrintScreen (quick).
+- **Tray icon and floating widget**, starts at sign-in.
+
+## Install
+
+Download `SnapMark-Setup-<version>.exe` from [Releases](../../releases) and run it. It installs for the current user only (no admin). The installer is not code-signed, so Windows SmartScreen may ask you to confirm ("More info" > "Run anyway").
+
+## Build from source
+
+Requires Node.js 20+ and Windows (the hotkey helper is compiled with the C# compiler included in Windows).
+
+```powershell
+npm install
+npm test
+npm run dist   # -> dist\SnapMark-Setup-<version>.exe
+```
+
+Stack: Electron, React, TypeScript, Tailwind CSS, electron-vite, electron-builder, and a small C# helper (`native/hotkey-helper.cs`) for the keyboard hook, window detection and exact screenshots.
+
+## License
+
+MIT
