@@ -7,7 +7,7 @@ A fast, free screen capture and annotation tool for Windows.
 - **Share fast**: Ctrl+C copies to the clipboard; Ctrl+S saves PNG/JPG. Every capture is also saved to `Pictures\SnapMark`.
 - **Quick capture**: region straight to the clipboard, no editor.
 - **Hotkeys you choose**, even keys other apps already own (e.g. PrintScreen). Defaults: Ctrl+PrintScreen (edit), Ctrl+Shift+PrintScreen (quick).
-- **Tray icon and floating widget**, starts at sign-in.
+- **Tray icon and a round floating button**: drag it anywhere, click to capture, hover for more. Starts at sign-in.
 
 ## Install
 

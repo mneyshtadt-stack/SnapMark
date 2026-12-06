@@ -277,25 +277,72 @@ function onScreen(x: number, y: number) {
   return screen.getAllDisplays().some(({ workArea: a }) => x + 10 >= a.x && y + 10 >= a.y && x + 10 < a.x + a.width && y + 10 < a.y + a.height)
 }
 
+// Widget = round floating button. Collapsed, the window is just the button (BTN x BTN, DIP).
+// On hover it grows into a menu, downward/rightward unless that would leave the screen.
+// widgetPos is always the button's top-left, whatever way the menu opens.
+const BTN = 60
+const MENU = { width: 150, height: 5 * 36 + 12 }
+let widgetPos = { x: 0, y: 0 }
+let dragOrigin = { x: 0, y: 0 }
+
 function createWidget() {
   const wa = screen.getPrimaryDisplay().workArea
   let { x, y } = config.widget
   if (x === undefined || y === undefined || !onScreen(x, y)) {
-    x = Math.round(wa.x + wa.width / 2 - 145)
-    y = wa.y + 8
+    x = wa.x + wa.width - BTN - 24
+    y = Math.round(wa.y + wa.height * 0.4)
   }
+  widgetPos = { x, y }
   widget = new BrowserWindow({
-    x, y, width: 290, height: 44, frame: false, transparent: true, resizable: false, maximizable: false,
-    minimizable: false, skipTaskbar: true, show: false, hasShadow: false, webPreferences: { preload: PRELOAD }
+    x, y, width: BTN, height: BTN, frame: false, transparent: true, resizable: false, maximizable: false,
+    minimizable: false, skipTaskbar: true, show: false, hasShadow: false, focusable: false,
+    webPreferences: { preload: PRELOAD }
   })
   widget.setAlwaysOnTop(true, 'floating')
-  widget.on('moved', () => {
-    ;[config.widget.x, config.widget.y] = widget!.getPosition()
-    saveConfig()
-  })
   widget.once('ready-to-show', () => config.widget.visible && widget!.showInactive())
   load(widget, 'widget')
 }
+
+ipcMain.handle('widget-expand', (_e, open: boolean) => {
+  if (!widget) return { up: false, left: false }
+  const { x, y } = widgetPos
+  if (!open) {
+    widget.setBounds({ x, y, width: BTN, height: BTN })
+    return { up: false, left: false }
+  }
+  const wa = screen.getDisplayNearestPoint({ x, y }).workArea
+  const up = y + BTN + MENU.height > wa.y + wa.height
+  const left = x + MENU.width > wa.x + wa.width
+  widget.setBounds({
+    x: left ? x + BTN - MENU.width : x,
+    y: up ? y - MENU.height : y,
+    width: MENU.width,
+    height: BTN + MENU.height
+  })
+  return { up, left }
+})
+
+// Drag from the real cursor (renderer deltas drift once the window moves under the pointer);
+// the button keeps its click, which an app-region drag would swallow.
+ipcMain.on('widget-drag', (_e, phase: 'start' | 'move' | 'end', grabX = 0, grabY = 0) => {
+  if (!widget) return
+  const c = screen.getCursorScreenPoint()
+  if (phase === 'start') dragOrigin = { x: grabX, y: grabY }
+  else {
+    // 'end' moves too: the last pointermove can be coalesced away before the release
+    const wa = screen.getDisplayNearestPoint(c).workArea
+    widgetPos = {
+      x: Math.min(Math.max(c.x - dragOrigin.x, wa.x), wa.x + wa.width - BTN),
+      y: Math.min(Math.max(c.y - dragOrigin.y, wa.y), wa.y + wa.height - BTN)
+    }
+    widget.setBounds({ ...widgetPos, width: BTN, height: BTN })
+    if (phase === 'end') {
+      config.widget.x = widgetPos.x
+      config.widget.y = widgetPos.y
+      saveConfig()
+    }
+  }
+})
 
 function setWidgetVisible(v: boolean) {
   config.widget.visible = v
