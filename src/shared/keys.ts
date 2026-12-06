@@ -6,7 +6,7 @@ export interface Config {
   widget: { visible: boolean; x?: number; y?: number }
 }
 
-export const DEFAULT_KEYS: { edit: Hotkey; quick: Hotkey } = { edit: [2, 44], quick: [6, 44] }
+export const DEFAULT_KEYS: { edit: Hotkey; quick: Hotkey } = { edit: [0, 44], quick: [2, 44] }
 
 const isKey = (v: unknown): v is Hotkey =>
   Array.isArray(v) && v.length === 2 && v.every((n) => Number.isInteger(n) && n >= 0 && n < 256)

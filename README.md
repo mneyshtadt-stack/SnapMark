@@ -6,7 +6,7 @@ A fast, free screen capture and annotation tool for Windows.
 - **Annotate**: arrow, rectangle, ellipse, line, pen, text, highlight, blur (pixelate for redaction), numbered steps, crop, undo.
 - **Share fast**: Ctrl+C copies to the clipboard; Ctrl+S saves PNG/JPG. Every capture is also saved to `Pictures\SnapMark`.
 - **Quick capture**: region straight to the clipboard, no editor.
-- **Hotkeys you choose**, even keys other apps already own (e.g. PrintScreen). Defaults: Ctrl+PrintScreen (edit), Ctrl+Shift+PrintScreen (quick).
+- **Hotkeys you choose**, even keys other apps already own (e.g. PrintScreen). Defaults: PrintScreen (capture + edit), Ctrl+PrintScreen (quick capture).
 - **Tray icon and a round floating button**: drag it anywhere, click to capture, hover for more. Starts at sign-in.
 
 ## Install

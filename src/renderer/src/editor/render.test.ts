@@ -49,7 +49,7 @@ describe('render', () => {
 
 describe('keys', () => {
   it('names hotkeys', () => {
-    expect(keyName(DEFAULT_KEYS.quick)).toBe('Ctrl+Shift+PrintScreen')
+    expect(keyName(DEFAULT_KEYS.quick)).toBe('Ctrl+PrintScreen')
     expect(keyName([1, 0x53])).toBe('Alt+S')
     expect(keyName([0, 0x7b])).toBe('F12')
   })
