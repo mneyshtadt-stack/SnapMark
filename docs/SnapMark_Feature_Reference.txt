@@ -1,0 +1,374 @@
+SNAPMARK – COMPLETE IMAGE CAPTURE AND EDITOR FEATURE REFERENCE
+Scope: Image capture and image editing only. Video recording and video editing are excluded.
+
+HOW TO READ THIS DOCUMENT
+This is SnapMark's feature reference and development roadmap. Every feature carries a status:
+  [AVAILABLE]  in SnapMark today (version 2.2.0)
+  [PARTIAL]    part of it is available; the note says which part
+  [PLANNED]    on the roadmap, not built yet
+Update the status lines whenever a release adds a feature.
+
+IMPORTANT VERSION NOTE
+SnapMark runs on Windows 10 and 11 only. Statuses below describe version 2.2.0. Check the release notes of the installed version for what changed since.
+
+============================================================
+1. SNAPMARK CAPTURE – IMAGE CAPTURE FUNCTIONALITY
+============================================================
+
+SnapMark Capture is used to acquire screen content and send it to SnapMark Editor (or straight to the clipboard with Quick capture).
+
+1.1 Screen capture modes
+- [AVAILABLE] Full Screen: capture the entire display (F or Enter in the capture overlay, or "Full screen" in the widget and tray menu).
+- [AVAILABLE] Region Capture: drag to select a rectangular screen area, with live width x height.
+- [AVAILABLE] Window Capture: click a window in the capture overlay to capture it.
+- [PLANNED] Active Window: capture the currently active window with one hotkey.
+- [PLANNED] Object Capture: select individual screen objects or interface elements.
+- [PLANNED] Menu Capture: capture application menus and drop-down menus.
+- [PLANNED] Scrolling Capture: capture content extending beyond the visible screen.
+- [PLANNED] Vertical Scrolling: capture long pages, documents, and lists.
+- [PLANNED] Horizontal Scrolling: capture wide tables and horizontally scrolling content.
+- [PLANNED] Fixed Region: capture an area with predefined dimensions.
+- [PLANNED] Freehand Capture: select an irregular area.
+- [PLANNED] Multiple Areas: capture several separate screen regions in one operation.
+
+1.2 Advanced capture controls
+- [AVAILABLE] All-in-One Capture: one capture overlay does region (drag), window (click) and full screen (F/Enter); Esc cancels.
+- [PLANNED] Capture Presets: save frequently used capture configurations.
+- [PARTIAL] Custom Hotkeys: two remappable hotkeys (Capture + edit, Quick capture), even for keys other apps own such as PrintScreen. Hotkeys per preset are planned.
+- [PLANNED] Capture Delay: delay a capture to allow time to open menus or prepare the screen.
+- [PARTIAL] Exact Dimensions: the live width x height label shows the size while dragging; typing exact dimensions is planned.
+- [AVAILABLE] Window Detection: finds the window under the pointer (skipping SnapMark's own windows) and captures its bounds.
+- [PLANNED] Cursor Capture: include the mouse pointer in a screenshot.
+- [PLANNED] Cursor Editing: modify or remove a captured cursor later.
+- [PLANNED] Time-lapse Image Capture: automatically capture images at regular intervals.
+- [PLANNED] Capture Metadata: retain contextual information such as application or operating-system details.
+- [AVAILABLE] Multi-monitor and high-DPI: freezes all monitors; captures exact physical pixels at any display scaling.
+
+1.3 Specialized capture features
+- [PLANNED] Step Capture / Step Recorder: capture actions as a sequence of screenshots for illustrated instructions.
+- [PLANNED] Printer Capture: send printable content from another application into SnapMark through Print.
+- [PLANNED] Webcam Still Capture: capture a still image from a webcam.
+- [PLANNED] Time-lapse Image Capture: capture the screen repeatedly at configured intervals.
+
+1.4 Capture workflow and organization
+- [AVAILABLE] Open captures automatically in SnapMark Editor (Capture + edit).
+- [AVAILABLE] Floating widget in three styles (Round button, Button bar, Button bar auto-hide), always on top and always kept on screen.
+- [AVAILABLE] Tray icon: left click captures; right click opens the SnapMark menu.
+- [PLANNED] Recent Captures Tray to access recent captures.
+- [PARTIAL] Save captures to the library: every capture is saved automatically to Pictures\SnapMark (a folder, not yet a browsable library).
+- [PLANNED] Repeat or recapture an image.
+- [PLANNED] Use capture presets for repeatable workflows.
+- [AVAILABLE] Keyboard shortcuts.
+- [AVAILABLE] Copy captures to the clipboard (Quick capture, or Copy in the editor).
+- [PLANNED] Send captures to supported applications or destinations.
+
+Example workflow (once presets exist):
+Create a preset for a fixed 1200 x 800 pixel region, configure cursor inclusion if needed, assign a shortcut, and open each capture in SnapMark Editor.
+
+============================================================
+2. SNAPMARK EDITOR – IMAGE EDITING FUNCTIONALITY
+============================================================
+
+SnapMark Editor is the workspace for annotating, editing, enhancing, combining, organizing, and exporting screenshots and other images.
+
+2.1 Annotation and markup tools
+
+ARROW
+- [AVAILABLE] Draw arrows to identify a button, component, location, connection, or direction.
+- [AVAILABLE] Adjust arrow direction and length (while drawing).
+- [PARTIAL] Customize color and thickness; line styles and arrowhead choices are planned.
+
+CALLOUT
+- [PLANNED] Add text boxes with pointers to explain a specific area.
+- [PLANNED] Choose from callout shapes.
+- [PLANNED] Format text and alignment.
+- [PLANNED] Adjust pointer placement and shape.
+- [PLANNED] Customize border, fill, and background.
+
+SHAPES
+- [AVAILABLE] Draw rectangles, ellipses and lines.
+- [AVAILABLE] Outline important regions.
+- [PLANNED] Add filled shapes.
+- [PARTIAL] Customize color and thickness; fill and opacity are planned.
+
+STEP TOOL
+- [AVAILABLE] Add numbered markers.
+- [AVAILABLE] Automatically increment numbers when placing markers.
+- [AVAILABLE] Create step-by-step instructions.
+- [PLANNED] Customize marker appearance and sequence style (letters, Roman numerals).
+
+HIGHLIGHTER
+- [AVAILABLE] Apply transparent color overlays to emphasize information.
+- [AVAILABLE] Highlight specifications, measurements, error messages, and document content.
+
+STAMPS
+- [PLANNED] Insert ready-made graphical symbols (approval, rejection, warning, attention, checkmarks, crosses, arrows, icons).
+- [PLANNED] Use custom graphics as stamps.
+
+PEN AND LINE
+- [AVAILABLE] Draw freehand lines, circles, marks, and diagrams over an image.
+- [AVAILABLE] Customize line color and thickness.
+
+MAGNIFY
+- [PLANNED] Enlarge a selected portion of an image while retaining the overall screenshot.
+- [PLANNED] Adjust the magnified area and appearance.
+
+OTHER ANNOTATION CAPABILITIES
+- [AVAILABLE] Text boxes (typed in place).
+- [AVAILABLE] Blur annotations (pixelate).
+- [PLANNED] Spotlight effects.
+- [PARTIAL] Custom colors (color picker); transparency control is planned.
+- [PARTIAL] Line thickness (size 1-20); line styles are planned.
+- [PLANNED] Reusable tool styles.
+- [PLANNED] Custom themes and quick styles.
+
+2.2 Smart editing and text recognition
+
+SMART MOVE
+- [PLANNED] Detect interface elements in screenshots.
+- [PLANNED] Select, move, resize or remove detected elements.
+- [PLANNED] Reconstruct or fill the background behind moved elements.
+- Results will depend on screenshot content and recognition quality.
+
+SIMPLIFY
+- [PLANNED] Convert detailed screenshots into simplified graphics.
+- [PLANNED] Replace complex interface elements with simplified shapes.
+- [PLANNED] Remove unnecessary visual information and apply consistent colors.
+- [PLANNED] Emphasize the important parts of a screen.
+
+TEXT RECOGNITION / GRAB TEXT
+- [PLANNED] Recognize text inside screenshots using OCR.
+- [PLANNED] Extract text from an image and copy it without retyping.
+- [PLANNED] Retrieve text from scanned documents or screen captures.
+- [PLANNED] Select recognized text for further use.
+
+EDIT TEXT
+- [PLANNED] Modify recognized text directly inside a screenshot.
+- [PLANNED] Change text content, font, size, color, position, and appearance.
+- Results will depend on recognition quality, background complexity, and formatting.
+
+SMART REDACT
+- [PLANNED] Identify potentially sensitive information and help conceal it.
+- [PLANNED] Apply redaction to detected text or selected areas.
+- [PLANNED] Review, select, or remove individual redactions.
+- [PLANNED] Redact matching information.
+- Useful for hiding account details, names, identifiers, and confidential information.
+- Always inspect the final image to confirm that sensitive information is actually concealed. (Today: use the Blur tool and check the result.)
+
+EDIT CURSOR
+- [PLANNED] Modify, remove, move or resize a captured cursor (needs Cursor Capture first).
+
+Important distinction:
+Smart Move, Simplify, OCR, and Edit Text are intelligent image-processing features. They will not turn a screenshot into a fully editable copy of the original application. Their results depend on the image and recognition quality.
+
+2.3 Image manipulation and transformation
+- [AVAILABLE] Crop: remove unwanted edges and retain a selected area.
+- [PLANNED] Resize: change image dimensions.
+- [PLANNED] Rotate: rotate an image.
+- [PLANNED] Flip: flip horizontally or vertically.
+- [PLANNED] Cut Out: remove a horizontal or vertical section of an image.
+- [PLANNED] Cut-out Effects: torn or wave-style edges.
+- [PLANNED] Selection: select specific portions of an image.
+- [PLANNED] Magic Wand: select areas based on similar colors.
+- [PLANNED] Fill: fill selected areas with a color.
+- [PLANNED] Eraser: remove selected image content.
+- [PLANNED] Background Removal: remove an image background.
+- [PLANNED] Transparency: create transparent areas.
+- [PLANNED] Canvas Snapping: align objects and annotations to the canvas.
+
+2.4 Image effects and visual enhancement
+- [AVAILABLE] Blur: blur (pixelate) selected areas to hide or de-emphasize information.
+- [PLANNED] Spotlight: emphasize a selected region while dimming surrounding content.
+- [PLANNED] Magnification: enlarge a specific image section.
+- [PLANNED] Borders: add decorative or functional image borders.
+- [PLANNED] Edge Effects: apply visual effects to image edges.
+- [PLANNED] Shadow: apply shadow styling.
+- [PLANNED] Color Fill: apply colors to selected objects and annotations.
+- [PLANNED] Transparency: adjust opacity of annotations and objects.
+
+2.5 Object management and composition
+Today every annotation is drawn onto the image in order and can only be undone; editing placed annotations is planned.
+- [PLANNED] Select individual annotation objects.
+- [PLANNED] Select multiple objects.
+- [PLANNED] Move objects.
+- [PLANNED] Resize objects.
+- [PLANNED] Rotate supported objects.
+- [PLANNED] Delete objects (today: Undo removes the last one).
+- [PLANNED] Change object properties.
+- [PLANNED] Change the order of overlapping objects.
+- [PLANNED] Align and position objects.
+- [PLANNED] Group or manipulate multiple selections.
+- [PLANNED] Reuse styles and annotations.
+- [PLANNED] Copy and paste annotations.
+- [PARTIAL] Undo and redo: Undo (Ctrl+Z) is available; Redo is planned.
+
+Editor model limitation:
+SnapMark is not a full Photoshop-style layered image editor. The screenshot is a raster image with annotations drawn over it.
+
+2.6 Combine Images
+- [PLANNED] Import multiple screenshots or external images.
+- [PLANNED] Drag and drop images into a composition.
+- [PLANNED] Arrange, resize and reorder images.
+- [PLANNED] Add captions, labels, arrows, highlights, and annotations.
+- [PLANNED] Create before-and-after comparisons.
+- [PLANNED] Use layout templates.
+- [PLANNED] Export the composition as one image.
+
+2.7 Templates and visual documentation
+- [PLANNED] Step-by-step guide layouts.
+- [PLANNED] Process documentation layouts.
+- [PLANNED] Comparison and before-and-after layouts.
+- [PLANNED] Timeline layouts.
+- [PLANNED] Reference-document and instructional layouts.
+- [PLANNED] Add screenshots, text, captions, annotations, and other visual elements.
+- [PLANNED] Customize layouts using template controls.
+
+2.8 Library and image management
+- [PARTIAL] Store captures in a central place: every capture is saved to Pictures\SnapMark, and "Open captures folder" is in the tray menu. A browsable library is planned.
+- [PLANNED] Browse recent captures.
+- [PLANNED] Search for screenshots, including by recognized text.
+- [PLANNED] Filter by date, application or webpage.
+- [PLANNED] Sort captures.
+- [PLANNED] Add custom tags.
+- [PLANNED] Reopen images in Editor.
+- [PLANNED] Manage saved captures.
+- [PLANNED] Recent Captures Tray.
+- [PLANNED] Back up and restore the library.
+
+2.9 Batch processing
+- [PLANNED] Select multiple images.
+- [PLANNED] Apply consistent image effects.
+- [PLANNED] Resize images.
+- [PLANNED] Convert image formats.
+- [PLANNED] Export multiple images in one operation.
+
+2.10 Export and file formats
+- [PLANNED] Native editable SnapMark project format (keeps annotations editable).
+- [AVAILABLE] PNG: high-quality screenshots.
+- [AVAILABLE] JPG/JPEG: compressed images and photographs.
+- [PLANNED] GIF.
+- [PLANNED] TIFF.
+- [PLANNED] BMP.
+- [PLANNED] WEBP.
+- [PLANNED] PDF.
+
+Other export functions:
+- [AVAILABLE] Export images individually (Save as, Ctrl+S).
+- [PLANNED] Export multiple images.
+- [AVAILABLE] Copy images to the clipboard (Ctrl+C).
+- [PLANNED] Print images.
+- [PLANNED] Send images to Microsoft Office applications.
+- [PLANNED] Save to cloud storage.
+
+2.11 Collaboration and sharing
+- [PLANNED] Share images using links.
+- [PLANNED] Send images to Microsoft Teams and Outlook.
+- [PLANNED] Send images to PowerPoint and Word.
+- [PLANNED] Save to OneDrive, Google Drive, or Dropbox.
+- [PLANNED] Collect comments and feedback on shared images.
+
+2.12 Customization and productivity
+- [PLANNED] Customize the Editor toolbar.
+- [PLANNED] Save default tool properties.
+- [PLANNED] Create custom quick styles and themes.
+- [AVAILABLE] Customize annotation colors (color picker) and size.
+- [AVAILABLE] Keyboard shortcuts: Ctrl+Z undo, Ctrl+C copy, Ctrl+S save; remappable capture hotkeys.
+- [PARTIAL] Undo and redo: Undo only.
+- [PLANNED] Configure capture presets.
+- [AVAILABLE] Application settings: hotkeys, widget style, start at sign-in, version and Check for updates.
+
+============================================================
+3. PLATFORM
+============================================================
+
+- SnapMark runs on Windows 10 and 11 only (per-user install, no administrator rights needed).
+- No macOS or Linux version is planned.
+- The installer is not code-signed yet, so Windows SmartScreen may ask for confirmation (More info > Run anyway).
+
+============================================================
+4. EDITOR FUNCTIONALITY – SUMMARY MAP
+============================================================
+
+1. Annotation:
+   Available: arrows, rectangles, ellipses, lines, text, steps, highlighter, pen, blur.
+   Planned: callouts, stamps, magnify, spotlight.
+
+2. Smart editing:
+   Planned: Smart Move, Simplify, OCR / Grab Text, Edit Text, Smart Redact, Edit Cursor.
+
+3. Image editing:
+   Available: crop.
+   Planned: resize, rotate, flip, cut out, selection, magic wand, fill, eraser, background removal.
+
+4. Effects:
+   Available: blur.
+   Planned: spotlight, magnification, borders, edge effects, shadows, color fill, transparency.
+
+5. Composition:
+   Planned: Combine Images, templates, layouts, before-and-after comparisons.
+
+6. Object management:
+   Available: undo.
+   Planned: select, move, resize, rotate, delete, align, reorder, copy, paste, redo.
+
+7. Management:
+   Partial: captures auto-saved to Pictures\SnapMark.
+   Planned: library, tags, search, filters, Recent Captures Tray, backup.
+
+8. Automation:
+   Planned: batch processing, presets, repeatable workflows.
+
+9. Export:
+   Available: PNG, JPG, clipboard.
+   Planned: native project format, GIF, TIFF, BMP, WEBP, PDF, print, destinations.
+
+10. Collaboration:
+    Planned: sharing, integrations, feedback.
+
+============================================================
+5. ENGINEERING AND TECHNICAL DOCUMENTATION USE CASES
+============================================================
+
+Suggested development priorities for production engineering, manufacturing, testing, and technical procedures:
+
+VERY HIGH PRIORITY
+- Step Capture: document test procedures and production workflows. [PLANNED]
+- Arrows and Callouts: identify components, connectors, and test points. [Arrows AVAILABLE, Callouts PLANNED]
+- Smart Redact: hide serial numbers, customer data, and confidential information. [PLANNED; Blur AVAILABLE meanwhile]
+- Combine Images: compare test results, PCB revisions, and product versions. [PLANNED]
+- Templates: create standardized work instructions. [PLANNED]
+
+HIGH PRIORITY
+- OCR / Grab Text: extract error messages, measurements, and specifications. [PLANNED]
+- Simplify: produce clean diagrams from complicated software screens. [PLANNED]
+- Smart Move: rearrange screenshot elements for clearer instructions. [PLANNED]
+- Blur: hide sensitive or irrelevant information. [AVAILABLE]
+- Batch Processing: standardize large screenshot collections. [PLANNED]
+- Library and Tags: maintain a searchable engineering image repository. [PLANNED]
+- Numbered Steps: explain assembly, configuration, and troubleshooting sequences. [AVAILABLE]
+
+============================================================
+6. SNAPMARK REFERENCES (GITHUB)
+============================================================
+
+- SnapMark on GitHub (source code, README):
+  https://github.com/mneyshtadt-stack/SnapMark
+- Download the latest version (installer):
+  https://github.com/mneyshtadt-stack/SnapMark/releases/latest
+- All releases and release notes:
+  https://github.com/mneyshtadt-stack/SnapMark/releases
+- Report a problem or request a feature:
+  https://github.com/mneyshtadt-stack/SnapMark/issues
+- License (MIT):
+  https://github.com/mneyshtadt-stack/SnapMark/blob/main/LICENSE
+
+============================================================
+7. IMPORTANT SCOPE AND ACCURACY NOTES
+============================================================
+
+- This document covers image capture and image editing only.
+- Video recording and video editing are intentionally excluded.
+- Statuses describe SnapMark 2.2.0; newer releases may add features. Check the release notes.
+- [PLANNED] items are goals, not commitments or dates.
+- Feature names and workflows may change as features are built.
+- To check exactly what an installed SnapMark offers, see Settings > About for its version and compare with that version's release notes.
