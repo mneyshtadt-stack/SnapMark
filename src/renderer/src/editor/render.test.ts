@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
-import { drawOp, nextStep, render, type Op } from './render'
+import { drawOp, ink, moveOp, nextStep, render, topHit, type Op } from './render'
 import { isNewer, keyName, parseConfig, DEFAULT_KEYS } from '../../../shared/keys'
 
 const blank = () => {
@@ -16,7 +16,9 @@ describe('render', () => {
   it.each([
     op('arrow', [10, 10, 150, 150]), op('rect', [20, 20, 80, 80]), op('ellipse', [20, 20, 80, 80]),
     op('line', [0, 0, 199, 199]), op('pen', [5, 5, 50, 80, 120, 30]), op('text', [30, 30], { text: 'Hi' }),
-    op('highlight', [50, 50, 10, 10]), op('step', [100, 100], { n: 1 })
+    op('highlight', [50, 50, 10, 10]), op('step', [100, 100], { n: 1 }),
+    op('callout', [20, 20, 150, 150], { text: 'Note' }), op('stamp', [100, 100], { text: '★' }),
+    op('rect', [20, 20, 80, 80], { fill: true, opacity: 0.5 })
   ])('$kind changes pixels', (o) => {
     const b = blank()
     const before = b.pixels()
@@ -44,6 +46,24 @@ describe('render', () => {
   it('numbers steps in order', () => {
     expect(nextStep([])).toBe(1)
     expect(nextStep([op('step', [1, 1], { n: 1 }), op('rect', [0, 0, 1, 1]), op('step', [2, 2], { n: 2 })])).toBe(3)
+  })
+})
+
+describe('selection', () => {
+  const { ctx } = blank()
+  const ops = [op('rect', [10, 10, 100, 100], { fill: true }), op('line', [0, 150, 190, 150]), op('callout', [120, 10, 60, 190], { text: 'Hi' })]
+  it('finds the topmost op under a point', () => {
+    expect(topHit(ctx, ops, 50, 50)).toBe(0)
+    expect(topHit(ctx, ops, 100, 152)).toBe(1) // on the line, within its width
+    expect(topHit(ctx, ops, 100, 170)).toBe(-1)
+    expect(topHit(ctx, ops, 125, 15)).toBe(2) // callout bubble
+  })
+  it('moves every point', () => {
+    expect(moveOp(op('pen', [1, 2, 3, 4]), 10, 20).pts).toEqual([11, 22, 13, 24])
+  })
+  it('picks readable text colour', () => {
+    expect(ink('#ffcc00')).toBe('#000')
+    expect(ink('#1f6feb')).toBe('#fff')
   })
 })
 

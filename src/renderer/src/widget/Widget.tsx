@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 const ITEMS = [
   { action: 'edit', label: 'Region', hint: 'Select a region or window, then edit' },
@@ -51,15 +51,27 @@ function Edge() {
   )
 }
 
-/** Floating always-on-top capture bar. The handle on the left drags it. */
+const svg = (d: ReactNode, color = 'currentColor') => (
+  <svg aria-hidden="true" viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
+)
+// design option B: dark pill, icons only, names as tooltips
+const BAR_ITEMS = [
+  { action: 'edit', label: 'Region', hint: 'Region or window, then edit', icon: svg(<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" />) },
+  { action: 'full', label: 'Full screen', hint: 'Full screen, then edit', icon: svg(<><rect x="1.5" y="2.5" width="13" height="9" rx="1" /><path d="M5.5 14h5M8 11.5V14" /></>) },
+  { action: 'quick', label: 'Quick capture', hint: 'Quick capture to clipboard', icon: svg(<><rect x="4" y="3" width="9" height="11" rx="1.5" /><path d="M6 1.5h5" /></>) },
+  { action: 'forge', label: 'Open SnapForge', hint: 'Open last capture in SnapForge', icon: svg(<><path d="M10.5 2.5l3 3L6 13H3v-3z" /><path d="M9 4l3 3" /></>) },
+  { action: 'settings', label: 'Settings', hint: 'Settings', sep: true, icon: svg(<><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></>, '#8b949e') },
+  { action: 'hide', label: 'Hide widget', hint: 'Hide (show again from the tray menu)', icon: svg(<path d="M4 4l8 8M12 4l-8 8" />, '#8b949e') }
+] as const
+
+/** Floating always-on-top capture bar. The grip on the left drags it. */
 function Bar({ onAct }: { onAct?: () => void }) {
-  const b = 'rounded px-2.5 py-1 text-[13px] text-white hover:bg-white/20'
   const dragging = useRef(false)
   return (
-    <div className="flex h-full items-center gap-0.5 rounded-lg bg-[#1f2328]/90 px-1.5 shadow-lg select-none">
+    <div className="flex h-full items-center gap-0.5 rounded-[22px] bg-[#1f2328] px-1.5 text-[#e6edf3] select-none">
       {/* same cursor-tracking drag as the round button (main keeps it on screen) */}
       <span
-        className="mr-1 cursor-move px-1 text-white/40"
+        className="grid cursor-grab grid-cols-[3px_3px] gap-[3px] px-1.5 py-1"
         title="Drag to move"
         onPointerDown={(e) => {
           if (e.button !== 0) return
@@ -77,12 +89,24 @@ function Bar({ onAct }: { onAct?: () => void }) {
           dragging.current = false
         }}
       >
-        ⋮⋮
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <i key={i} className="h-[3px] w-[3px] rounded-full bg-[#6e7681]" />
+        ))}
       </span>
-      {ITEMS.map((i) => (
-        <button key={i.action} className={b} title={i.hint} onClick={() => (onAct?.(), window.snap.widget(i.action))}>
-          {i.action === 'settings' ? '⚙' : i.action === 'hide' ? '✕' : i.action === 'full' ? 'Full' : i.label}
-        </button>
+      {BAR_ITEMS.map((i) => (
+        <span key={i.action} className="contents">
+          {'sep' in i && <span className="mx-0.5 h-5 w-px bg-[#30363d]" />}
+          <button
+            aria-label={i.label}
+            title={i.hint}
+            onClick={() => (onAct?.(), window.snap.widget(i.action))}
+            className={`grid h-8 w-8 place-items-center rounded-2xl ${
+              i.action === 'edit' ? 'bg-[#1f6feb] text-white hover:bg-[#3b82f6]' : 'hover:bg-[#30363d] active:bg-[#3d444d]'
+            } focus-visible:outline-2 focus-visible:outline-[#58a6ff]`}
+          >
+            {i.icon}
+          </button>
+        </span>
       ))}
     </div>
   )

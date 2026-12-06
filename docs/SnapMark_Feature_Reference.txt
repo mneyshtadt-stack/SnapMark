@@ -3,13 +3,13 @@ Scope: Image capture and image editing only. Video recording and video editing a
 
 HOW TO READ THIS DOCUMENT
 This is SnapMark's feature reference and development roadmap. Every feature carries a status:
-  [AVAILABLE]  in SnapMark today (version 2.2.0)
+  [AVAILABLE]  in SnapMark today (version 2.3.0)
   [PARTIAL]    part of it is available; the note says which part
   [PLANNED]    on the roadmap, not built yet
 Update the status lines whenever a release adds a feature.
 
 IMPORTANT VERSION NOTE
-SnapMark runs on Windows 10 and 11 only. Statuses below describe version 2.2.0. Check the release notes of the installed version for what changed since.
+SnapMark runs on Windows 10 and 11 only. Statuses below describe version 2.3.0. Check the release notes of the installed version for what changed since.
 
 ============================================================
 1. SNAPMARK CAPTURE – IMAGE CAPTURE FUNCTIONALITY
@@ -54,7 +54,7 @@ SnapMark Capture is used to acquire screen content and send it to SnapMark Edito
 - [AVAILABLE] Open captures automatically in SnapMark Editor (Capture + edit).
 - [AVAILABLE] Floating widget in three styles (Round button, Button bar, Button bar auto-hide), always on top and always kept on screen.
 - [AVAILABLE] Tray icon: left click captures; right click opens the SnapMark menu.
-- [PLANNED] Recent Captures Tray to access recent captures.
+- [AVAILABLE] Recent Captures Tray to access recent captures (strip at the bottom of SnapForge).
 - [PARTIAL] Save captures to the library: every capture is saved automatically to Pictures\SnapMark (a folder, not yet a browsable library).
 - [PLANNED] Repeat or recapture an image.
 - [PLANNED] Use capture presets for repeatable workflows.
@@ -76,20 +76,20 @@ SnapMark Editor is the workspace for annotating, editing, enhancing, combining, 
 ARROW
 - [AVAILABLE] Draw arrows to identify a button, component, location, connection, or direction.
 - [AVAILABLE] Adjust arrow direction and length (while drawing).
-- [PARTIAL] Customize color and thickness; line styles and arrowhead choices are planned.
+- [PARTIAL] Customize color, thickness and opacity; line styles and arrowhead choices are planned.
 
 CALLOUT
-- [PLANNED] Add text boxes with pointers to explain a specific area.
+- [AVAILABLE] Add text boxes with pointers to explain a specific area (Callout: drag from the spot to the bubble).
 - [PLANNED] Choose from callout shapes.
 - [PLANNED] Format text and alignment.
-- [PLANNED] Adjust pointer placement and shape.
+- [PARTIAL] Adjust pointer placement and shape: set when drawing and moved with the callout; reshaping it later is planned.
 - [PLANNED] Customize border, fill, and background.
 
 SHAPES
 - [AVAILABLE] Draw rectangles, ellipses and lines.
 - [AVAILABLE] Outline important regions.
-- [PLANNED] Add filled shapes.
-- [PARTIAL] Customize color and thickness; fill and opacity are planned.
+- [AVAILABLE] Add filled shapes (Solid fill).
+- [AVAILABLE] Customize color, thickness, fill and opacity.
 
 STEP TOOL
 - [AVAILABLE] Add numbered markers.
@@ -102,7 +102,7 @@ HIGHLIGHTER
 - [AVAILABLE] Highlight specifications, measurements, error messages, and document content.
 
 STAMPS
-- [PLANNED] Insert ready-made graphical symbols (approval, rejection, warning, attention, checkmarks, crosses, arrows, icons).
+- [AVAILABLE] Insert ready-made graphical symbols (Stamp: check, cross, star, !, ?, heart, warning, arrow and more).
 - [PLANNED] Use custom graphics as stamps.
 
 PEN AND LINE
@@ -117,10 +117,10 @@ OTHER ANNOTATION CAPABILITIES
 - [AVAILABLE] Text boxes (typed in place).
 - [AVAILABLE] Blur annotations (pixelate).
 - [PLANNED] Spotlight effects.
-- [PARTIAL] Custom colors (color picker); transparency control is planned.
+- [AVAILABLE] Custom colors (swatches and color picker) and transparency (Opacity).
 - [PARTIAL] Line thickness (size 1-20); line styles are planned.
 - [PLANNED] Reusable tool styles.
-- [PLANNED] Custom themes and quick styles.
+- [PARTIAL] Quick styles (12 built-in colour/weight presets); custom themes are planned.
 
 2.2 Smart editing and text recognition
 
@@ -183,24 +183,24 @@ Smart Move, Simplify, OCR, and Edit Text are intelligent image-processing featur
 - [PLANNED] Borders: add decorative or functional image borders.
 - [PLANNED] Edge Effects: apply visual effects to image edges.
 - [PLANNED] Shadow: apply shadow styling.
-- [PLANNED] Color Fill: apply colors to selected objects and annotations.
-- [PLANNED] Transparency: adjust opacity of annotations and objects.
+- [AVAILABLE] Color Fill: apply colors to selected objects and annotations.
+- [AVAILABLE] Transparency: adjust opacity of annotations and objects.
 
 2.5 Object management and composition
 Today every annotation is drawn onto the image in order and can only be undone; editing placed annotations is planned.
-- [PLANNED] Select individual annotation objects.
+- [AVAILABLE] Select individual annotation objects (Select tool).
 - [PLANNED] Select multiple objects.
-- [PLANNED] Move objects.
+- [AVAILABLE] Move objects.
 - [PLANNED] Resize objects.
 - [PLANNED] Rotate supported objects.
-- [PLANNED] Delete objects (today: Undo removes the last one).
-- [PLANNED] Change object properties.
+- [AVAILABLE] Delete objects (Delete key or Delete button).
+- [AVAILABLE] Change object properties (color, size, opacity, fill, shape, stamp, text by double-click).
 - [PLANNED] Change the order of overlapping objects.
 - [PLANNED] Align and position objects.
 - [PLANNED] Group or manipulate multiple selections.
 - [PLANNED] Reuse styles and annotations.
 - [PLANNED] Copy and paste annotations.
-- [PARTIAL] Undo and redo: Undo (Ctrl+Z) is available; Redo is planned.
+- [AVAILABLE] Undo and redo (Ctrl+Z, Ctrl+Y).
 
 Editor model limitation:
 SnapMark is not a full Photoshop-style layered image editor. The screenshot is a raster image with annotations drawn over it.
@@ -225,14 +225,14 @@ SnapMark is not a full Photoshop-style layered image editor. The screenshot is a
 
 2.8 Library and image management
 - [PARTIAL] Store captures in a central place: every capture is saved to Pictures\SnapMark, and "Open captures folder" is in the tray menu. A browsable library is planned.
-- [PLANNED] Browse recent captures.
+- [PARTIAL] Browse recent captures: the 15 newest in SnapForge's recent strip.
 - [PLANNED] Search for screenshots, including by recognized text.
 - [PLANNED] Filter by date, application or webpage.
 - [PLANNED] Sort captures.
 - [PLANNED] Add custom tags.
-- [PLANNED] Reopen images in Editor.
+- [AVAILABLE] Reopen images in Editor (recent strip, tray menu, or SnapMark.exe --edit <file>).
 - [PLANNED] Manage saved captures.
-- [PLANNED] Recent Captures Tray.
+- [AVAILABLE] Recent Captures Tray.
 - [PLANNED] Back up and restore the library.
 
 2.9 Batch processing
@@ -273,7 +273,7 @@ Other export functions:
 - [PLANNED] Create custom quick styles and themes.
 - [AVAILABLE] Customize annotation colors (color picker) and size.
 - [AVAILABLE] Keyboard shortcuts: Ctrl+Z undo, Ctrl+C copy, Ctrl+S save; remappable capture hotkeys.
-- [PARTIAL] Undo and redo: Undo only.
+- [AVAILABLE] Undo and redo.
 - [PLANNED] Configure capture presets.
 - [AVAILABLE] Application settings: hotkeys, widget style, start at sign-in, version and Check for updates.
 
@@ -368,7 +368,7 @@ HIGH PRIORITY
 
 - This document covers image capture and image editing only.
 - Video recording and video editing are intentionally excluded.
-- Statuses describe SnapMark 2.2.0; newer releases may add features. Check the release notes.
+- Statuses describe SnapMark 2.3.0; newer releases may add features. Check the release notes.
 - [PLANNED] items are goals, not commitments or dates.
 - Feature names and workflows may change as features are built.
 - To check exactly what an installed SnapMark offers, see Settings > About for its version and compare with that version's release notes.

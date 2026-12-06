@@ -10,11 +10,13 @@ const api = {
   copy: (dataUrl: string) => ipcRenderer.invoke('copy', dataUrl),
   saveDialog: (defaultPath: string): Promise<string | null> => ipcRenderer.invoke('save-dialog', defaultPath),
   writeImage: (path: string, dataUrl: string) => ipcRenderer.invoke('write-image', path, dataUrl),
+  recent: (): Promise<{ path: string; thumb: string }[]> => ipcRenderer.invoke('recent'),
+  openRecent: (path: string): Promise<{ dataUrl: string; path: string }> => ipcRenderer.invoke('open-recent', path),
   saveSettings: (s: { edit: [number, number]; quick: [number, number]; login: boolean; widgetStyle: 'round' | 'bar' | 'edge' }) => ipcRenderer.invoke('save-settings', s),
   trayMenu: (action: string, value?: unknown) => ipcRenderer.send('tray-menu', action, value),
   checkUpdate:(): Promise<{ latest?: string; newer?: boolean; error?: string }> => ipcRenderer.invoke('check-update'),
   openReleases: () => ipcRenderer.send('open-releases'),
-  widget: (action: 'edit' | 'full' | 'quick' | 'settings' | 'hide') => ipcRenderer.send('widget', action),
+  widget: (action: 'edit' | 'full' | 'quick' | 'forge' | 'settings' | 'hide') => ipcRenderer.send('widget', action),
   /** Grow into / shrink from the menu; says which way it opened (away from screen edges). */
   widgetExpand: (open: boolean): Promise<{ up: boolean; left: boolean }> => ipcRenderer.invoke('widget-expand', open),
   widgetDrag: (phase: 'start' | 'move' | 'end', grabX?: number, grabY?: number) => ipcRenderer.send('widget-drag', phase, grabX, grabY)

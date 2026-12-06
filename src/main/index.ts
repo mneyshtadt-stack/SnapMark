@@ -2,9 +2,9 @@ import {
   app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, nativeImage, net, Notification, screen, shell, Tray,
   type Display, type NativeImage
 } from 'electron'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { isNewer, isWidgetStyle, keyName, parseConfig, type Config, type WidgetStyle } from '../shared/keys'
 
 const RELEASES = 'https://github.com/mneyshtadt-stack/SnapMark/releases'
@@ -13,6 +13,23 @@ app.setPath('userData', join(app.getPath('appData'), 'SnapMark')) // same folder
 app.setAppUserModelId('com.snapmark.app')
 const CONFIG = join(app.getPath('userData'), 'config.json')
 const LIBRARY = join(app.getPath('pictures'), 'SnapMark')
+
+// Start at sign-in = HKCU Run value com.snapmark.app (the installer writes the same one). A dev run points it at the
+// installed SnapMark.exe, so dev and installed builds show and change the same setting.
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
+const LOGIN_ITEM = {
+  name: 'com.snapmark.app',
+  path: app.isPackaged ? process.execPath : join(process.env.LOCALAPPDATA ?? '', 'Programs', 'snapmark', 'SnapMark.exe')
+}
+function startsAtLogin() {
+  try {
+    execFileSync('reg', ['query', RUN_KEY, '/v', LOGIN_ITEM.name], { stdio: 'ignore', windowsHide: true })
+    return true
+  } catch {
+    return false // reg exits 1 when the value is missing
+  }
+}
+const setStartAtLogin = (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, enabled: on, ...LOGIN_ITEM })
 const PRELOAD = join(__dirname, '../preload/index.js')
 const resource = (f: string) =>
   app.isPackaged ? join(process.resourcesPath, f) : join(app.getAppPath(), f === 'icon.ico' ? 'build' : 'resources', f)
@@ -21,6 +38,14 @@ let config: Config = parseConfig(fs.existsSync(CONFIG) ? fs.readFileSync(CONFIG,
 const saveConfig = () => {
   fs.mkdirSync(app.getPath('userData'), { recursive: true })
   fs.writeFileSync(CONFIG, JSON.stringify(config))
+}
+
+// The installer's "SnapMark + widget" / "SnapMark only" choice (build/installer.nsh), applied once.
+const INSTALL_CHOICE = join(app.getPath('userData'), 'installer-widget.txt')
+if (fs.existsSync(INSTALL_CHOICE)) {
+  config.widget.visible = fs.readFileSync(INSTALL_CHOICE, 'utf8').trim() !== '0'
+  saveConfig()
+  fs.rmSync(INSTALL_CHOICE, { force: true })
 }
 
 let tray: Tray | null = null
@@ -240,10 +265,10 @@ function openEditor(image: NativeImage, file: string) {
   const wa = d.workArea
   const { width, height } = image.getSize()
   const win = new BrowserWindow({
-    x: wa.x + 40, y: wa.y + 40,
-    width: Math.min(Math.max(Math.round(width / d.scaleFactor) + 40, 1000), wa.width - 100), // 1000: toolbar on one row
-    height: Math.min(Math.max(Math.round(height / d.scaleFactor) + 90, 400), wa.height - 100),
-    title: 'SnapMark', icon: resource('icon.ico'), autoHideMenuBar: true, show: false,
+    x: wa.x + 30, y: wa.y + 30,
+    width: Math.min(Math.max(Math.round(width / d.scaleFactor) + 300, 1200), wa.width - 60), // 1200: toolbar on one row + side panel
+    height: Math.min(Math.max(Math.round(height / d.scaleFactor) + 230, 720), wa.height - 60),
+    title: 'SnapForge', icon: resource('icon.ico'), autoHideMenuBar: true, show: false,
     webPreferences: { preload: PRELOAD }
   })
   startData.set(win.webContents.id, { dataUrl: image.toDataURL(), path: file })
@@ -267,7 +292,7 @@ function openSettings() {
   })
   const id = settings.webContents.id
   startData.set(id, {
-    edit: config.edit, quick: config.quick, login: app.getLoginItemSettings().openAtLogin, widgetStyle: config.widget.style,
+    edit: config.edit, quick: config.quick, login: startsAtLogin(), widgetStyle: config.widget.style,
     version: app.getVersion()
   })
   tell('pause') // so the current hotkeys can be typed into the boxes
@@ -293,7 +318,7 @@ let dragOrigin = { x: 0, y: 0 }
 
 // bar style: fixed size, moved by its CSS drag handle.
 // edge style: the same bar docked at the top of the screen, shrunk to a thin TAB until the mouse comes near.
-const BAR = { width: 290, height: 44 }
+const BAR = { width: 268, height: 44 }
 const TAB = { width: 140, height: 14 }
 // Windows keeps windows at least ~37 DIP tall, so the tab window pokes up above the screen top
 // and only its bottom TAB.height shows (the renderer draws the tab at the window's bottom).
@@ -404,7 +429,7 @@ function setWidgetVisible(v: boolean) {
 // Tray right-click: SnapMark's own menu window (the design), not a native Menu.
 // Opens above the tray icon, closes when it loses focus or an item is picked.
 let trayMenu: BrowserWindow | null = null
-const TRAY_MENU = { width: 316, height: 478 } // 300 x 462 menu + 8 px for its shadow
+const TRAY_MENU = { width: 316, height: 559 } // 300 x 543 menu + 8 px for its shadow
 
 function openTrayMenu() {
   trayMenu?.destroy()
@@ -420,7 +445,7 @@ function openTrayMenu() {
   m.setAlwaysOnTop(true, 'pop-up-menu')
   startData.set(m.webContents.id, {
     version: app.getVersion(), edit: keyName(config.edit), quick: keyName(config.quick),
-    widget: config.widget.visible, style: config.widget.style, login: app.getLoginItemSettings().openAtLogin
+    widget: config.widget.visible, style: config.widget.style, login: startsAtLogin()
   })
   const id = m.webContents.id
   m.on('blur', () => !m.isDestroyed() && m.close())
@@ -430,6 +455,40 @@ function openTrayMenu() {
   })
   m.once('ready-to-show', () => (m.show(), m.focus()))
   load(m, 'traymenu')
+}
+
+/** Opens an image file in the editor; the editor's Save as starts from that file's name. */
+function openInEditor(file: string) {
+  const image = nativeImage.createFromPath(file)
+  if (image.isEmpty()) return notify(`SnapMark can't open ${basename(file)}.`)
+  openEditor(image, file)
+}
+
+/** Library images, newest first. */
+function recentCaptures(n: number) {
+  if (!fs.existsSync(LIBRARY)) return []
+  return fs.readdirSync(LIBRARY)
+    .filter((f) => /\.(png|jpe?g)$/i.test(f))
+    .map((f) => ({ file: join(LIBRARY, f), t: fs.statSync(join(LIBRARY, f)).mtimeMs }))
+    .sort((a, b) => b.t - a.t)
+    .slice(0, n)
+    .map((x) => x.file)
+}
+
+function openLastCapture() {
+  const [last] = recentCaptures(1)
+  if (!last) return notify('No captures yet. Take one first, or use "Open image in SnapForge".')
+  openInEditor(last)
+}
+
+async function openImageFile() {
+  const r = await dialog.showOpenDialog({
+    title: 'Open image in SnapForge',
+    defaultPath: fs.existsSync(LIBRARY) ? LIBRARY : app.getPath('pictures'),
+    properties: ['openFile'],
+    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp'] }]
+  })
+  if (!r.canceled && r.filePaths[0]) openInEditor(r.filePaths[0])
 }
 
 function setWidgetStyle(style: WidgetStyle) {
@@ -453,9 +512,11 @@ ipcMain.on('tray-menu', (_e, action: string, value?: unknown) => {
     setWidgetVisible(true)
   } else if (action === 'reset') (close(), placeWidget(true), setWidgetVisible(true))
   else if (action === 'library') (close(), fs.mkdirSync(LIBRARY, { recursive: true }), shell.openPath(LIBRARY))
+  else if (action === 'editor-last') (close(), openLastCapture())
+  else if (action === 'editor-open') (close(), openImageFile())
   else if (action === 'settings') (close(), openSettings())
   else if (action === 'login') {
-    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: value === true })
+    setStartAtLogin(value === true)
   } else if (action === 'quit') app.quit()
   else if (action === 'close') close()
 })
@@ -478,13 +539,26 @@ ipcMain.handle('write-image', (e, path: string, dataUrl: string) => {
   if (!m) throw new Error('Not an image')
   fs.writeFileSync(path, Buffer.from(m[2], 'base64'))
 })
+// SnapForge's recent-captures strip
+ipcMain.handle('recent', () =>
+  recentCaptures(15).map((file) => ({ path: file, thumb: nativeImage.createFromPath(file).resize({ height: 72, quality: 'good' }).toDataURL() }))
+)
+ipcMain.handle('open-recent', (e, file: string) => {
+  // only files from the captures folder (the renderer is not trusted with arbitrary paths)
+  if (typeof file !== 'string' || dirname(resolve(file)) !== resolve(LIBRARY) || !/\.(png|jpe?g)$/i.test(file)) throw new Error('Not a capture')
+  const image = nativeImage.createFromPath(file)
+  if (image.isEmpty()) throw new Error('Unreadable image')
+  const data = { dataUrl: image.toDataURL(), path: file }
+  startData.set(e.sender.id, data)
+  return data
+})
 ipcMain.handle('save-settings', (_e, s: { edit: unknown; quick: unknown; login: unknown; widgetStyle: unknown }) => {
   const parsed = parseConfig(JSON.stringify({ edit: s.edit, quick: s.quick, widget: { style: s.widgetStyle } }))
   config = { ...config, edit: parsed.edit, quick: parsed.quick }
   setWidgetStyle(parsed.widget.style)
   saveConfig()
   sendKeys()
-  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: s.login === true })
+  setStartAtLogin(s.login === true)
   settings?.close()
 })
 // About box: latest GitHub release vs this build. Installing stays manual (download the setup from Releases).
@@ -508,13 +582,20 @@ ipcMain.on('widget', (_e, action: string) => {
   else if (action === 'quick') capture('quick')
   else if (action === 'settings') openSettings()
   else if (action === 'hide') setWidgetVisible(false)
+  else if (action === 'forge') openLastCapture()
 })
 
 // ---------- app ----------
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => setWidgetVisible(true))
+  // SnapMark.exe --edit <image> opens the image in SnapForge (also when SnapMark is already running)
+  const editArg = (argv: string[]) => (argv.includes('--edit') ? argv[argv.indexOf('--edit') + 1] : undefined)
+  app.on('second-instance', (_e, argv) => {
+    const file = editArg(argv)
+    if (file) openInEditor(resolve(file))
+    else setWidgetVisible(true)
+  })
   app.on('window-all-closed', () => {}) // keep running in the tray
   app.on('before-quit', () => {
     quitting = true
@@ -532,5 +613,7 @@ else {
       screen.on(ev as 'display-added', () => setTimeout(() => placeWidget(), 500))
     // other apps can claim topmost too (e.g. after a full-screen window); keep the widget above them
     setInterval(() => widget?.isVisible() && widget.moveTop(), 2000)
+    const file = editArg(process.argv)
+    if (file) openInEditor(resolve(file))
   })
 }

@@ -3,11 +3,15 @@
 A fast, free screen capture and annotation tool for Windows.
 
 - **Capture**: drag a region (live size readout), click a window, or press F for the full screen. Works across monitors and DPI settings.
-- **Annotate**: arrow, rectangle, ellipse, line, pen, text, highlight, blur (pixelate for redaction), numbered steps, crop, undo.
+- **Annotate in SnapForge**, SnapMark's editor: arrow, rectangle, ellipse, line, pen, text, highlight, blur (pixelate for redaction), numbered steps, crop, undo.
 - **Share fast**: Ctrl+C copies to the clipboard; Ctrl+S saves PNG/JPG. Every capture is also saved to `Pictures\SnapMark`.
 - **Quick capture**: region straight to the clipboard, no editor.
 - **Hotkeys you choose**, even keys other apps already own (e.g. PrintScreen). Defaults: PrintScreen (capture + edit), Ctrl+PrintScreen (quick capture).
 - **Tray icon and a floating widget** in your choice of style (Settings): round button, button bar, or an auto-hiding button bar at the top edge. Starts at sign-in.
+
+## Features and roadmap
+
+The full list of capture and editor features, each marked available, partial or planned, is in [docs/SnapMark_Feature_Reference.txt](docs/SnapMark_Feature_Reference.txt).
 
 ## Install
 

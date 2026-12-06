@@ -62,7 +62,7 @@ export default function TrayMenu() {
 
         <button className={ITEM} onClick={() => send('edit')}>
           <Icon color="#1f6feb" d={<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" />} />
-          <span className="flex-1 font-semibold">Capture + edit</span>
+          <span className="flex-1 font-semibold">Capture + edit in SnapForge</span>
           <kbd className={KBD}>{short(d.edit)}</kbd>
         </button>
         <button className={ITEM} onClick={() => send('quick')}>
@@ -73,6 +73,16 @@ export default function TrayMenu() {
         <button className={ITEM} onClick={() => send('full')}>
           <Icon d={<><rect x="1.5" y="2.5" width="13" height="9" rx="1" /><path d="M5.5 14h5M8 11.5V14" /></>} />
           <span className="flex-1">Full screen</span>
+        </button>
+        <Sep />
+
+        <button className={ITEM} onClick={() => send('editor-last')}>
+          <Icon d={<><path d="M10.5 2.5l3 3L6 13H3v-3z" /><path d="M9 4l3 3" /></>} />
+          <span className="flex-1">Open last capture in SnapForge</span>
+        </button>
+        <button className={ITEM} onClick={() => send('editor-open')}>
+          <Icon d={<><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><circle cx="5.5" cy="6" r="1.2" /><path d="M14.5 11l-4-4-6 6.5" /></>} />
+          <span className="flex-1">Open image in SnapForge…</span>
         </button>
         <Sep />
 

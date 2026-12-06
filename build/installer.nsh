@@ -1,9 +1,64 @@
+; Install choice page: SnapMark + floating widget (default) or SnapMark only (tray icon and hotkeys).
+; Shown only when SnapMark is not installed yet; an upgrade keeps the current setting. A silent install (/S) skips it (widget shown).
+; The choice goes to %APPDATA%\SnapMark\installer-widget.txt ("1" or "0"); the app applies it on its next start and deletes the file.
+!ifndef BUILD_UNINSTALLER
+  !include nsDialogs.nsh
+  Var WidgetChoice
+  Var RadioWidget
+  Var RadioTray
+
+  ; the page's functions live inside the hook: it is inserted after MUI is loaded (MUI_HEADER_TEXT)
+  !macro customPageAfterChangeDir
+    Page custom WidgetPageCreate WidgetPageLeave
+
+  Function WidgetPageCreate
+    ; already installed (an upgrade or reinstall): keep the current setting, no question
+    ${if} ${FileExists} "$INSTDIR\SnapMark.exe"
+      Abort
+    ${endif}
+    !insertmacro MUI_HEADER_TEXT "Choose what to install" "SnapMark always has a tray icon and hotkeys."
+    nsDialogs::Create 1018
+    Pop $0
+    ${NSD_CreateRadioButton} 0 8u 100% 12u "SnapMark + floating widget (recommended)"
+    Pop $RadioWidget
+    ${NSD_CreateLabel} 12u 22u 95% 20u "A small always-on-top button for one-click captures. You can change its style or hide it later."
+    Pop $0
+    ${NSD_CreateRadioButton} 0 50u 100% 12u "SnapMark only"
+    Pop $RadioTray
+    ${NSD_CreateLabel} 12u 64u 95% 20u "Capture from the tray icon and hotkeys. You can turn the widget on later from the tray menu."
+    Pop $0
+    ${if} $WidgetChoice == "0"
+      ${NSD_Check} $RadioTray
+    ${else}
+      ${NSD_Check} $RadioWidget
+    ${endif}
+    nsDialogs::Show
+  FunctionEnd
+
+  Function WidgetPageLeave
+    ${NSD_GetState} $RadioTray $0
+    ${if} $0 == ${BST_CHECKED}
+      StrCpy $WidgetChoice "0"
+    ${else}
+      StrCpy $WidgetChoice "1"
+    ${endif}
+  FunctionEnd
+  !macroend
+!endif
+
 ; Start at sign-in: a fresh install turns it on; an update keeps the user's choice (tray / settings toggle).
 ; The value name and quoted path match what Electron's app.setLoginItemSettings writes.
 !macro customInstall
   ${ifNot} ${isUpdated}
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.snapmark.app" '"$INSTDIR\SnapMark.exe"'
   ${endIf}
+  ; only when the choice page was answered (not on upgrades or silent installs)
+  ${if} $WidgetChoice != ""
+    CreateDirectory "$APPDATA\SnapMark"
+    FileOpen $0 "$APPDATA\SnapMark\installer-widget.txt" w
+    FileWrite $0 $WidgetChoice
+    FileClose $0
+  ${endif}
 !macroend
 
 ; A real uninstall removes it (an update's uninstall of the old version does not).
