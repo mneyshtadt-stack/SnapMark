@@ -792,9 +792,10 @@ function offerUpdate() {
 }
 
 ipcMain.on('widget', (_e, action: string) => {
-  if (action === 'edit') capture('edit')
-  else if (action === 'full') capture('edit', true)
-  else if (action === 'quick') capture('quick')
+  // widget captures go straight to the clipboard (and the captures folder); 'edit' opens SnapForge
+  if (action === 'region') capture('quick')
+  else if (action === 'full') capture('quick', true)
+  else if (action === 'edit') capture('edit')
   else if (action === 'settings') openSettings()
   else if (action === 'hide') setWidgetVisible(false)
   else if (action === 'forge') openLastCapture()

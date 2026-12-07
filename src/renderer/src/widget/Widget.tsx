@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Logo from '../Logo'
 
 const ITEMS = [
-  { action: 'edit', label: 'Region', hint: 'Select a region or window, then edit' },
-  { action: 'full', label: 'Full screen', hint: 'Whole screen, then edit' },
-  { action: 'quick', label: 'Quick', hint: 'Region to clipboard, no editor' },
+  { action: 'region', label: 'Region', hint: 'Region or window to the clipboard' },
+  { action: 'full', label: 'Full screen', hint: 'Whole screen to the clipboard' },
+  { action: 'edit', label: 'Edit', hint: 'Region or window, then edit in SnapForge' },
   { action: 'settings', label: 'Settings', hint: 'Hotkeys and options' },
   { action: 'hide', label: 'Hide', hint: 'Show again from the tray icon' }
 ] as const
@@ -57,9 +57,9 @@ const svg = (d: ReactNode, color = 'currentColor') => (
 )
 // design option B: dark pill, icons only, names as tooltips
 const BAR_ITEMS = [
-  { action: 'edit', label: 'Region', hint: 'Region or window, then edit', icon: svg(<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" />) },
-  { action: 'full', label: 'Full screen', hint: 'Full screen, then edit', icon: svg(<><rect x="1.5" y="2.5" width="13" height="9" rx="1" /><path d="M5.5 14h5M8 11.5V14" /></>) },
-  { action: 'quick', label: 'Quick capture', hint: 'Quick capture to clipboard', icon: svg(<><rect x="4" y="3" width="9" height="11" rx="1.5" /><path d="M6 1.5h5" /></>) },
+  { action: 'region', label: 'Region', hint: 'Region or window to the clipboard', icon: svg(<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" />) },
+  { action: 'full', label: 'Full screen', hint: 'Full screen to the clipboard', icon: svg(<><rect x="1.5" y="2.5" width="13" height="9" rx="1" /><path d="M5.5 14h5M8 11.5V14" /></>) },
+  { action: 'edit', label: 'Capture and edit', hint: 'Region or window, then edit in SnapForge', icon: svg(<><path d="M2 5V2h3M2 11v3h3" /><path d="M12.5 3.5l1.5 1.5-5.5 5.5H7V9z" /></>) },
   { action: 'forge', label: 'Open SnapForge', hint: 'Open last capture in SnapForge', icon: svg(<><path d="M10.5 2.5l3 3L6 13H3v-3z" /><path d="M9 4l3 3" /></>) },
   { action: 'settings', label: 'Settings', hint: 'Settings', sep: true, icon: svg(<><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></>, '#8b949e') },
   { action: 'hide', label: 'Hide widget', hint: 'Hide (show again from the tray menu)', icon: svg(<path d="M4 4l8 8M12 4l-8 8" />, '#8b949e') }
@@ -102,7 +102,7 @@ function Bar({ onAct }: { onAct?: () => void }) {
             title={i.hint}
             onClick={() => (onAct?.(), window.snap.widget(i.action))}
             className={`grid h-8 w-8 place-items-center rounded-2xl ${
-              i.action === 'edit' ? 'bg-[#1f6feb] text-white hover:bg-[#3b82f6]' : 'hover:bg-[#30363d] active:bg-[#3d444d]'
+              i.action === 'region' ? 'bg-[#1f6feb] text-white hover:bg-[#3b82f6]' : 'hover:bg-[#30363d] active:bg-[#3d444d]'
             } focus-visible:outline-2 focus-visible:outline-[#58a6ff]`}
           >
             {i.icon}
@@ -176,7 +176,7 @@ function Round() {
         const d = drag.current
         if (d && !d.moved) {
           drag.current = null
-          act('edit')
+          act('region')
         } else endDrag()
       }}
       onLostPointerCapture={endDrag}
