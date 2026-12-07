@@ -283,7 +283,7 @@ Other export functions:
 - [PLANNED] Collect comments and feedback on shared images.
 
 2.12 Customization and productivity
-- [PLANNED] Customize the Editor toolbar.
+- [AVAILABLE] Customize the Editor toolbar: drag tools up or down in the tool rail (2.8.0: the rail is on the left, grouped into pick, draw, hide/emphasize and edit).
 - [AVAILABLE] Save default tool properties: colour, size, opacity, fill, line style, arrowheads, numbering, shape and stamp are remembered between sessions.
 - [PLANNED] Create custom quick styles and themes.
 - [AVAILABLE] Customize annotation colors (color picker) and size.

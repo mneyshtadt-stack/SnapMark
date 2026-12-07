@@ -3,6 +3,7 @@ import {
   arrange, box, canRotate, CSHAPES, dashable, drawOp, FONTS, frame, ink, moveOp, nextStep, opFont, render, resizeBy, sanitizeOps, shadowable, sized, textSize, topHit,
   type Align, type Box, type CShape, type Dash, type Fx, type Kind, type Op, type Seq
 } from './render'
+import Logo from '../Logo'
 import { border, crop, cutOut, flatten, flip, resize, rotate90, shadow } from './image'
 
 // SnapForge: SnapMark's editor. Annotations stay editable objects until an image operation merges them in;
@@ -41,15 +42,47 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'callout', label: 'Callout', key: 'C', icon: I(<path d="M3.5 4h13v8.5H9l-4 3.5v-3.5H3.5z" />) },
   { id: 'shape', label: 'Shape', key: 'R', icon: I(<><rect x="2.5" y="4" width="9" height="8" rx="1" /><circle cx="13" cy="12.5" r="4.5" /></>) },
   { id: 'stamp', label: 'Stamp', key: 'K', icon: I(<path d="M10 2.5l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 7.8l5-.7z" />) },
-  { id: 'highlight', label: 'Highlight', key: 'H', icon: I(<><path d="M12.5 3l4.5 4.5-6.5 6.5-4.5-4.5z" /><path d="M6 9.5L3 16.5h5l2-2" /></>) },
-  { id: 'blur', label: 'Blur', key: 'B', icon: I(<><rect x="3" y="3" width="14" height="14" rx="1.5" /><path d="M3 8h14M3 12.5h14M8 3v14M12.5 3v14" /></>) },
   { id: 'step', label: 'Step', key: 'S', icon: I(<><circle cx="10" cy="10" r="7" /><path d="M9 7.5l1.5-1v7" /></>) },
   { id: 'pen', label: 'Pen', key: 'P', icon: I(<path d="M3 15c3-1 3-6 6-6s2 5 5 5 3-4 3-4" />) },
+  { id: 'highlight', label: 'Highlight', key: 'H', icon: I(<><path d="M12.5 3l4.5 4.5-6.5 6.5-4.5-4.5z" /><path d="M6 9.5L3 16.5h5l2-2" /></>) },
+  { id: 'blur', label: 'Blur', key: 'B', icon: I(<><rect x="3" y="3" width="14" height="14" rx="1.5" /><path d="M3 8h14M3 12.5h14M8 3v14M12.5 3v14" /></>) },
   { id: 'magnify', label: 'Magnify', key: 'M', icon: I(<><circle cx="8.5" cy="8.5" r="5.5" /><path d="M12.5 12.5L17 17M6.5 8.5h4M8.5 6.5v4" /></>) },
   { id: 'spotlight', label: 'Spotlight', key: 'L', icon: I(<><rect x="2.5" y="2.5" width="15" height="15" rx="1.5" strokeDasharray="2 2" /><rect x="6.5" y="6.5" width="7" height="7" rx="1" /></>) },
   { id: 'crop', label: 'Crop', key: 'X', icon: I(<path d="M5.5 2v12.5H18M2 5.5h12.5V18" />) },
   { id: 'ocr', label: 'Grab text', key: 'G', icon: I(<><path d="M2.5 6V3.5H5M15 3.5h2.5V6M17.5 14v2.5H15M5 16.5H2.5V14" /><path d="M7 7h6M10 7v6.5" /></>) }
 ]
+// rail groups: pick | draw | hide or emphasize | edit (a line between groups)
+const GROUP: Record<Tool, number> = {
+  select: 0, arrow: 1, text: 1, callout: 1, shape: 1, stamp: 1, step: 1, pen: 1,
+  highlight: 2, blur: 2, magnify: 2, spotlight: 2, crop: 3, ocr: 3
+}
+// one line under the tool name in the panel
+const TIPS: Record<Tool, string> = {
+  select: 'Click an object to change it, Shift+click to add, drag an empty area to pick several.',
+  arrow: 'Drag on the picture to draw an arrow.',
+  text: 'Click where the text goes, then type. Shift+Enter starts a new line.',
+  callout: 'Drag from the spot to point at to where the bubble goes, then type.',
+  shape: 'Drag to draw a box, oval or line.',
+  stamp: 'Click to place a stamp.',
+  step: 'Click to number the steps 1, 2, 3…',
+  pen: 'Draw freehand.',
+  highlight: 'Drag over text to mark it.',
+  blur: 'Drag over private details to hide them.',
+  magnify: 'Drag to enlarge an area.',
+  spotlight: 'Drag to keep an area bright and dim the rest.',
+  crop: 'Drag the area to keep.',
+  ocr: 'Drag around text to copy it as text. A click reads the whole image.'
+}
+// the toolbar order before 2.8.0: a saved copy of it is dropped, so the rail shows the new groups
+const OLD_ORDER = 'select,arrow,text,callout,shape,stamp,highlight,blur,step,pen,magnify,spotlight,crop,ocr'
+/** "16:02", "Yesterday" or "5.12" for capture_YYYYMMDD_HHMMSS.png, else the file name. */
+export function captureLabel(path: string, now = new Date()) {
+  const m = /capture_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/.exec(path)
+  if (!m) return basename(path)
+  const d = new Date(+m[1], +m[2] - 1, +m[3])
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - d.getTime()) / 864e5)
+  return days === 0 ? `${m[4]}:${m[5]}` : days === 1 ? 'Yesterday' : `${+m[3]}.${+m[2]}`
+}
 const SHAPES: [Shape, string][] = [['rect', 'Box'], ['round', 'Rounded'], ['ellipse', 'Ellipse'], ['line', 'Line']]
 /** The op fields a shape choice sets: a rounded box is a rect with round corners. */
 const shapeOp = (s: Shape) => ({ kind: (s === 'round' ? 'rect' : s) as Kind, round: s === 'round' })
@@ -149,7 +182,7 @@ function savedSettings() {
   const stamp = STAMPS.find((x) => x === s.stamp) ?? '✔'
   // toolbar order the user dragged; unknown ids dropped, tools added later go at the end
   const ids = TOOLS.map((t) => t.id)
-  const saved = Array.isArray(s.order) ? (s.order as unknown[]).filter((id): id is Tool => ids.includes(id as Tool)) : []
+  const saved = Array.isArray(s.order) && s.order.join() !== OLD_ORDER ? (s.order as unknown[]).filter((id): id is Tool => ids.includes(id as Tool)) : []
   const order = [...new Set(saved), ...ids.filter((id) => !saved.includes(id))]
   return { style, shape, stamp, order }
 }
@@ -185,6 +218,7 @@ function handleStyle(h: string): React.CSSProperties {
 
 const H3 = 'mb-2 text-[11.5px] font-semibold uppercase tracking-[.06em] text-[#57606a]'
 const LABEL = 'mb-1.5 text-[12.5px] text-[#57606a]'
+const ICON_BTN = 'grid h-9 w-9 place-items-center rounded-lg text-[#3d444d] hover:bg-[#eef1f5] disabled:text-[#a5adb6] disabled:hover:bg-transparent'
 const BTN = 'flex h-8 items-center justify-center gap-1.5 rounded-md border border-[#c4c9d0] bg-white px-3 text-[13px] hover:bg-[#f3f4f6] disabled:opacity-40 disabled:hover:bg-white'
 const SMALL = 'flex h-8 items-center justify-center rounded-md border border-[#c4c9d0] bg-white px-2 text-[12.5px] hover:bg-[#f3f4f6]'
 const NUM = 'h-8 w-full rounded-md border border-[#c4c9d0] px-2 text-[13px]'
@@ -837,62 +871,82 @@ export default function Editor() {
 
   return (
     <div className="flex h-full flex-col bg-[#f6f7f9] font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-[#1b1f24] select-none">
-      {/* toolbar */}
-      <div
-        className="flex items-center gap-0.5 border-b border-[#d8dce1] bg-white px-2 py-1.5"
-        onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, bar: true }))}
-      >
-        {order.map((id) => TOOLS.find((t) => t.id === id)!).map((t) => (
-          <button
-            key={t.id}
-            title={`${t.label} (${t.key}) - drag to reorder`}
-            aria-pressed={tool === t.id}
-            onClick={() => (setTool(t.id), t.id !== 'select' && select([]))}
-            draggable
-            onDragStart={(e) => ((dragTool.current = t.id), (e.dataTransfer.effectAllowed = 'move'))}
-            onDragOver={(e) => {
-              if (!dragTool.current) return
-              e.preventDefault()
-              const r = e.currentTarget.getBoundingClientRect()
-              setDropAt({ id: t.id, after: e.clientX > r.left + r.width / 2 })
-            }}
-            onDrop={(e) => {
-              e.preventDefault()
-              const from = dragTool.current
-              if (from && dropAt && from !== dropAt.id) {
-                const rest = order.filter((x) => x !== from)
-                const i = rest.indexOf(dropAt.id) + (dropAt.after ? 1 : 0)
-                setOrder([...rest.slice(0, i), from, ...rest.slice(i)])
-              }
-            }}
-            onDragEnd={() => ((dragTool.current = null), setDropAt(null))}
-            className={`flex h-[50px] w-[58px] flex-col items-center justify-center gap-1 rounded-md text-[11px] whitespace-nowrap ${
-              tool === t.id ? 'bg-[#e7f0fe] font-semibold text-[#1f6feb]' : 'text-[#3d444d] hover:bg-[#f0f2f5]'
-            } ${dropAt?.id === t.id && dragTool.current !== t.id ? (dropAt.after ? 'shadow-[inset_-3px_0_0_#1f6feb]' : 'shadow-[inset_3px_0_0_#1f6feb]') : ''}`}
-          >
-            {t.icon}
-            {t.label}
+      {/* header: file, undo/redo, save and copy */}
+      <div className="flex shrink-0 items-center gap-3 border-b border-[#e4e7eb] bg-white px-3 py-2">
+        <Logo className="h-8 w-8 shrink-0" />
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate text-[14px] font-semibold">{path ? basename(path) : 'Untitled'}</span>
+          {path && <span className="truncate text-[12px] text-[#57606a]" title={path}>Saved in {path.replace(/[\\/][^\\/]*$/, '')}</span>}
+        </div>
+        <div className="ml-2 flex gap-0.5">
+          <button aria-label="Undo" title="Undo (Ctrl+Z)" className={ICON_BTN} onClick={undo} disabled={!past.length}>
+            {I(<path d="M7.5 5.5L3.5 9.5l4 4M3.5 9.5h9a4 4 0 0 1 0 8h-2" />)}
           </button>
-        ))}
-        <div className="ml-auto flex items-center gap-1.5 pl-2">
-          <button className={BTN} onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)">Undo</button>
-          <button className={BTN} onClick={redo} disabled={!future.length} title="Redo (Ctrl+Y)">Redo</button>
-          <button className={BTN} onClick={saveAs} title="Save as PNG, JPG or SnapForge project (Ctrl+S)">Save as</button>
-          <button className={`${BTN} !border-[#1f6feb] !bg-[#1f6feb] font-semibold text-white hover:!bg-[#1a5fd0]`} onClick={copyImage} title="Copy the whole image">
+          <button aria-label="Redo" title="Redo (Ctrl+Y)" className={ICON_BTN} onClick={redo} disabled={!future.length}>
+            {I(<path d="M12.5 5.5l4 4-4 4M16.5 9.5h-9a4 4 0 0 0 0 8h2" />)}
+          </button>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <button className={`${BTN} !h-9 !rounded-lg !px-4`} onClick={saveAs} title="Save as PNG, JPG or SnapForge project (Ctrl+S)">Save as…</button>
+          <button className={`${BTN} !h-9 !rounded-lg !border-[#1f6feb] !bg-[#1f6feb] !px-4 font-semibold text-white hover:!bg-[#1a5fd0]`} onClick={copyImage} title="Copy the whole image">
+            {I(<><rect x="7" y="7" width="10" height="10" rx="1.5" /><path d="M13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7" /></>)}
             Copy all
           </button>
         </div>
       </div>
 
       <div className="flex min-h-0 flex-1">
+        {/* tool rail */}
+        <nav
+          aria-label="Tools"
+          className="flex w-[84px] shrink-0 flex-col items-center overflow-y-auto [scrollbar-width:thin] border-r border-[#e4e7eb] bg-white py-2"
+          onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, bar: true }))}
+        >
+          {order.map((id) => TOOLS.find((t) => t.id === id)!).map((t, i, all) => (
+            <span key={t.id} className="contents">
+              {i > 0 && GROUP[all[i - 1].id] !== GROUP[t.id] && <span className="my-1 h-px w-10 shrink-0 bg-[#e4e7eb]" />}
+              <button
+                title={`${t.label} (${t.key}) - drag to reorder`}
+                aria-pressed={tool === t.id}
+                onClick={() => (setTool(t.id), t.id !== 'select' && select([]))}
+                draggable
+                onDragStart={(e) => ((dragTool.current = t.id), (e.dataTransfer.effectAllowed = 'move'))}
+                onDragOver={(e) => {
+                  if (!dragTool.current) return
+                  e.preventDefault()
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setDropAt({ id: t.id, after: e.clientY > r.top + r.height / 2 })
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  const from = dragTool.current
+                  if (from && dropAt && from !== dropAt.id) {
+                    const rest = order.filter((x) => x !== from)
+                    const j = rest.indexOf(dropAt.id) + (dropAt.after ? 1 : 0)
+                    setOrder([...rest.slice(0, j), from, ...rest.slice(j)])
+                  }
+                }}
+                onDragEnd={() => ((dragTool.current = null), setDropAt(null))}
+                className={`flex h-[48px] w-[68px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-[10px] text-[11.5px] whitespace-nowrap ${
+                  tool === t.id ? 'bg-[#e7f0fe] font-semibold text-[#1f6feb]' : 'text-[#3d444d] hover:bg-[#eef1f5]'
+                } ${dropAt?.id === t.id && dragTool.current !== t.id ? (dropAt.after ? 'shadow-[inset_0_-3px_0_#1f6feb]' : 'shadow-[inset_0_3px_0_#1f6feb]') : ''}`}
+              >
+                {t.icon}
+                {t.label}
+              </button>
+            </span>
+          ))}
+        </nav>
+
         {/* canvas */}
+        <div className="relative flex min-w-0 flex-1">
         <div
           ref={area}
-          className="flex min-w-0 flex-1 overflow-auto bg-[#e4e7eb]"
+          className="flex min-w-0 flex-1 overflow-auto bg-[#eceff3] pb-16"
           onWheel={(e) => e.ctrlKey && setZoomClamped(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))}
         >
           <div className="relative m-auto p-6">
-            <div className="relative shadow-[0_2px_12px_rgba(16,24,40,.18)]">
+            <div className="relative shadow-[0_1px_2px_rgba(16,24,40,.08),0_12px_32px_rgba(16,24,40,.12)]">
               <canvas
                 ref={canvas}
                 className={`block ${tool === 'select' ? 'cursor-default' : 'cursor-crosshair'}`}
@@ -974,9 +1028,30 @@ export default function Editor() {
             </div>
           </div>
         </div>
+          {/* floating zoom bar */}
+          <div className="absolute bottom-4 left-1/2 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-1 rounded-xl bg-white px-1.5 py-1 text-[12.5px] text-[#3d444d] shadow-[0_4px_14px_rgba(16,24,40,.16)]">
+            <button className="h-8 rounded-lg px-2.5 whitespace-nowrap hover:bg-[#eef1f5]" onClick={() => setShowRecent(!showRecent)}>
+              {showRecent ? 'Hide recent' : 'Show recent'}
+            </button>
+            <span className="mx-1 h-[18px] w-px bg-[#e4e7eb]" />
+            <button aria-label="Zoom out" className="h-8 w-8 rounded-lg hover:bg-[#eef1f5]" onClick={() => setZoomClamped(zoom / 1.25)}>−</button>
+            <button title="Actual size (Ctrl+1)" className="h-8 w-12 rounded-lg font-semibold hover:bg-[#eef1f5]" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+            <button aria-label="Zoom in" className="h-8 w-8 rounded-lg hover:bg-[#eef1f5]" onClick={() => setZoomClamped(zoom * 1.25)}>+</button>
+            <button title="Fit (Ctrl+0)" className="h-8 rounded-lg px-2.5 hover:bg-[#eef1f5]" onClick={fit}>Fit</button>
+            <span className="mx-1 h-[18px] w-px bg-[#e4e7eb]" />
+            <span className="px-1.5 whitespace-nowrap text-[#57606a]">{base ? `${base.width} × ${base.height} px` : ''}</span>
+            <span className="max-w-[320px] truncate px-1.5 text-[#1f6feb] empty:hidden" role="status">{note}</span>
+          </div>
+        </div>
 
         {/* properties */}
-        <aside className="flex w-[264px] shrink-0 flex-col gap-5 overflow-y-auto border-l border-[#d8dce1] bg-white p-4">
+        <aside className="flex w-[300px] shrink-0 flex-col gap-5 overflow-y-auto border-l border-[#e4e7eb] bg-white p-5">
+          <div>
+            <h2 className="m-0 text-[18px] font-semibold">{TOOLS.find((t) => t.id === tool)!.label}</h2>
+            <p className="mt-1 mb-0 text-[12.5px] leading-snug text-[#57606a]">
+              {tool === 'crop' && cut !== 'crop' ? 'Drag across the strip to remove; the two sides join up.' : TIPS[tool]}
+            </p>
+          </div>
           {ocr && (
             <section className="rounded-lg border border-[#d0d4da] bg-[#f6f8fb] p-3">
               <div className="mb-2 flex items-center justify-between">
@@ -1371,17 +1446,7 @@ export default function Editor() {
             </div>
           </section>
 
-          <p className="mt-auto text-[12px] leading-relaxed text-[#57606a]">
-            {tool === 'select'
-              ? 'Click to select, Shift+click to add, drag an empty area to select several. Drag handles to resize, the round handle to rotate. Ctrl+C/X/V copy, cut and paste objects.'
-              : tool === 'crop'
-                ? cut === 'crop' ? 'Drag the area to keep.' : 'Drag across the strip to remove; the two sides join up.'
-              : tool === 'callout'
-                ? 'Drag from the spot to point at to where the bubble goes, then type.'
-                : tool === 'ocr'
-                  ? 'Drag around text to read it; it is copied to the clipboard. A click reads the whole image.'
-                  : 'Ctrl+wheel zooms. Save as .snapforge to keep annotations editable.'}
-          </p>
+          <p className="mt-auto text-[12px] leading-relaxed text-[#8b949e]">Ctrl+wheel zooms. Save as .snapforge to keep annotations editable.</p>
         </aside>
       </div>
 
@@ -1415,7 +1480,7 @@ export default function Editor() {
         <div
           tabIndex={-1} onKeyDown={onStripKey}
           onPointerDown={(e) => e.target === e.currentTarget && e.currentTarget.focus()}
-          className="flex h-[92px] shrink-0 items-center gap-2 overflow-x-auto border-t border-[#d8dce1] bg-white px-3 outline-none"
+          className="flex h-[104px] shrink-0 items-center gap-3 overflow-x-auto border-t border-[#e4e7eb] bg-white px-4 outline-none"
         >
           {recent.length === 0 && <span className="text-[12.5px] text-[#57606a]">Your captures will show here.</span>}
           {recent.map((r) => (
@@ -1426,28 +1491,17 @@ export default function Editor() {
               // stays focused for Del / Ctrl keys until the picture is clicked; Ctrl+click adds to the selection, as in Windows
               onClick={(e) => (e.ctrlKey ? setPicked(picked.includes(r.path) ? picked.filter((x) => x !== r.path) : [...picked, r.path]) : (setPicked([r.path]), openRecent(r.path)))}
               onContextMenu={(e) => onRecentContext(e, r)}
-              className={`h-[72px] shrink-0 overflow-hidden rounded-md border-2 ${picked.length > 1 && picked.includes(r.path) ? 'border-[#1f6feb] opacity-80 ring-2 ring-[#1f6feb]/40' : r.path === path ? 'border-[#1f6feb]' : 'border-transparent hover:border-[#c4c9d0]'}`}
+              className="flex shrink-0 flex-col items-start gap-1"
             >
-              <img src={r.thumb} alt="" className="h-full w-auto" />
+              <span className={`block h-[64px] overflow-hidden rounded-md border-2 ${picked.length > 1 && picked.includes(r.path) ? 'border-[#1f6feb] opacity-80 ring-2 ring-[#1f6feb]/40' : r.path === path ? 'border-[#1f6feb]' : 'border-transparent hover:border-[#c4c9d0]'}`}>
+                <img src={r.thumb} alt="" className="h-full w-auto" />
+              </span>
+              <span className={`text-[11.5px] ${r.path === path ? 'font-semibold text-[#1f6feb]' : 'text-[#57606a]'}`}>{captureLabel(r.path)}</span>
             </button>
           ))}
         </div>
       )}
 
-      {/* status bar */}
-      <div className="flex h-9 shrink-0 items-center gap-2 border-t border-[#d8dce1] bg-[#f6f7f9] px-3 text-[12.5px] text-[#3d444d]">
-        <button className="rounded px-2 py-1 hover:bg-[#e3e7ed]" onClick={() => setShowRecent(!showRecent)}>
-          {showRecent ? 'Hide recent' : 'Show recent'}
-        </button>
-        <span className="text-[#1f6feb]" role="status">{note}</span>
-        <div className="ml-auto flex items-center gap-1">
-          <button aria-label="Zoom out" className="h-6 w-6 rounded hover:bg-[#e3e7ed]" onClick={() => setZoomClamped(zoom / 1.25)}>−</button>
-          <button title="Actual size (Ctrl+1)" className="w-12 rounded py-0.5 hover:bg-[#e3e7ed]" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
-          <button aria-label="Zoom in" className="h-6 w-6 rounded hover:bg-[#e3e7ed]" onClick={() => setZoomClamped(zoom * 1.25)}>+</button>
-          <button title="Fit (Ctrl+0)" className="rounded px-2 py-0.5 hover:bg-[#e3e7ed]" onClick={fit}>Fit</button>
-        </div>
-        <span className="ml-3 w-[120px] text-right text-[#57606a]">{base ? `${base.width} × ${base.height} px` : ''}</span>
-      </div>
     </div>
   )
 }

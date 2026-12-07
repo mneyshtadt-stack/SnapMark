@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.7.0:** a friendlier capture screen. The window under the pointer is outlined in blue with its size, so you see what a click will capture. A bar at the top switches between Region and Window (or press R / W), takes the full screen in one click, and says what to do; it gets out of the way while you drag.
+**New in 2.8.0:** SnapForge has a new, cleaner layout. The tools sit in a rail on the left, grouped (pick, draw, hide or emphasize, edit), which leaves more room for the picture. The top bar shows the file and the folder it is saved in, with Undo, Redo, Save as and Copy all. The panel starts with the tool's name and a one-line tip. Zoom, Fit and Show/Hide recent float at the bottom of the picture, and recent captures show when they were taken.
+
+**2.7.0:** a friendlier capture screen. The window under the pointer is outlined in blue with its size, so you see what a click will capture. A bar at the top switches between Region and Window (or press R / W), takes the full screen in one click, and says what to do; it gets out of the way while you drag.
 
 **2.6.2:** the floating widget's default style is now the Button bar: every capture button in one dark row, with a tooltip on each. Round and Auto-hide are still in the tray menu and Settings. A style you already picked is kept.
 

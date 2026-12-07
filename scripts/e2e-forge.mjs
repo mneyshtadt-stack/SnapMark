@@ -655,13 +655,14 @@ await step('ocr', async () => {
 })
 
 await step('toolbar order and tool tiles', async () => {
-  const btn = (label) => ev(`(() => { const r = [...document.querySelectorAll('button[draggable]')].find((b) => b.title.startsWith(${JSON.stringify(label)} + ' (')).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width] })()`)
+  const btn = (label) => ev(`(() => { const r = [...document.querySelectorAll('button[draggable]')].find((b) => b.title.startsWith(${JSON.stringify(label)} + ' (')).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.height] })()`)
   const names = () => ev(`[...document.querySelectorAll('button[draggable]')].map((b) => b.title.split(' (')[0])`)
   const a = await btn('Text'), t = await btn('Select')
   await mouse('mouseMoved', a[0], a[1]); await mouse('mousePressed', a[0], a[1])
-  for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', a[0] + (t[0] - t[2] / 4 - a[0]) * i / 12, a[1]); await sleep(30) }
-  await mouse('mouseReleased', t[0] - t[2] / 4, t[1]); await sleep(400)
-  check('dragging Text before Select reorders the toolbar', (await names())[0] === 'Text', await names())
+  // the rail is vertical: drop on the top half of Select
+  for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', a[0], a[1] + (t[1] - t[2] / 4 - a[1]) * i / 12); await sleep(30) }
+  await mouse('mouseReleased', t[0], t[1] - t[2] / 4); await sleep(400)
+  check('dragging Text above Select reorders the tool rail', (await names())[0] === 'Text', await names())
   await sleep(1200)
   check('toolbar order is saved', JSON.parse(await ev(`localStorage.getItem('snapforge-settings')`)).order[0] === 'text')
   await key('a')

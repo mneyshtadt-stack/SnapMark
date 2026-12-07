@@ -289,3 +289,14 @@ describe('keys', () => {
     expect(sanitizeOps([{ kind: 'callout', color: '#000', width: 4, pts: [0, 0], shape: 'star' }])[0].shape).toBeUndefined()
   })
 })
+
+describe('recent strip labels', () => {
+  it('shows the time today, Yesterday, else day.month', async () => {
+    const { captureLabel } = await import('./Editor')
+    const now = new Date(2026, 11, 7, 18, 0)
+    expect(captureLabel('C:/x/capture_20261207_160256.png', now)).toBe('16:02')
+    expect(captureLabel('C:/x/capture_20261206_090000.png', now)).toBe('Yesterday')
+    expect(captureLabel('C:/x/capture_20261105_090000.png', now)).toBe('5.11')
+    expect(captureLabel(String.raw`D:\shots\other.png`, now)).toBe('other.png')
+  })
+})
