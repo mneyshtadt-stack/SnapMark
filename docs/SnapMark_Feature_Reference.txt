@@ -3,13 +3,13 @@ Scope: Image capture and image editing only. Video recording and video editing a
 
 HOW TO READ THIS DOCUMENT
 This is SnapMark's feature reference and development roadmap. Every feature carries a status:
-  [AVAILABLE]  in SnapMark today (version 2.3.0)
+  [AVAILABLE]  in SnapMark today (version 2.4.0)
   [PARTIAL]    part of it is available; the note says which part
   [PLANNED]    on the roadmap, not built yet
 Update the status lines whenever a release adds a feature.
 
 IMPORTANT VERSION NOTE
-SnapMark runs on Windows 10 and 11 only. Statuses below describe version 2.3.0. Check the release notes of the installed version for what changed since.
+SnapMark runs on Windows 10 and 11 only. Statuses below describe version 2.4.0. Check the release notes of the installed version for what changed since.
 
 ============================================================
 1. SNAPMARK CAPTURE – IMAGE CAPTURE FUNCTIONALITY
@@ -71,21 +71,26 @@ Create a preset for a fixed 1200 x 800 pixel region, configure cursor inclusion 
 
 SnapForge is SnapMark's editor: the workspace for annotating, editing, enhancing, combining, organizing, and exporting screenshots and other images. Below, "SnapMark Editor" means SnapForge.
 
-SNAPFORGE AT A GLANCE (version 2.3.0)
+SNAPFORGE AT A GLANCE (version 2.4.0)
 Open it: Capture + edit (PrintScreen), the widget's SnapForge button, the tray menu (Open last capture / Open image in SnapForge), the recent-captures strip, or SnapMark.exe --edit <image>.
-Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, ellipse, line, solid fill), Stamp (K), Highlight (H), Blur (B), Step (S), Pen (P), Crop (X).
+Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, ellipse, line, solid fill), Stamp (K), Highlight (H), Blur (B), Step (S), Pen (P), Magnify (M), Spotlight (L), Crop (X), Grab text (G).
 Objects: click to select, drag to move, Delete to remove, double-click text or a callout to edit it, restyle from the properties panel.
-Properties panel: 12 quick styles, 10 colours plus a colour picker, size 1-20, opacity 10-100%, shape type and fill, stamp symbol.
-Keys: Ctrl+Z undo, Ctrl+Y redo, Ctrl+C copy all, Ctrl+S save as PNG/JPG, Ctrl+wheel or Ctrl+plus/minus zoom, Ctrl+0 fit, Ctrl+1 actual size, Esc deselect.
+Properties panel: 12 quick styles, 10 colours plus a colour picker, size 1-30, opacity 10-100%, shape type and fill, line style (solid, dashed, dotted), arrowheads (one end or both), step numbering (1 2 3, A B C, a b c, I II III), stamp symbol, magnification. Tool settings are remembered between sessions.
+Keys: Ctrl+Z undo, Ctrl+Y redo, Ctrl+C copy (the selected objects, or the whole image), Ctrl+S save as PNG/JPG/.snapforge, Ctrl+wheel or Ctrl+plus/minus zoom, Ctrl+0 fit, Ctrl+1 actual size, Esc deselect.
 Bottom bar: recent captures (hide/show), zoom, image size in pixels.
-Next on the roadmap: resize and rotate objects, multi-select, arrange order, copy/paste annotations, editable project files, magnify, spotlight, borders and shadow, resize/rotate image, OCR (Grab Text).
+Objects: also resize (handles), rotate (round handle), multi-select (Shift+click, drag a box, Ctrl+A), arrange (Front/Up/Down/Back), copy/paste/duplicate (Ctrl+C/V/D), nudge with arrow keys.
+New tools: Magnify (M), Spotlight (L), Grab text (G, OCR copied to the clipboard).
+Image panel: rotate 90, flip, resize, border, drop shadow, grab text from the whole image (these merge annotations into the image).
+Crop tool (X): crop to an area, or Cut out a vertical or horizontal strip (the two sides join up).
+Files: save as .snapforge to keep annotations editable; open it from the tray menu, the recent strip or SnapMark.exe --edit.
+Next on the roadmap: grouping, align tools, callout shapes and text formatting, custom quick styles, edge effects and torn edges, eraser, Smart Redact, combine images, library.
 
 2.1 Annotation and markup tools
 
 ARROW
 - [AVAILABLE] Draw arrows to identify a button, component, location, connection, or direction.
 - [AVAILABLE] Adjust arrow direction and length (while drawing).
-- [PARTIAL] Customize color, thickness and opacity; line styles and arrowhead choices are planned.
+- [AVAILABLE] Customize color, thickness, opacity, line style (solid, dashed, dotted) and arrowheads (one end or both ends).
 
 CALLOUT
 - [AVAILABLE] Add text boxes with pointers to explain a specific area (Callout: drag from the spot to the bubble).
@@ -104,7 +109,7 @@ STEP TOOL
 - [AVAILABLE] Add numbered markers.
 - [AVAILABLE] Automatically increment numbers when placing markers.
 - [AVAILABLE] Create step-by-step instructions.
-- [PLANNED] Customize marker appearance and sequence style (letters, Roman numerals).
+- [PARTIAL] Customize marker appearance and sequence style: colour, size, and numbering as 1 2 3, A B C, a b c or I II III; other marker shapes are planned.
 
 HIGHLIGHTER
 - [AVAILABLE] Apply transparent color overlays to emphasize information.
@@ -119,15 +124,15 @@ PEN AND LINE
 - [AVAILABLE] Customize line color and thickness.
 
 MAGNIFY
-- [PLANNED] Enlarge a selected portion of an image while retaining the overall screenshot.
-- [PLANNED] Adjust the magnified area and appearance.
+- [AVAILABLE] Enlarge a selected portion of an image while retaining the overall screenshot (Magnify tool, 1.5x/2x/3x).
+- [AVAILABLE] Adjust the magnified area and appearance (move, resize, zoom factor, border colour and size).
 
 OTHER ANNOTATION CAPABILITIES
 - [AVAILABLE] Text boxes (typed in place).
 - [AVAILABLE] Blur annotations (pixelate).
-- [PLANNED] Spotlight effects.
+- [AVAILABLE] Spotlight effects (Spotlight tool).
 - [AVAILABLE] Custom colors (swatches and color picker) and transparency (Opacity).
-- [PARTIAL] Line thickness (size 1-20); line styles are planned.
+- [AVAILABLE] Line thickness (size 1-30) and line styles (solid, dashed, dotted).
 - [PLANNED] Reusable tool styles.
 - [PARTIAL] Quick styles (12 built-in colour/weight presets); custom themes are planned.
 
@@ -146,10 +151,10 @@ SIMPLIFY
 - [PLANNED] Emphasize the important parts of a screen.
 
 TEXT RECOGNITION / GRAB TEXT
-- [PLANNED] Recognize text inside screenshots using OCR.
-- [PLANNED] Extract text from an image and copy it without retyping.
-- [PLANNED] Retrieve text from scanned documents or screen captures.
-- [PLANNED] Select recognized text for further use.
+- [AVAILABLE] Recognize text inside screenshots using OCR (Grab text, Windows' built-in OCR).
+- [AVAILABLE] Extract text from an image and copy it without retyping (copied to the clipboard automatically).
+- [AVAILABLE] Retrieve text from scanned documents or screen captures.
+- [AVAILABLE] Select recognized text for further use (editable text box in the side panel).
 
 EDIT TEXT
 - [PLANNED] Modify recognized text directly inside a screenshot.
@@ -172,10 +177,10 @@ Smart Move, Simplify, OCR, and Edit Text are intelligent image-processing featur
 
 2.3 Image manipulation and transformation
 - [AVAILABLE] Crop: remove unwanted edges and retain a selected area.
-- [PLANNED] Resize: change image dimensions.
-- [PLANNED] Rotate: rotate an image.
-- [PLANNED] Flip: flip horizontally or vertically.
-- [PLANNED] Cut Out: remove a horizontal or vertical section of an image.
+- [AVAILABLE] Resize: change image dimensions (with Keep proportions).
+- [AVAILABLE] Rotate: rotate an image 90 degrees left or right.
+- [AVAILABLE] Flip: flip horizontally or vertically.
+- [AVAILABLE] Cut Out: remove a horizontal or vertical strip of an image (Crop tool, Cut out); the two sides join up.
 - [PLANNED] Cut-out Effects: torn or wave-style edges.
 - [PLANNED] Selection: select specific portions of an image.
 - [PLANNED] Magic Wand: select areas based on similar colors.
@@ -187,28 +192,28 @@ Smart Move, Simplify, OCR, and Edit Text are intelligent image-processing featur
 
 2.4 Image effects and visual enhancement
 - [AVAILABLE] Blur: blur (pixelate) selected areas to hide or de-emphasize information.
-- [PLANNED] Spotlight: emphasize a selected region while dimming surrounding content.
-- [PLANNED] Magnification: enlarge a specific image section.
-- [PLANNED] Borders: add decorative or functional image borders.
+- [AVAILABLE] Spotlight: emphasize a selected region while dimming surrounding content.
+- [AVAILABLE] Magnification: enlarge a specific image section.
+- [AVAILABLE] Borders: add a solid border in any colour and size.
 - [PLANNED] Edge Effects: apply visual effects to image edges.
-- [PLANNED] Shadow: apply shadow styling.
+- [AVAILABLE] Shadow: apply a soft drop shadow (transparent margin, keep as PNG).
 - [AVAILABLE] Color Fill: apply colors to selected objects and annotations.
 - [AVAILABLE] Transparency: adjust opacity of annotations and objects.
 
 2.5 Object management and composition
 Today every annotation is drawn onto the image in order and can only be undone; editing placed annotations is planned.
 - [AVAILABLE] Select individual annotation objects (Select tool).
-- [PLANNED] Select multiple objects.
+- [AVAILABLE] Select multiple objects (Shift/Ctrl+click, drag a box, Ctrl+A).
 - [AVAILABLE] Move objects.
-- [PLANNED] Resize objects.
-- [PLANNED] Rotate supported objects.
+- [AVAILABLE] Resize objects (handles; text, stamps, steps and callouts scale their size).
+- [AVAILABLE] Rotate supported objects (rectangles, ellipses, text, stamps, highlights; Shift snaps to 15 degrees).
 - [AVAILABLE] Delete objects (Delete key or Delete button).
 - [AVAILABLE] Change object properties (color, size, opacity, fill, shape, stamp, text by double-click).
-- [PLANNED] Change the order of overlapping objects.
+- [AVAILABLE] Change the order of overlapping objects (Front, Up, Down, Back; Ctrl+[ and Ctrl+]).
 - [PLANNED] Align and position objects.
-- [PLANNED] Group or manipulate multiple selections.
+- [PARTIAL] Manipulate multiple selections (move, restyle, arrange, copy, delete together); grouping is planned.
 - [PLANNED] Reuse styles and annotations.
-- [PLANNED] Copy and paste annotations.
+- [AVAILABLE] Copy and paste annotations (Ctrl+C, Ctrl+V, Ctrl+D duplicate; also between SnapForge windows).
 - [AVAILABLE] Undo and redo (Ctrl+Z, Ctrl+Y).
 
 Editor model limitation:
@@ -252,7 +257,7 @@ SnapMark is not a full Photoshop-style layered image editor. The screenshot is a
 - [PLANNED] Export multiple images in one operation.
 
 2.10 Export and file formats
-- [PLANNED] Native editable SnapMark project format (keeps annotations editable).
+- [AVAILABLE] Native editable SnapForge project format (.snapforge, keeps annotations editable).
 - [AVAILABLE] PNG: high-quality screenshots.
 - [AVAILABLE] JPG/JPEG: compressed images and photographs.
 - [PLANNED] GIF.
@@ -278,7 +283,7 @@ Other export functions:
 
 2.12 Customization and productivity
 - [PLANNED] Customize the Editor toolbar.
-- [PLANNED] Save default tool properties.
+- [AVAILABLE] Save default tool properties: colour, size, opacity, fill, line style, arrowheads, numbering, shape and stamp are remembered between sessions.
 - [PLANNED] Create custom quick styles and themes.
 - [AVAILABLE] Customize annotation colors (color picker) and size.
 - [AVAILABLE] Keyboard shortcuts: Ctrl+Z undo, Ctrl+C copy, Ctrl+S save; remappable capture hotkeys.
@@ -299,26 +304,27 @@ Other export functions:
 ============================================================
 
 1. Annotation:
-   Available: arrows, rectangles, ellipses, lines, text, steps, highlighter, pen, blur.
-   Planned: callouts, stamps, magnify, spotlight.
+   Available: arrows (one or two heads), rectangles, ellipses, lines (solid, dashed, dotted), text, callouts, stamps, steps (1, A, a, I), highlighter, pen, blur, magnify, spotlight.
+   Planned: callout shapes, text formatting, custom stamps.
 
 2. Smart editing:
-   Planned: Smart Move, Simplify, OCR / Grab Text, Edit Text, Smart Redact, Edit Cursor.
+   Available: OCR / Grab Text.
+   Planned: Smart Move, Simplify, Edit Text, Smart Redact, Edit Cursor.
 
 3. Image editing:
-   Available: crop.
-   Planned: resize, rotate, flip, cut out, selection, magic wand, fill, eraser, background removal.
+   Available: crop, cut out, resize, rotate, flip.
+   Planned: selection, magic wand, fill, eraser, background removal.
 
 4. Effects:
-   Available: blur.
-   Planned: spotlight, magnification, borders, edge effects, shadows, color fill, transparency.
+   Available: blur, spotlight, magnification, borders, shadows.
+   Planned: edge effects, torn edges, color fill, transparency.
 
 5. Composition:
    Planned: Combine Images, templates, layouts, before-and-after comparisons.
 
 6. Object management:
-   Available: undo.
-   Planned: select, move, resize, rotate, delete, align, reorder, copy, paste, redo.
+   Available: select (also several), move, resize, rotate, delete, reorder, copy, paste, duplicate, undo, redo, editable .snapforge projects.
+   Planned: align, group, snapping.
 
 7. Management:
    Partial: captures auto-saved to Pictures\SnapMark.
@@ -348,7 +354,7 @@ VERY HIGH PRIORITY
 - Templates: create standardized work instructions. [PLANNED]
 
 HIGH PRIORITY
-- OCR / Grab Text: extract error messages, measurements, and specifications. [PLANNED]
+- OCR / Grab Text: extract error messages, measurements, and specifications. [AVAILABLE]
 - Simplify: produce clean diagrams from complicated software screens. [PLANNED]
 - Smart Move: rearrange screenshot elements for clearer instructions. [PLANNED]
 - Blur: hide sensitive or irrelevant information. [AVAILABLE]
@@ -377,7 +383,7 @@ HIGH PRIORITY
 
 - This document covers image capture and image editing only.
 - Video recording and video editing are intentionally excluded.
-- Statuses describe SnapMark 2.3.0; newer releases may add features. Check the release notes.
+- Statuses describe SnapMark 2.4.0; newer releases may add features. Check the release notes.
 - [PLANNED] items are goals, not commitments or dates.
 - Feature names and workflows may change as features are built.
 - To check exactly what an installed SnapMark offers, see Settings > About for its version and compare with that version's release notes.

@@ -2,7 +2,7 @@ import {
   app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, nativeImage, net, Notification, screen, shell, Tray,
   type Display, type NativeImage
 } from 'electron'
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { isNewer, isWidgetStyle, keyName, parseConfig, type Config, type WidgetStyle } from '../shared/keys'
@@ -260,7 +260,7 @@ function endCapture() {
 
 // ---------- windows ----------
 
-function openEditor(image: NativeImage, file: string) {
+function openEditor(image: NativeImage, file: string, ops?: unknown) {
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
   const wa = d.workArea
   const { width, height } = image.getSize()
@@ -271,7 +271,7 @@ function openEditor(image: NativeImage, file: string) {
     title: 'SnapForge', icon: resource('icon.ico'), autoHideMenuBar: true, show: false,
     webPreferences: { preload: PRELOAD }
   })
-  startData.set(win.webContents.id, { dataUrl: image.toDataURL(), path: file })
+  startData.set(win.webContents.id, { dataUrl: image.toDataURL(), path: file, ops })
   const id = win.webContents.id
   win.on('closed', () => {
     startData.delete(id)
@@ -459,9 +459,66 @@ function openTrayMenu() {
 
 /** Opens an image file in the editor; the editor's Save as starts from that file's name. */
 function openInEditor(file: string) {
+  if (/\.snapforge$/i.test(file)) {
+    const project = readProject(file)
+    if (!project) return notify(`SnapMark can't open ${basename(file)}: not a SnapForge project.`)
+    return openEditor(project.image, file, project.ops)
+  }
   const image = nativeImage.createFromPath(file)
   if (image.isEmpty()) return notify(`SnapMark can't open ${basename(file)}.`)
   openEditor(image, file)
+}
+
+/** A .snapforge project: {app: 'SnapForge', version: 1, image: PNG data URL, ops: [...]}. The editor re-checks the ops. */
+function readProject(file: string) {
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (data?.app !== 'SnapForge' || typeof data.image !== 'string' || !data.image.startsWith('data:image/png;base64,')) return null
+    const image = nativeImage.createFromDataURL(data.image)
+    return image.isEmpty() ? null : { image, ops: data.ops as unknown }
+  } catch {
+    return null
+  }
+}
+
+// Grab Text: Windows' built-in OCR (Windows.Media.Ocr, the languages of the user's profile) run through PowerShell.
+const OCR_SCRIPT = String.raw`
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation?1' })[0]
+function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }
+[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime] | Out-Null
+[Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime] | Out-Null
+[Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics,ContentType=WindowsRuntime] | Out-Null
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:SNAPFORGE_OCR)) ([Windows.Storage.StorageFile])
+$stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+$bmp = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+$result = Await ($engine.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])
+$stream.Dispose()
+$result.Lines | % { $_.Text }
+`
+
+function grabText(dataUrl: string): Promise<string> {
+  const m = /^data:image\/png;base64,(.+)$/.exec(dataUrl)
+  if (!m) return Promise.reject(new Error('Not an image'))
+  const file = join(app.getPath('temp'), `snapforge-ocr-${process.pid}-${Date.now()}.png`)
+  fs.writeFileSync(file, Buffer.from(m[1], 'base64'))
+  const encoded = Buffer.from(OCR_SCRIPT, 'utf16le').toString('base64')
+  return new Promise((done, fail) => {
+    // the image path goes in an environment variable, so it is never parsed as script
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      { env: { ...process.env, SNAPFORGE_OCR: file }, windowsHide: true, timeout: 60000, maxBuffer: 8 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        fs.rmSync(file, { force: true })
+        if (err) fail(new Error(stderr.trim().split('\n')[0] || err.message))
+        else done(stdout.replace(/\r/g, '').trim())
+      }
+    )
+  })
 }
 
 /** Library images, newest first. */
@@ -486,7 +543,7 @@ async function openImageFile() {
     title: 'Open image in SnapForge',
     defaultPath: fs.existsSync(LIBRARY) ? LIBRARY : app.getPath('pictures'),
     properties: ['openFile'],
-    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp'] }]
+    filters: [{ name: 'Images and SnapForge projects', extensions: ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp', 'snapforge'] }]
   })
   if (!r.canceled && r.filePaths[0]) openInEditor(r.filePaths[0])
 }
@@ -527,12 +584,19 @@ ipcMain.handle('copy', (_e, dataUrl: string) => copyPng(nativeImage.createFromDa
 ipcMain.handle('save-dialog', async (e, defaultPath: string) => {
   const win = BrowserWindow.fromWebContents(e.sender)!
   const r = await dialog.showSaveDialog(win, {
-    defaultPath, filters: [{ name: 'PNG', extensions: ['png'] }, { name: 'JPEG', extensions: ['jpg', 'jpeg'] }]
+    defaultPath,
+    filters: [{ name: 'PNG', extensions: ['png'] }, { name: 'JPEG', extensions: ['jpg', 'jpeg'] }, { name: 'SnapForge project (keeps annotations editable)', extensions: ['snapforge'] }]
   })
   if (r.canceled || !r.filePath) return null
   allowedSavePath.set(e.sender.id, r.filePath)
   return r.filePath
 })
+ipcMain.handle('write-project', (e, path: string, json: string) => {
+  if (allowedSavePath.get(e.sender.id) !== path || !/\.snapforge$/i.test(path)) throw new Error('Path was not chosen in the save dialog')
+  JSON.parse(json) // only well-formed JSON reaches the disk
+  fs.writeFileSync(path, json)
+})
+ipcMain.handle('ocr', (_e, dataUrl: string) => grabText(dataUrl))
 ipcMain.handle('write-image', (e, path: string, dataUrl: string) => {
   if (allowedSavePath.get(e.sender.id) !== path) throw new Error('Path was not chosen in the save dialog')
   const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(dataUrl)
@@ -590,10 +654,14 @@ ipcMain.on('widget', (_e, action: string) => {
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   // SnapMark.exe --edit <image> opens the image in SnapForge (also when SnapMark is already running)
-  const editArg = (argv: string[]) => (argv.includes('--edit') ? argv[argv.indexOf('--edit') + 1] : undefined)
-  app.on('second-instance', (_e, argv) => {
-    const file = editArg(argv)
-    if (file) openInEditor(resolve(file))
+  // Chromium moves its own switches between --edit and the file name, so look for the first real file after it
+  const editArg = (argv: string[], cwd = process.cwd()) =>
+    argv.includes('--edit')
+      ? argv.slice(argv.indexOf('--edit') + 1).map((a) => resolve(cwd, a)).find((a) => !basename(a).startsWith('-') && fs.statSync(a, { throwIfNoEntry: false })?.isFile())
+      : undefined
+  app.on('second-instance', (_e, argv, cwd) => {
+    const file = editArg(argv, cwd)
+    if (file) openInEditor(file)
     else setWidgetVisible(true)
   })
   app.on('window-all-closed', () => {}) // keep running in the tray
@@ -614,6 +682,6 @@ else {
     // other apps can claim topmost too (e.g. after a full-screen window); keep the widget above them
     setInterval(() => widget?.isVisible() && widget.moveTop(), 2000)
     const file = editArg(process.argv)
-    if (file) openInEditor(resolve(file))
+    if (file) openInEditor(file)
   })
 }

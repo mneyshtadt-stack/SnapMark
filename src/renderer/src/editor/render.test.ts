@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
-import { drawOp, ink, moveOp, nextStep, render, topHit, type Op } from './render'
+import { arrange, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
+import { border, crop, cutOut, flip, resize, rotate90, shadow } from './image'
 import { isNewer, keyName, parseConfig, DEFAULT_KEYS } from '../../../shared/keys'
 
 const blank = () => {
@@ -18,7 +19,7 @@ describe('render', () => {
     op('line', [0, 0, 199, 199]), op('pen', [5, 5, 50, 80, 120, 30]), op('text', [30, 30], { text: 'Hi' }),
     op('highlight', [50, 50, 10, 10]), op('step', [100, 100], { n: 1 }),
     op('callout', [20, 20, 150, 150], { text: 'Note' }), op('stamp', [100, 100], { text: '★' }),
-    op('rect', [20, 20, 80, 80], { fill: true, opacity: 0.5 })
+    op('rect', [20, 20, 80, 80], { fill: true, opacity: 0.5 }), op('spotlight', [50, 50, 120, 120]), op('rect', [20, 20, 120, 60], { rot: 0.6 })
   ])('$kind changes pixels', (o) => {
     const b = blank()
     const before = b.pixels()
@@ -64,6 +65,117 @@ describe('selection', () => {
   it('picks readable text colour', () => {
     expect(ink('#ffcc00')).toBe('#000')
     expect(ink('#1f6feb')).toBe('#fff')
+  })
+})
+
+describe('object editing', () => {
+  const { ctx } = blank()
+  it('resizes points from one frame to another', () => {
+    const r = op('rect', [10, 10, 30, 50])
+    const f = frame(ctx, r)
+    expect(f).toEqual([10, 10, 20, 40])
+    const to = dragFrame(f, 'se', 20, -20)
+    expect(to).toEqual([10, 10, 40, 20])
+    expect(resizeOp(r, f, to).pts).toEqual([10, 10, 50, 30])
+  })
+  it('scales text size instead of stretching it', () => {
+    const t = op('text', [5, 5], { text: 'Hello', width: 4 })
+    const f = frame(ctx, t)
+    expect(resizeOp(t, f, [5, 5, f[2] * 2, f[3] * 2]).width).toBe(8)
+  })
+  it('hit-tests rotated shapes in their own frame', () => {
+    const r = op('rect', [50, 95, 150, 105], { fill: true, rot: Math.PI / 2 }) // a wide bar turned upright
+    expect(hit(ctx, r, 100, 60)).toBe(true)
+    expect(hit(ctx, r, 60, 100)).toBe(false)
+  })
+  it('arranges the selection', () => {
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((text) => op('text', [0, 0], { text }))
+    const names = (r: { ops: Op[] }) => r.ops.map((o) => o.text).join('')
+    expect(names(arrange([a, b, c, d], [1], 'front'))).toBe('acdb')
+    expect(arrange([a, b, c, d], [1], 'front').sel).toEqual([3])
+    expect(names(arrange([a, b, c, d], [2, 3], 'back'))).toBe('cdab')
+    expect(names(arrange([a, b, c, d], [0], 'forward'))).toBe('bacd')
+    expect(names(arrange([a, b, c, d], [0, 3], 'backward'))).toBe('abdc')
+  })
+  it('keeps only well-formed ops from files', () => {
+    const ok = sanitizeOps([op('rect', [1, 2, 3, 4], { rot: 1 }), { kind: 'evil', color: 'x', width: 1, pts: [1, 2] }, { kind: 'rect', color: '#000', width: 'x', pts: [] }, null])
+    expect(ok).toHaveLength(1)
+    expect(ok[0].rot).toBe(1)
+    expect(sanitizeOps('nope')).toEqual([])
+  })
+  it('keeps the opposite side in place when resizing a rotated shape', () => {
+    const r = op('rect', [50, 90, 150, 110], { rot: Math.PI / 2 }) // upright bar, centre (100, 100)
+    const f = frame(ctx, r)
+    // the w side of the bar sits at the top on screen once turned; dragging e (the bottom) must not move it
+    const next = resizeBy(ctx, r, f, 'e', 40, 0)
+    const top = (o: Op) => {
+      const g = frame(ctx, o)
+      const [cx, cy] = [g[0] + g[2] / 2, g[1] + g[3] / 2]
+      return [Math.round(cx - (g[1] + g[3] / 2 - cy)), Math.round(cy + (g[0] - cx))] // w-edge midpoint rotated 90 deg
+    }
+    expect(top(next)).toEqual(top(r))
+    expect(frame(ctx, next)[2]).toBe(140)
+  })
+  it('dashes lines and draws arrowheads at both ends', () => {
+    const solid = blank()
+    drawOp(solid.ctx, op('line', [10, 100, 190, 100]))
+    const dashed = blank()
+    drawOp(dashed.ctx, op('line', [10, 100, 190, 100], { dash: 'dash' }))
+    const row = (b: ReturnType<typeof blank>) => Array.from({ length: 180 }, (_, i) => b.ctx.getImageData(10 + i, 100, 1, 1).data[1] < 128).filter(Boolean).length
+    expect(row(dashed)).toBeLessThan(row(solid) * 0.8)
+    const one = blank()
+    drawOp(one.ctx, op('arrow', [20, 100, 180, 100], { width: 3 }))
+    const two = blank()
+    drawOp(two.ctx, op('arrow', [20, 100, 180, 100], { width: 3, heads: 'both' }))
+    const at = (b: ReturnType<typeof blank>) => b.ctx.getImageData(30, 103, 1, 1).data[1] // below the shaft, inside a start head
+    expect(at(one)).toBe(255)
+    expect(at(two)).toBeLessThan(128)
+  })
+  it('writes step numbers as letters and Roman numerals', () => {
+    expect([1, 3, 26, 27, 28].map((n) => stepLabel(n, 'upper'))).toEqual(['A', 'C', 'Z', 'AA', 'AB'])
+    expect(stepLabel(14, 'lower')).toBe('n')
+    expect([4, 9, 14, 1994].map((n) => stepLabel(n, 'roman'))).toEqual(['IV', 'IX', 'XIV', 'MCMXCIV'])
+    expect(stepLabel(7)).toBe('7')
+  })
+  it('keeps new style fields from files and drops bad ones', () => {
+    const [a, b] = sanitizeOps([op('arrow', [0, 0, 9, 9], { dash: 'dot', heads: 'both' }), { ...op('step', [1, 1]), seq: 'evil', dash: 5 }])
+    expect([a.dash, a.heads]).toEqual(['dot', 'both'])
+    expect([b.seq, b.dash]).toEqual([undefined, undefined])
+  })
+  it('magnify enlarges the middle', () => {
+    const b = blank()
+    drawOp(b.ctx, op('rect', [98, 98, 102, 102], { fill: true, color: '#000000' }))
+    const before = b.pixels()
+    drawOp(b.ctx, op('magnify', [60, 60, 140, 140], { width: 1 }))
+    expect(b.pixels().equals(before)).toBe(false)
+  })
+})
+
+describe('image operations', () => {
+  const make = (w: number, h: number) => createCanvas(w, h) as unknown as HTMLCanvasElement
+  const src = make(40, 20)
+  it('changes size and shape', () => {
+    expect([rotate90(src, true, make).width, rotate90(src, true, make).height]).toEqual([20, 40])
+    expect(flip(src, true, make).width).toBe(40)
+    expect(resize(src, 80, 40, make).height).toBe(40)
+    expect(border(src, 5, '#000', make).width).toBe(50)
+    expect(shadow(src, make).width).toBe(88)
+    expect(crop(src, 30, 10, 50, 50, make)!.width).toBe(10)
+    expect(crop(src, 39, 0, 5, 5, make)).toBeNull()
+  })
+  it('cuts out a strip and joins the sides', () => {
+    const c = make(100, 50)
+    const x = c.getContext('2d')!
+    x.fillStyle = '#ff0000'
+    x.fillRect(0, 0, 100, 50)
+    x.fillStyle = '#0000ff'
+    x.fillRect(40, 0, 60, 50) // blue from column 40
+    const out = cutOut(c, 20, 40, true, make)!
+    expect([out.width, out.height]).toEqual([80, 50])
+    expect(Array.from(out.getContext('2d')!.getImageData(20, 10, 1, 1).data.slice(0, 3))).toEqual([0, 0, 255])
+    expect(cutOut(c, 0, 30, false, make)!.height).toBe(20)
+    expect(cutOut(c, 0, 99, true, make)).toBeNull() // too little left
+    expect(cutOut(c, 5, 5, true, make)).toBeNull()
   })
 })
 

@@ -1,13 +1,27 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { bounds, drawOp, moveOp, nextStep, render, textSize, topHit, type Kind, type Op } from './render'
+import {
+  arrange, box, canRotate, dashable, drawOp, frame, moveOp, nextStep, render, resizeBy, sanitizeOps, sized, textSize, topHit,
+  type Box, type Dash, type Kind, type Op, type Seq
+} from './render'
+import { border, crop, cutOut, flatten, flip, resize, rotate90, shadow } from './image'
 
-// SnapForge: SnapMark's editor. Annotations stay editable objects until the image is cropped or saved.
-type Tool = 'select' | 'arrow' | 'text' | 'callout' | 'shape' | 'stamp' | 'highlight' | 'blur' | 'step' | 'pen' | 'crop'
+// SnapForge: SnapMark's editor. Annotations stay editable objects until an image operation merges them in;
+// a .snapforge project keeps them editable on disk.
+type Tool =
+  | 'select' | 'arrow' | 'text' | 'callout' | 'shape' | 'stamp' | 'highlight' | 'blur' | 'step' | 'pen'
+  | 'magnify' | 'spotlight' | 'crop' | 'ocr'
 type Shape = 'rect' | 'ellipse' | 'line'
-type Style = { color: string; width: number; opacity: number; fill: boolean }
+type Style = { color: string; width: number; opacity: number; fill: boolean; dash: Dash; heads: 'end' | 'both'; seq: Seq }
+type Cut = 'crop' | 'cols' | 'rows' // crop tool: keep an area, or cut out a vertical / horizontal strip
 type Snapshot = { base: HTMLCanvasElement; ops: Op[] }
 type TextEdit = { x: number; y: number; value: string; tip?: number[]; replace?: number }
 type Recent = { path: string; thumb: string }
+type Start = { dataUrl: string; path: string; ops?: unknown }
+type Drag =
+  | { mode: 'move'; x0: number; y0: number; start: Snapshot; moved: boolean }
+  | { mode: 'resize'; handle: string; x0: number; y0: number; start: Snapshot; orig: Op; frame: Box; moved: boolean }
+  | { mode: 'rotate'; start: Snapshot; orig: Op; cx: number; cy: number; moved: boolean }
+  | { mode: 'marquee'; x0: number; y0: number; keep: number[] }
 
 const I = (d: ReactNode) => (
   <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
@@ -23,7 +37,10 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'blur', label: 'Blur', key: 'B', icon: I(<><rect x="3" y="3" width="14" height="14" rx="1.5" /><path d="M3 8h14M3 12.5h14M8 3v14M12.5 3v14" /></>) },
   { id: 'step', label: 'Step', key: 'S', icon: I(<><circle cx="10" cy="10" r="7" /><path d="M9 7.5l1.5-1v7" /></>) },
   { id: 'pen', label: 'Pen', key: 'P', icon: I(<path d="M3 15c3-1 3-6 6-6s2 5 5 5 3-4 3-4" />) },
-  { id: 'crop', label: 'Crop', key: 'X', icon: I(<path d="M5.5 2v12.5H18M2 5.5h12.5V18" />) }
+  { id: 'magnify', label: 'Magnify', key: 'M', icon: I(<><circle cx="8.5" cy="8.5" r="5.5" /><path d="M12.5 12.5L17 17M6.5 8.5h4M8.5 6.5v4" /></>) },
+  { id: 'spotlight', label: 'Spotlight', key: 'L', icon: I(<><rect x="2.5" y="2.5" width="15" height="15" rx="1.5" strokeDasharray="2 2" /><rect x="6.5" y="6.5" width="7" height="7" rx="1" /></>) },
+  { id: 'crop', label: 'Crop', key: 'X', icon: I(<path d="M5.5 2v12.5H18M2 5.5h12.5V18" />) },
+  { id: 'ocr', label: 'Grab text', key: 'G', icon: I(<><path d="M2.5 6V3.5H5M15 3.5h2.5V6M17.5 14v2.5H15M5 16.5H2.5V14" /><path d="M7 7h6M10 7v6.5" /></>) }
 ]
 const SHAPES: [Shape, string][] = [['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line']]
 const COLORS = ['#e5322d', '#f08c00', '#f5c400', '#2f9e44', '#1f6feb', '#7048e8', '#d6336c', '#1b1f24', '#868e96', '#ffffff']
@@ -33,10 +50,41 @@ const QUICK: Partial<Style>[] = ['#e5322d', '#f08c00', '#f5c400', '#2f9e44', '#1
   { color, width: 4, fill: false, opacity: 1 },
   { color, width: 8, fill: true, opacity: 1 }
 ])
+const DASHES: [Dash, string][] = [['solid', 'Solid'], ['dash', 'Dashed'], ['dot', 'Dotted']]
+const HEADS: [Style['heads'], string][] = [['end', 'One end'], ['both', 'Both ends']]
+const SEQS: [Seq, string][] = [['num', '1 2 3'], ['upper', 'A B C'], ['lower', 'a b c'], ['roman', 'I II III']]
+const DEFAULT_STYLE: Style = { color: '#e5322d', width: 4, opacity: 1, fill: false, dash: 'solid', heads: 'end', seq: 'num' }
+const SETTINGS_KEY = 'snapforge-settings' // tool settings, kept between sessions
+
+/** Tool settings from the last session; anything missing or invalid falls back to the default. */
+function savedSettings() {
+  let s: Record<string, unknown> = {}
+  try {
+    s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') ?? {}
+  } catch {
+    /* corrupt: use defaults */
+  }
+  const st = (s.style ?? {}) as Record<string, unknown>
+  const style: Style = { ...DEFAULT_STYLE }
+  for (const k of Object.keys(style) as (keyof Style)[]) if (typeof st[k] === typeof style[k]) (style as Record<string, unknown>)[k] = st[k]
+  style.width = Math.min(30, Math.max(1, style.width))
+  style.opacity = Math.min(1, Math.max(0.1, style.opacity))
+  if (!DASHES.some(([d]) => d === style.dash)) style.dash = 'solid'
+  if (!HEADS.some(([d]) => d === style.heads)) style.heads = 'end'
+  if (!SEQS.some(([d]) => d === style.seq)) style.seq = 'num'
+  const shape = SHAPES.find(([id]) => id === s.shape)?.[0] ?? 'rect'
+  const stamp = STAMPS.find((x) => x === s.stamp) ?? '✔'
+  return { style, shape, stamp }
+}
+
 const NAMES: Record<Kind, string> = {
   arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line', pen: 'Pen', text: 'Text', highlight: 'Highlight',
-  blur: 'Blur', step: 'Step', callout: 'Callout', stamp: 'Stamp'
+  blur: 'Blur', step: 'Step', callout: 'Callout', stamp: 'Stamp', magnify: 'Magnify', spotlight: 'Spotlight'
 }
+const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+const CURSOR: Record<string, string> = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' }
+const CLIP_KEY = 'snapforge-clipboard' // shared by every SnapForge window
+const isShape = (o: Op) => o.kind === 'rect' || o.kind === 'ellipse' || o.kind === 'line'
 
 const basename = (p: string) => p.split(/[\\/]/).pop() ?? p
 
@@ -48,8 +96,21 @@ function toCanvas(src: CanvasImageSource, w: number, h: number) {
   return c
 }
 
+/** Where a resize handle sits on the selection frame. */
+function handleStyle(h: string): React.CSSProperties {
+  return {
+    left: h.includes('w') ? 0 : h.includes('e') ? '100%' : '50%',
+    top: h.includes('n') ? 0 : h.includes('s') ? '100%' : '50%',
+    transform: 'translate(-50%, -50%)',
+    cursor: CURSOR[h]
+  }
+}
+
 const H3 = 'mb-2 text-[11.5px] font-semibold uppercase tracking-[.06em] text-[#57606a]'
-const BTN = 'flex h-8 items-center gap-1.5 rounded-md border border-[#c4c9d0] bg-white px-3 text-[13px] hover:bg-[#f3f4f6] disabled:opacity-40 disabled:hover:bg-white'
+const LABEL = 'mb-1.5 text-[12.5px] text-[#57606a]'
+const BTN = 'flex h-8 items-center justify-center gap-1.5 rounded-md border border-[#c4c9d0] bg-white px-3 text-[13px] hover:bg-[#f3f4f6] disabled:opacity-40 disabled:hover:bg-white'
+const SMALL = 'flex h-8 items-center justify-center rounded-md border border-[#c4c9d0] bg-white px-2 text-[12.5px] hover:bg-[#f3f4f6]'
+const NUM = 'h-8 w-full rounded-md border border-[#c4c9d0] px-2 text-[13px]'
 const SEG = (on: boolean) => `h-7 flex-1 rounded-md text-[12.5px] ${on ? 'bg-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,.15)]' : 'hover:bg-[#e3e7ed]'}`
 
 export default function Editor() {
@@ -58,21 +119,28 @@ export default function Editor() {
   const [past, setPast] = useState<Snapshot[]>([])
   const [future, setFuture] = useState<Snapshot[]>([])
   const [tool, setTool] = useState<Tool>('arrow')
-  const [shape, setShape] = useState<Shape>('rect')
-  const [stamp, setStamp] = useState('✔')
-  const [style, setStyle] = useState<Style>({ color: '#e5322d', width: 4, opacity: 1, fill: false })
-  const [sel, setSel] = useState<number | null>(null)
+  const [init] = useState(savedSettings)
+  const [shape, setShape] = useState<Shape>(init.shape)
+  const [stamp, setStamp] = useState(init.stamp)
+  const [style, setStyle] = useState<Style>(init.style)
+  const [cut, setCut] = useState<Cut>('crop')
+  const [sel, setSel] = useState<number[]>([])
   const [path, setPath] = useState('')
   const [draft, setDraft] = useState<Op | null>(null) // shape being dragged
+  const [marquee, setMarquee] = useState<Box | null>(null)
   const [text, setText] = useState<TextEdit | null>(null)
   const [zoom, setZoom] = useState(1)
   const [recent, setRecent] = useState<Recent[]>([])
   const [showRecent, setShowRecent] = useState(true)
   const [note, setNote] = useState('')
+  const [ocr, setOcr] = useState<{ busy: boolean; text: string; error?: string } | null>(null)
+  const [size, setSize] = useState({ w: '', h: '', lock: true })
+  const [borderPx, setBorderPx] = useState(8)
   const canvas = useRef<HTMLCanvasElement>(null)
   const area = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ i: number; x0: number; y0: number; orig: Op; start: Snapshot; moved: boolean } | null>(null)
-  const coalesce = useRef('') // restyling the same op/property again adds no extra undo step
+  const drag = useRef<Drag | null>(null)
+  const coalesce = useRef('') // the same edit repeated (slider, nudge) adds one undo step
+  const pasteCount = useRef(0)
   const dpr = window.devicePixelRatio || 1
 
   const fitZoom = (w: number, h: number) => {
@@ -81,18 +149,19 @@ export default function Editor() {
     return Math.min((a.clientWidth - 64) / (w / dpr), (a.clientHeight - 64) / (h / dpr)) // 48 px padding + room for the shadow
   }
 
-  const load = ({ dataUrl, path }: { dataUrl: string; path: string }) => {
+  const load = ({ dataUrl, path, ops: saved }: Start) => {
     const img = new Image()
     img.onload = () => {
       setBase(toCanvas(img, img.naturalWidth, img.naturalHeight))
       setZoom(Math.min(1, fitZoom(img.naturalWidth, img.naturalHeight)))
     }
     img.src = dataUrl
-    setOps([])
+    setOps(sanitizeOps(saved))
     setPast([])
     setFuture([])
-    setSel(null)
+    setSel([])
     setText(null)
+    setOcr(null)
     setPath(path)
     document.title = `SnapForge - ${basename(path)}`
   }
@@ -104,6 +173,10 @@ export default function Editor() {
     window.addEventListener('focus', refreshRecent)
     return () => window.removeEventListener('focus', refreshRecent)
   }, [])
+  useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify({ style, shape, stamp })), [style, shape, stamp])
+  useEffect(() => {
+    if (base) setSize((s) => ({ ...s, w: String(base.width), h: String(base.height) }))
+  }, [base])
 
   // Redraw: base + ops + the shape being dragged.
   useEffect(() => {
@@ -114,21 +187,28 @@ export default function Editor() {
     const ctx = c.getContext('2d')!
     render(ctx, base, ops)
     if (!draft) return
-    if (draft.kind === 'blur' || draft.kind === 'callout' || tool === 'crop') {
+    if (draft.kind === 'blur' || draft.kind === 'callout' || tool === 'crop' || tool === 'ocr') {
       const [x1, y1, x2, y2] = draft.pts
       ctx.save()
       ctx.setLineDash([6, 4])
       ctx.lineWidth = 2 * dpr
       ctx.strokeStyle = '#1f6feb'
-      if (draft.kind === 'callout') {
+      if (tool === 'crop' && cut !== 'crop') {
+        // the strip that will be cut out, across the whole image
+        const band: Box = cut === 'cols' ? [Math.min(x1, x2), 0, Math.abs(x2 - x1), c.height] : [0, Math.min(y1, y2), c.width, Math.abs(y2 - y1)]
+        ctx.fillStyle = 'rgba(229,50,45,.28)'
+        ctx.fillRect(...band)
+        ctx.strokeStyle = '#e5322d'
+        ctx.strokeRect(...band)
+      } else if (draft.kind === 'callout') {
         ctx.beginPath()
         ctx.moveTo(x1, y1)
         ctx.lineTo(x2, y2)
         ctx.stroke()
-      } else ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1))
+      } else ctx.strokeRect(...box([x1, y1, x2, y2]))
       ctx.restore()
     } else drawOp(ctx, draft)
-  }, [base, ops, draft, tool, dpr])
+  }, [base, ops, draft, tool, cut, dpr])
 
   // ---------- history ----------
   const snapshot = (): Snapshot => ({ base: base!, ops })
@@ -139,75 +219,102 @@ export default function Editor() {
     setOps(nextOps)
     coalesce.current = ''
   }
-  const undo = () => {
-    if (!past.length || !base) return
-    const prev = past[past.length - 1]
-    setFuture((f) => [...f, snapshot()])
-    setPast(past.slice(0, -1))
-    setBase(prev.base)
-    setOps(prev.ops)
-    setSel(null)
-    coalesce.current = ''
-  }
-  const redo = () => {
-    if (!future.length || !base) return
-    const next = future[future.length - 1]
-    setPast((p) => [...p, snapshot()])
-    setFuture(future.slice(0, -1))
-    setBase(next.base)
-    setOps(next.ops)
-    setSel(null)
-    coalesce.current = ''
-  }
-  const add = (op: Op) => {
-    commit(base!, [...ops, op])
-    setSel(ops.length)
-  }
-  const remove = () => {
-    if (sel === null) return
-    commit(base!, ops.filter((_, i) => i !== sel))
-    setSel(null)
-  }
-
-  /** Changes the current style; with an object selected, restyles it too. */
-  const restyle = (patch: Partial<Style>, opPatch: Partial<Op> = patch) => {
-    setStyle((s) => ({ ...s, ...patch }))
-    if (sel === null || !ops[sel]) return
-    const key = `${sel}:${Object.keys(opPatch).join()}`
+  /** Changes ops; repeating the same `key` right away merges into one undo step. */
+  const mutate = (key: string, nextOps: Op[]) => {
     if (coalesce.current !== key) {
       setPast((p) => [...p, snapshot()])
       setFuture([])
       coalesce.current = key
     }
-    setOps(ops.map((o, i) => (i === sel ? { ...o, ...opPatch } : o)))
+    setOps(nextOps)
   }
-
-  const select = (i: number | null) => {
-    setSel(i)
+  const travel = (from: Snapshot[], to: (f: (s: Snapshot[]) => Snapshot[]) => void, setFrom: (s: Snapshot[]) => void) => {
+    if (!from.length || !base) return
+    const s = from[from.length - 1]
+    to((x) => [...x, snapshot()])
+    setFrom(from.slice(0, -1))
+    setBase(s.base)
+    setOps(s.ops)
+    setSel([])
     coalesce.current = ''
-    const o = i === null ? null : ops[i]
+  }
+  const undo = () => travel(past, setFuture, setPast)
+  const redo = () => travel(future, setPast, setFuture)
+
+  const select = (next: number[]) => {
+    setSel(next)
+    coalesce.current = ''
+    const o = ops[next[0]]
     if (!o) return
-    setStyle({ color: o.color, width: o.width, opacity: o.opacity ?? 1, fill: !!o.fill })
-    if (o.kind === 'rect' || o.kind === 'ellipse' || o.kind === 'line') setShape(o.kind)
+    setStyle((st) => ({
+      ...st, color: o.color, width: o.width, opacity: o.opacity ?? 1, fill: !!o.fill,
+      ...(dashable(o.kind) && { dash: o.dash ?? 'solid' }), ...(o.kind === 'arrow' && { heads: o.heads ?? 'end' }),
+      ...(o.kind === 'step' && { seq: o.seq ?? 'num' })
+    }))
+    if (isShape(o)) setShape(o.kind as Shape)
     if (o.kind === 'stamp' && o.text) setStamp(o.text)
   }
+  const add = (...added: Op[]) => {
+    commit(base!, [...ops, ...added])
+    setSel(added.map((_, i) => ops.length + i))
+  }
+  const remove = () => {
+    if (!sel.length) return
+    commit(base!, ops.filter((_, i) => !sel.includes(i)))
+    setSel([])
+  }
+  const reorder = (how: 'front' | 'back' | 'forward' | 'backward') => {
+    if (!sel.length) return
+    const r = arrange(ops, sel, how)
+    commit(base!, r.ops)
+    setSel(r.sel)
+  }
 
-  // ---------- output ----------
+  /** Changes the current style; restyles the selected objects too (`only` limits which ones a property suits). */
+  const restyle = (patch: Partial<Style>, opPatch: Partial<Op> = patch, only: (o: Op) => boolean = () => true) => {
+    setStyle((s) => ({ ...s, ...patch }))
+    if (!sel.length) return
+    mutate(`${sel.join()}:${Object.keys(opPatch).join()}`, ops.map((o, i) => (sel.includes(i) && only(o) ? { ...o, ...opPatch } : o)))
+  }
+
+  // ---------- clipboard ----------
   const flash = (s: string) => {
     setNote(s)
-    setTimeout(() => setNote(''), 1800)
+    setTimeout(() => setNote(''), 2000)
   }
-  const copy = async () => {
+  const copyImage = async () => {
     if (!canvas.current) return
     await window.snap.copy(canvas.current.toDataURL('image/png'))
-    flash('Copied to clipboard')
+    flash('Image copied')
   }
+  const copyObjects = () => {
+    localStorage.setItem(CLIP_KEY, JSON.stringify(sel.map((i) => ops[i])))
+    pasteCount.current = 0
+    flash(`${sel.length} object${sel.length > 1 ? 's' : ''} copied`)
+  }
+  const paste = () => {
+    const items = sanitizeOps(JSON.parse(localStorage.getItem(CLIP_KEY) ?? '[]'))
+    if (!items.length || !base) return
+    const d = 20 * ++pasteCount.current
+    add(...items.map((o) => moveOp(o, d, d)))
+    setTool('select')
+  }
+  const duplicate = () => {
+    if (!sel.length) return
+    add(...sel.map((i) => moveOp(ops[i], 20, 20)))
+  }
+
+  // ---------- files ----------
   const saveAs = async () => {
-    if (!canvas.current) return
+    if (!canvas.current || !base) return
     const p = await window.snap.saveDialog(path)
     if (!p) return
-    const jpg = /\.jpe?g$/i.test(p)
-    await window.snap.writeImage(p, canvas.current.toDataURL(jpg ? 'image/jpeg' : 'image/png', 0.92))
+    if (/\.snapforge$/i.test(p)) {
+      await window.snap.writeProject(p, JSON.stringify({ app: 'SnapForge', version: 1, image: base.toDataURL('image/png'), ops }))
+    } else {
+      const jpg = /\.jpe?g$/i.test(p)
+      await window.snap.writeImage(p, canvas.current.toDataURL(jpg ? 'image/jpeg' : 'image/png', 0.92))
+    }
     setPath(p)
     document.title = `SnapForge - ${basename(p)}`
     flash('Saved')
@@ -218,28 +325,77 @@ export default function Editor() {
     load(await window.snap.openRecent(p))
   }
 
+  // ---------- image operations (they merge annotations into the image) ----------
+  const applyImage = (fn: (flat: HTMLCanvasElement) => HTMLCanvasElement | null) => {
+    if (!base) return
+    const out = fn(flatten(base, ops))
+    if (!out) return
+    commit(out, [])
+    setSel([])
+  }
+  const applyResize = () => {
+    const w = Math.round(Number(size.w))
+    const h = Math.round(Number(size.h))
+    if (!(w >= 1 && h >= 1 && w <= 20000 && h <= 20000)) return flash('Enter a size from 1 to 20000 px')
+    applyImage((c) => resize(c, w, h))
+  }
+  const setSizeField = (field: 'w' | 'h', v: string) => {
+    if (!base || !size.lock || !Number(v)) return setSize({ ...size, [field]: v })
+    const r = base.height / base.width
+    setSize(field === 'w' ? { ...size, w: v, h: String(Math.round(Number(v) * r)) } : { ...size, h: v, w: String(Math.round(Number(v) / r)) })
+  }
+
+  const grabText = async (region: Box | null) => {
+    if (!base) return
+    const flat = flatten(base, ops)
+    const img = region ? crop(flat, ...region) : flat
+    if (!img) return
+    setOcr({ busy: true, text: '' })
+    try {
+      const found = await window.snap.ocr(img.toDataURL('image/png'))
+      setOcr({ busy: false, text: found })
+      if (found) {
+        await navigator.clipboard.writeText(found)
+        flash('Text copied')
+      }
+    } catch (err) {
+      setOcr({ busy: false, text: '', error: (err as Error).message.replace(/^Error invoking remote method 'ocr': (Error: )?/, '') })
+    }
+  }
+
   const setZoomClamped = (z: number) => setZoom(Math.min(8, Math.max(0.1, z)))
   const fit = () => base && setZoom(fitZoom(base.width, base.height))
 
   // ---------- keyboard ----------
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (text || (e.target as HTMLElement).tagName === 'INPUT') return
+      const el = e.target as HTMLElement
+      if (text || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return
       const k = e.key.toLowerCase()
       if (e.ctrlKey) {
         if (k === 'z' && e.shiftKey) redo()
         else if (k === 'z') undo()
         else if (k === 'y') redo()
-        else if (k === 'c') copy()
+        else if (k === 'c') sel.length ? copyObjects() : copyImage()
+        else if (k === 'v') paste()
+        else if (k === 'd') duplicate()
+        else if (k === 'a') (setTool('select'), select(ops.map((_, i) => i)))
         else if (k === 's') saveAs()
         else if (k === '0') fit()
         else if (k === '1') setZoom(1)
         else if (k === '=' || k === '+') setZoomClamped(zoom * 1.25)
         else if (k === '-') setZoomClamped(zoom / 1.25)
+        else if (k === ']' || k === '}') reorder(e.shiftKey ? 'front' : 'forward')
+        else if (k === '[' || k === '{') reorder(e.shiftKey ? 'back' : 'backward')
         else return
-      } else if ((k === 'delete' || k === 'backspace') && sel !== null) remove()
-      else if (k === 'escape') select(null)
-      else {
+      } else if ((k === 'delete' || k === 'backspace') && sel.length) remove()
+      else if (k === 'escape') select([])
+      else if (k.startsWith('arrow') && sel.length) {
+        const step = e.shiftKey ? 10 : 1
+        const dx = k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0
+        const dy = k === 'arrowup' ? -step : k === 'arrowdown' ? step : 0
+        mutate(`nudge:${sel.join()}`, ops.map((o, i) => (sel.includes(i) ? moveOp(o, dx, dy) : o)))
+      } else {
         const t = TOOLS.find((x) => x.key.toLowerCase() === k)
         if (!t) return
         setTool(t.id)
@@ -255,8 +411,8 @@ export default function Editor() {
   const pos = (e: React.PointerEvent | React.MouseEvent) => {
     const c = canvas.current!
     const r = c.getBoundingClientRect()
-    const k = c.width / r.width
-    return [Math.round((e.clientX - r.left) * k), Math.round((e.clientY - r.top) * k)]
+    const s = c.width / r.width
+    return [Math.round((e.clientX - r.left) * s), Math.round((e.clientY - r.top) * s)]
   }
   const ctx = () => canvas.current!.getContext('2d')!
 
@@ -267,39 +423,86 @@ export default function Editor() {
     const s = { color: style.color, width: style.width, opacity: style.opacity }
     if (tool === 'select') {
       const i = topHit(ctx(), ops, x, y)
-      select(i >= 0 ? i : null)
-      if (i < 0) return
+      if (e.shiftKey || e.ctrlKey) {
+        if (i >= 0) return select(sel.includes(i) ? sel.filter((j) => j !== i) : [...sel, i])
+      } else if (i >= 0) {
+        if (!sel.includes(i)) select([i])
+        e.currentTarget.setPointerCapture(e.pointerId)
+        drag.current = { mode: 'move', x0: x, y0: y, start: snapshot(), moved: false }
+        return
+      } else select([])
       e.currentTarget.setPointerCapture(e.pointerId)
-      drag.current = { i, x0: x, y0: y, orig: ops[i], start: snapshot(), moved: false }
+      drag.current = { mode: 'marquee', x0: x, y0: y, keep: e.shiftKey || e.ctrlKey ? sel : [] }
       return
     }
-    if (tool === 'text') return setText({ x, y, value: '' })
-    if (tool === 'step') return add({ kind: 'step', ...s, pts: [x, y], n: nextStep(ops) })
+    if (tool === 'text') {
+      e.preventDefault() // otherwise the click's focus change blurs (and closes) the new text box
+      return setText({ x, y, value: '' })
+    }
+    if (tool === 'step') return add({ kind: 'step', ...s, pts: [x, y], n: nextStep(ops), ...(style.seq !== 'num' && { seq: style.seq }) })
     if (tool === 'stamp') return add({ kind: 'stamp', ...s, pts: [x, y], text: stamp })
     e.currentTarget.setPointerCapture(e.pointerId)
-    const kind: Kind = tool === 'crop' ? 'rect' : tool === 'shape' ? shape : tool
-    setDraft({ kind, ...s, fill: tool === 'shape' && shape !== 'line' && style.fill, pts: [x, y, x, y] })
+    const kind: Kind = tool === 'crop' || tool === 'ocr' ? 'rect' : tool === 'shape' ? shape : tool
+    setDraft({
+      kind, ...s, fill: tool === 'shape' && shape !== 'line' && style.fill, pts: [x, y, x, y],
+      ...(tool !== 'crop' && tool !== 'ocr' && dashable(kind) && style.dash !== 'solid' && { dash: style.dash }),
+      ...(kind === 'arrow' && style.heads === 'both' && { heads: 'both' as const })
+    })
+  }
+
+  const startHandle = (e: React.PointerEvent, handle: string) => {
+    if (e.button !== 0 || sel.length !== 1) return
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const [x, y] = pos(e)
+    const orig = ops[sel[0]]
+    if (handle === 'rotate') {
+      const [fx, fy, fw, fh] = frame(ctx(), orig)
+      drag.current = { mode: 'rotate', start: snapshot(), orig, cx: fx + fw / 2, cy: fy + fh / 2, moved: false }
+    } else drag.current = { mode: 'resize', handle, x0: x, y0: y, start: snapshot(), orig, frame: frame(ctx(), orig), moved: false }
   }
 
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current
-    if (d) {
-      const [x, y] = pos(e)
+    const [x, y] = d || draft ? pos(e) : [0, 0]
+    if (d?.mode === 'move') {
       if (!d.moved && Math.abs(x - d.x0) + Math.abs(y - d.y0) < 3) return
       d.moved = true
-      setOps(d.start.ops.map((o, i) => (i === d.i ? moveOp(d.orig, x - d.x0, y - d.y0) : o)))
-      return
-    }
-    if (!draft) return
-    const [x, y] = pos(e)
-    setDraft({ ...draft, pts: draft.kind === 'pen' ? [...draft.pts, x, y] : [draft.pts[0], draft.pts[1], x, y] })
+      setOps(d.start.ops.map((o, i) => (sel.includes(i) ? moveOp(o, x - d.x0, y - d.y0) : o)))
+    } else if (d?.mode === 'resize') {
+      let dx = x - d.x0
+      let dy = y - d.y0
+      const r = d.orig.rot ?? 0
+      if (r) [dx, dy] = [dx * Math.cos(-r) - dy * Math.sin(-r), dx * Math.sin(-r) + dy * Math.cos(-r)]
+      d.moved = true
+      const next = resizeBy(ctx(), d.orig, d.frame, d.handle, dx, dy)
+      setOps(d.start.ops.map((o, i) => (i === sel[0] ? next : o)))
+    } else if (d?.mode === 'rotate') {
+      let a = Math.atan2(y - d.cy, x - d.cx) + Math.PI / 2
+      const step = Math.PI / 12 // 15 degrees with Shift
+      if (e.shiftKey) a = Math.round(a / step) * step
+      else if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.05) a = 0
+      d.moved = true
+      setOps(d.start.ops.map((o, i) => (i === sel[0] ? { ...d.orig, rot: a } : o)))
+    } else if (d?.mode === 'marquee') setMarquee(box([d.x0, d.y0, x, y]))
+    else if (draft) setDraft({ ...draft, pts: draft.kind === 'pen' ? [...draft.pts, x, y] : [draft.pts[0], draft.pts[1], x, y] })
   }
 
   const onUp = () => {
     const d = drag.current
     if (d) {
       drag.current = null
-      if (d.moved) {
+      if (d.mode === 'marquee') {
+        const m = marquee
+        setMarquee(null)
+        if (!m || (m[2] < 3 && m[3] < 3)) return
+        const c = ctx()
+        const inside = ops.flatMap((o, i) => {
+          const [fx, fy, fw, fh] = frame(c, o)
+          return fx < m[0] + m[2] && fx + fw > m[0] && fy < m[1] + m[3] && fy + fh > m[1] ? [i] : []
+        })
+        select([...new Set([...d.keep, ...inside])])
+      } else if (d.moved) {
         setPast((p) => [...p, d.start])
         setFuture([])
         coalesce.current = ''
@@ -313,23 +516,15 @@ export default function Editor() {
     const tiny = Math.abs(x2 - x1) < 8 && Math.abs(y2 - y1) < 8
     // callout: drag from the spot it points at to where the bubble goes; a click makes a bubble without a tail
     if (op.kind === 'callout') return setText({ x: x2, y: y2, value: '', tip: tiny ? undefined : [x1, y1] })
+    if (tool === 'ocr') return grabText(tiny ? null : box(op.pts))
     if (op.kind !== 'pen' && Math.abs(x2 - x1) < 3 && Math.abs(y2 - y1) < 3) return
     if (op.kind === 'pen' && op.pts.length < 4) return
-    if (tool === 'crop') {
-      const x = Math.max(0, Math.min(x1, x2))
-      const y = Math.max(0, Math.min(y1, y2))
-      const w = Math.min(base.width, Math.max(x1, x2)) - x
-      const h = Math.min(base.height, Math.max(y1, y2)) - y
-      if (w < 2 || h < 2) return
-      const flat = toCanvas(base, base.width, base.height)
-      render(flat.getContext('2d')!, base, ops)
-      const cropped = document.createElement('canvas')
-      cropped.width = w
-      cropped.height = h
-      cropped.getContext('2d')!.drawImage(flat, x, y, w, h, 0, 0, w, h)
-      commit(cropped, [])
-      setSel(null)
-    } else add(op)
+    if (tool === 'crop' && cut !== 'crop') {
+      const cols = cut === 'cols'
+      if (Math.abs(cols ? x2 - x1 : y2 - y1) < 3) return
+      applyImage((flat) => cutOut(flat, cols ? x1 : y1, cols ? x2 : y2, cols))
+    } else if (tool === 'crop') applyImage((flat) => crop(flat, ...box(op.pts)))
+    else add(op)
   }
 
   // Select tool: double-click a text or callout to change its words.
@@ -347,22 +542,34 @@ export default function Editor() {
     const value = text.value.trim()
     const s = { color: style.color, width: style.width, opacity: style.opacity }
     const kind: Kind = text.tip !== undefined || (text.replace !== undefined && ops[text.replace].kind === 'callout') ? 'callout' : 'text'
-    const op: Op = { kind, ...s, pts: [text.x, text.y, ...(text.tip ?? [])], text: value }
     if (text.replace !== undefined) {
       const i = text.replace
       commit(base, value ? ops.map((o, j) => (j === i ? { ...o, text: value } : o)) : ops.filter((_, j) => j !== i))
-      setSel(value ? i : null)
-    } else if (value) add(op)
+      setSel(value ? [i] : [])
+    } else if (value) add({ kind, ...s, pts: [text.x, text.y, ...(text.tip ?? [])], text: value })
     setText(null)
   }
 
   // ---------- view ----------
   const k = zoom / dpr // image px -> CSS px
-  const selBox = sel !== null && ops[sel] && canvas.current ? bounds(ctx(), ops[sel]) : null
-  const selOp = sel !== null ? ops[sel] : undefined
-  const showShape = (tool === 'shape' && !selOp) || selOp?.kind === 'rect' || selOp?.kind === 'ellipse' || selOp?.kind === 'line'
-  const showStamp = (tool === 'stamp' && !selOp) || selOp?.kind === 'stamp'
-  const heading = selOp ? `Selected: ${NAMES[selOp.kind]}` : TOOLS.find((t) => t.id === tool)!.label
+  const c2 = canvas.current?.getContext('2d')
+  const selOps = sel.map((i) => ops[i]).filter(Boolean)
+  const one = selOps.length === 1 ? selOps[0] : undefined
+  const showShape = (tool === 'shape' && !selOps.length) || selOps.some(isShape)
+  const showStamp = (tool === 'stamp' && !selOps.length) || selOps.some((o) => o.kind === 'stamp')
+  const showZoom = (tool === 'magnify' && !selOps.length) || selOps.some((o) => o.kind === 'magnify')
+  const heading = selOps.length > 1 ? `${selOps.length} objects selected` : one ? `Selected: ${NAMES[one.kind]}` : TOOLS.find((t) => t.id === tool)!.label
+  const showDash = (['arrow', 'shape', 'pen'].includes(tool) && !selOps.length) || selOps.some((o) => dashable(o.kind))
+  const showHeads = (tool === 'arrow' && !selOps.length) || selOps.some((o) => o.kind === 'arrow')
+  const showSeq = (tool === 'step' && !selOps.length) || selOps.some((o) => o.kind === 'step')
+  const seg = <T extends string>(items: [T, string][], on: T, pick: (v: T) => void) => (
+    <div className="flex gap-1 rounded-lg bg-[#f0f2f5] p-[3px]">
+      {items.map(([id, label]) => (
+        <button key={id} aria-pressed={on === id} className={SEG(on === id)} onClick={() => pick(id)}>{label}</button>
+      ))}
+    </div>
+  )
+  const magZoom = selOps.find((o) => o.kind === 'magnify')?.zoom ?? 2
 
   return (
     <div className="flex h-full flex-col bg-[#f6f7f9] font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-[#1b1f24] select-none">
@@ -373,8 +580,8 @@ export default function Editor() {
             key={t.id}
             title={`${t.label} (${t.key})`}
             aria-pressed={tool === t.id}
-            onClick={() => (setTool(t.id), t.id !== 'select' && select(null))}
-            className={`flex h-[50px] w-[62px] flex-col items-center justify-center gap-1 rounded-md text-[11.5px] ${
+            onClick={() => (setTool(t.id), t.id !== 'select' && select([]))}
+            className={`flex h-[50px] w-[58px] flex-col items-center justify-center gap-1 rounded-md text-[11px] whitespace-nowrap ${
               tool === t.id ? 'bg-[#e7f0fe] font-semibold text-[#1f6feb]' : 'text-[#3d444d] hover:bg-[#f0f2f5]'
             }`}
           >
@@ -382,11 +589,11 @@ export default function Editor() {
             {t.label}
           </button>
         ))}
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex items-center gap-1.5 pl-2">
           <button className={BTN} onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)">Undo</button>
           <button className={BTN} onClick={redo} disabled={!future.length} title="Redo (Ctrl+Y)">Redo</button>
-          <button className={BTN} onClick={saveAs} title="Save as (Ctrl+S)">Save as</button>
-          <button className={`${BTN} !border-[#1f6feb] !bg-[#1f6feb] font-semibold text-white hover:!bg-[#1a5fd0]`} onClick={copy} title="Copy all (Ctrl+C)">
+          <button className={BTN} onClick={saveAs} title="Save as PNG, JPG or SnapForge project (Ctrl+S)">Save as</button>
+          <button className={`${BTN} !border-[#1f6feb] !bg-[#1f6feb] font-semibold text-white hover:!bg-[#1a5fd0]`} onClick={copyImage} title="Copy the whole image">
             Copy all
           </button>
         </div>
@@ -407,10 +614,46 @@ export default function Editor() {
                 style={base ? { width: base.width * k, height: base.height * k } : undefined}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble}
               />
-              {selBox && !text && (
+              {c2 && !text && sel.map((i) => {
+                const o = ops[i]
+                if (!o) return null
+                const f = frame(c2, o)
+                const handles = selOps.length === 1
+                return (
+                  <div
+                    key={i}
+                    className="pointer-events-none absolute border border-dashed border-[#1f6feb]"
+                    style={{
+                      left: f[0] * k - 6, top: f[1] * k - 6, width: f[2] * k + 12, height: f[3] * k + 12,
+                      transform: o.rot && canRotate(o.kind) ? `rotate(${o.rot}rad)` : undefined
+                    }}
+                  >
+                    {handles && (sized(o.kind) ? ['nw', 'ne', 'se', 'sw'] : HANDLES).map((h) => (
+                      <span
+                        key={h}
+                        className="pointer-events-auto absolute h-2.5 w-2.5 rounded-[2px] border border-[#1f6feb] bg-white"
+                        style={handleStyle(h)}
+                        onPointerDown={(e) => startHandle(e, h)} onPointerMove={onMove} onPointerUp={onUp}
+                      />
+                    ))}
+                    {handles && canRotate(o.kind) && (
+                      <>
+                        <span className="absolute left-1/2 h-5 w-px bg-[#1f6feb]" style={{ top: -20 }} />
+                        <span
+                          title="Rotate (Shift: 15° steps)"
+                          className="pointer-events-auto absolute left-1/2 h-3 w-3 -translate-x-1/2 cursor-grab rounded-full border border-[#1f6feb] bg-white"
+                          style={{ top: -26 }}
+                          onPointerDown={(e) => startHandle(e, 'rotate')} onPointerMove={onMove} onPointerUp={onUp}
+                        />
+                      </>
+                    )}
+                  </div>
+                )
+              })}
+              {marquee && (
                 <div
-                  className="pointer-events-none absolute border-2 border-dashed border-[#1f6feb]"
-                  style={{ left: selBox[0] * k - 4, top: selBox[1] * k - 4, width: selBox[2] * k + 8, height: selBox[3] * k + 8 }}
+                  className="pointer-events-none absolute border border-[#1f6feb] bg-[#1f6feb]/10"
+                  style={{ left: marquee[0] * k, top: marquee[1] * k, width: marquee[2] * k, height: marquee[3] * k }}
                 />
               )}
               {text && (
@@ -432,7 +675,35 @@ export default function Editor() {
         </div>
 
         {/* properties */}
-        <aside className="flex w-[252px] shrink-0 flex-col gap-5 overflow-y-auto border-l border-[#d8dce1] bg-white p-4">
+        <aside className="flex w-[264px] shrink-0 flex-col gap-5 overflow-y-auto border-l border-[#d8dce1] bg-white p-4">
+          {ocr && (
+            <section className="rounded-lg border border-[#d0d4da] bg-[#f6f8fb] p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className={`${H3} !mb-0`}>Grabbed text</h3>
+                <button aria-label="Close grabbed text" className="h-6 w-6 rounded hover:bg-[#e3e7ed]" onClick={() => setOcr(null)}>✕</button>
+              </div>
+              {ocr.busy ? (
+                <p className="m-0 text-[12.5px] text-[#57606a]">Reading text…</p>
+              ) : ocr.error ? (
+                <p className="m-0 text-[12.5px] text-[#b42318]">Couldn't read text: {ocr.error}</p>
+              ) : ocr.text ? (
+                <>
+                  <textarea
+                    aria-label="Grabbed text"
+                    value={ocr.text}
+                    onChange={(e) => setOcr({ ...ocr, text: e.target.value })}
+                    className="h-32 w-full resize-y rounded-md border border-[#c4c9d0] bg-white p-2 text-[12.5px] select-text"
+                  />
+                  <button className={`${SMALL} mt-2 w-full`} onClick={() => navigator.clipboard.writeText(ocr.text).then(() => flash('Text copied'))}>
+                    Copy text
+                  </button>
+                </>
+              ) : (
+                <p className="m-0 text-[12.5px] text-[#57606a]">No text found in that area.</p>
+              )}
+            </section>
+          )}
+
           <section>
             <h3 className={H3}>Quick styles</h3>
             <div className="grid grid-cols-4 gap-1.5">
@@ -441,11 +712,11 @@ export default function Editor() {
                   key={i}
                   title={`${q.color}, ${q.fill ? 'bold' : 'outline'}`}
                   onClick={() => restyle(q)}
-                  className="grid h-12 place-items-center rounded-md border border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]"
+                  className="grid h-11 place-items-center rounded-md border border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]"
                 >
                   <span
                     className="block h-6 w-8 rounded"
-                    style={q.fill ? { background: q.color, boxShadow: q.color === '#ffffff' ? 'inset 0 0 0 1px #c4c9d0' : undefined } : { border: `3px solid ${q.color}` }}
+                    style={q.fill ? { background: q.color } : { border: `3px solid ${q.color}` }}
                   />
                 </button>
               ))}
@@ -456,7 +727,7 @@ export default function Editor() {
             <h3 className={H3}>{heading}</h3>
             <div className="flex flex-col gap-4">
               <div>
-                <div className="mb-1.5 text-[12.5px] text-[#57606a]">Color</div>
+                <div className={LABEL}>Color</div>
                 <div className="grid grid-cols-6 gap-1.5">
                   {COLORS.map((c) => (
                     <button
@@ -475,43 +746,72 @@ export default function Editor() {
               </div>
 
               <label className="block">
-                <div className="mb-1 flex justify-between text-[12.5px] text-[#57606a]"><span>Size</span><span>{style.width}</span></div>
-                <input type="range" min={1} max={20} value={style.width} onChange={(e) => restyle({ width: Number(e.target.value) })} className="w-full accent-[#1f6feb]" />
+                <div className={`${LABEL} flex justify-between`}><span>Size</span><span>{style.width}</span></div>
+                <input type="range" min={1} max={30} value={style.width} onChange={(e) => restyle({ width: Number(e.target.value) })} className="w-full accent-[#1f6feb]" />
               </label>
 
               <label className="block">
-                <div className="mb-1 flex justify-between text-[12.5px] text-[#57606a]"><span>Opacity</span><span>{Math.round(style.opacity * 100)}%</span></div>
+                <div className={`${LABEL} flex justify-between`}><span>Opacity</span><span>{Math.round(style.opacity * 100)}%</span></div>
                 <input type="range" min={10} max={100} step={5} value={Math.round(style.opacity * 100)} onChange={(e) => restyle({ opacity: Number(e.target.value) / 100 })} className="w-full accent-[#1f6feb]" />
               </label>
 
               {showShape && (
                 <div>
-                  <div className="mb-1.5 text-[12.5px] text-[#57606a]">Shape</div>
+                  <div className={LABEL}>Shape</div>
                   <div className="flex gap-1 rounded-lg bg-[#f0f2f5] p-[3px]">
                     {SHAPES.map(([id, label]) => (
-                      <button key={id} aria-pressed={shape === id} className={SEG(shape === id)} onClick={() => (setShape(id), selOp && restyle({}, { kind: id }))}>
+                      <button key={id} aria-pressed={shape === id} className={SEG(shape === id)} onClick={() => (setShape(id), restyle({}, { kind: id }, isShape))}>
                         {label}
                       </button>
                     ))}
                   </div>
                   {shape !== 'line' && (
                     <label className="mt-2.5 flex cursor-pointer items-center gap-2">
-                      <input type="checkbox" checked={style.fill} onChange={(e) => restyle({ fill: e.target.checked })} className="h-4 w-4 accent-[#1f6feb]" />
+                      <input type="checkbox" checked={style.fill} onChange={(e) => restyle({ fill: e.target.checked }, { fill: e.target.checked }, isShape)} className="h-4 w-4 accent-[#1f6feb]" />
                       Solid fill
                     </label>
                   )}
                 </div>
               )}
 
+              {showDash && (
+                <div>
+                  <div className={LABEL}>Line style</div>
+                  {seg(DASHES, style.dash, (dash) => restyle({ dash }, { dash }, (o) => dashable(o.kind)))}
+                </div>
+              )}
+
+              {showHeads && (
+                <div>
+                  <div className={LABEL}>Arrowheads</div>
+                  {seg(HEADS, style.heads, (heads) => restyle({ heads }, { heads }, (o) => o.kind === 'arrow'))}
+                </div>
+              )}
+
+              {showSeq && (
+                <div>
+                  <div className={LABEL}>Numbering</div>
+                  {seg(SEQS, style.seq, (seq) => restyle({ seq }, { seq }, (o) => o.kind === 'step'))}
+                </div>
+              )}
+
+              {tool === 'crop' && (
+                <div className="flex flex-col gap-1.5">
+                  <div className={LABEL}>Crop or cut out</div>
+                  {seg<'crop' | 'cut'>([['crop', 'Crop'], ['cut', 'Cut out']], cut === 'crop' ? 'crop' : 'cut', (v) => setCut(v === 'crop' ? 'crop' : 'cols'))}
+                  {cut !== 'crop' && seg<Cut>([['cols', 'Vertical strip'], ['rows', 'Horizontal strip']], cut, setCut)}
+                </div>
+              )}
+
               {showStamp && (
                 <div>
-                  <div className="mb-1.5 text-[12.5px] text-[#57606a]">Stamp</div>
+                  <div className={LABEL}>Stamp</div>
                   <div className="grid grid-cols-6 gap-1">
                     {STAMPS.map((s) => (
                       <button
                         key={s}
                         aria-pressed={stamp === s}
-                        onClick={() => (setStamp(s), selOp && restyle({}, { text: s }))}
+                        onClick={() => (setStamp(s), restyle({}, { text: s }, (o) => o.kind === 'stamp'))}
                         className={`grid h-8 place-items-center rounded-md font-['Segoe_UI_Symbol'] text-[17px] ${stamp === s ? 'bg-[#e7f0fe] text-[#1f6feb]' : 'hover:bg-[#f0f2f5]'}`}
                       >
                         {s}
@@ -521,21 +821,93 @@ export default function Editor() {
                 </div>
               )}
 
-              {selOp && (
-                <div className="flex gap-1.5">
-                  <button className={`${BTN} flex-1 justify-center text-[#b42318]`} onClick={remove}>Delete</button>
-                  <button className={`${BTN} flex-1 justify-center`} onClick={() => select(null)}>Deselect</button>
+              {showZoom && selOps.length > 0 && (
+                <div>
+                  <div className={LABEL}>Magnification</div>
+                  <div className="flex gap-1 rounded-lg bg-[#f0f2f5] p-[3px]">
+                    {[1.5, 2, 3].map((z) => (
+                      <button key={z} aria-pressed={magZoom === z} className={SEG(magZoom === z)} onClick={() => restyle({}, { zoom: z }, (o) => o.kind === 'magnify')}>
+                        {z}×
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {selOps.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <div className={LABEL}>Arrange</div>
+                  <div className="grid grid-cols-4 gap-1">
+                    <button className={SMALL} title="Bring to front (Ctrl+Shift+])" onClick={() => reorder('front')}>Front</button>
+                    <button className={SMALL} title="Bring forward (Ctrl+])" onClick={() => reorder('forward')}>Up</button>
+                    <button className={SMALL} title="Send backward (Ctrl+[)" onClick={() => reorder('backward')}>Down</button>
+                    <button className={SMALL} title="Send to back (Ctrl+Shift+[)" onClick={() => reorder('back')}>Back</button>
+                  </div>
+                  {one && canRotate(one.kind) && !!one.rot && (
+                    <div className="flex items-center justify-between text-[12.5px] text-[#57606a]">
+                      <span>Rotation {Math.round((((one.rot * 180) / Math.PI) % 360 + 360) % 360)}°</span>
+                      <button className={SMALL} onClick={() => restyle({}, { rot: 0 })}>Straighten</button>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-3 gap-1">
+                    <button className={SMALL} title="Copy (Ctrl+C), paste with Ctrl+V" onClick={copyObjects}>Copy</button>
+                    <button className={SMALL} title="Duplicate (Ctrl+D)" onClick={duplicate}>Duplicate</button>
+                    <button className={`${SMALL} text-[#b42318]`} title="Delete" onClick={remove}>Delete</button>
+                  </div>
                 </div>
               )}
             </div>
           </section>
 
+          <section>
+            <h3 className={H3}>Image</h3>
+            <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-4 gap-1">
+                <button className={SMALL} title="Rotate left" aria-label="Rotate left" onClick={() => applyImage((c) => rotate90(c, false))}>⟲</button>
+                <button className={SMALL} title="Rotate right" aria-label="Rotate right" onClick={() => applyImage((c) => rotate90(c, true))}>⟳</button>
+                <button className={SMALL} title="Flip horizontally" onClick={() => applyImage((c) => flip(c, true))}>Flip ↔</button>
+                <button className={SMALL} title="Flip vertically" onClick={() => applyImage((c) => flip(c, false))}>Flip ↕</button>
+              </div>
+              <div>
+                <div className={LABEL}>Resize (px)</div>
+                <div className="flex items-center gap-1.5">
+                  <input aria-label="Width" className={NUM} inputMode="numeric" value={size.w} onChange={(e) => setSizeField('w', e.target.value)} />
+                  <span className="text-[#57606a]">×</span>
+                  <input aria-label="Height" className={NUM} inputMode="numeric" value={size.h} onChange={(e) => setSizeField('h', e.target.value)} />
+                </div>
+                <div className="mt-1.5 flex items-center justify-between">
+                  <label className="flex cursor-pointer items-center gap-2 text-[12.5px]">
+                    <input type="checkbox" checked={size.lock} onChange={(e) => setSize({ ...size, lock: e.target.checked })} className="h-4 w-4 accent-[#1f6feb]" />
+                    Keep proportions
+                  </label>
+                  <button className={SMALL} onClick={applyResize}>Resize</button>
+                </div>
+              </div>
+              <div>
+                <div className={LABEL}>Border and shadow</div>
+                <div className="flex items-center gap-1.5">
+                  <input aria-label="Border size in pixels" className={`${NUM} !w-16`} type="number" min={1} max={200} value={borderPx} onChange={(e) => setBorderPx(Math.max(1, Math.min(200, Number(e.target.value) || 1)))} />
+                  <button className={`${SMALL} flex-1`} title="Border in the current color" onClick={() => applyImage((c) => border(c, borderPx, style.color))}>
+                    <span className="mr-1.5 inline-block h-3 w-3 rounded-sm" style={{ background: style.color }} />Add border
+                  </button>
+                </div>
+                <button className={`${SMALL} mt-1.5 w-full`} onClick={() => applyImage((c) => shadow(c))}>Add shadow</button>
+              </div>
+              <button className={`${SMALL} w-full`} onClick={() => grabText(null)}>Grab text from the whole image</button>
+              <p className="m-0 text-[12px] text-[#57606a]">Image changes merge annotations into the picture (Undo brings them back).</p>
+            </div>
+          </section>
+
           <p className="mt-auto text-[12px] leading-relaxed text-[#57606a]">
             {tool === 'select'
-              ? 'Click an object to select it, drag to move, Delete to remove. Double-click text or a callout to edit it.'
+              ? 'Click to select, Shift+click to add, drag an empty area to select several. Drag handles to resize, the round handle to rotate. Ctrl+C/V copy and paste objects.'
+              : tool === 'crop'
+                ? cut === 'crop' ? 'Drag the area to keep.' : 'Drag across the strip to remove; the two sides join up.'
               : tool === 'callout'
                 ? 'Drag from the spot to point at to where the bubble goes, then type.'
-                : 'Tool keys: V A T C R K H B S P X. Ctrl+wheel zooms.'}
+                : tool === 'ocr'
+                  ? 'Drag around text to read it; it is copied to the clipboard. A click reads the whole image.'
+                  : 'Ctrl+wheel zooms. Save as .snapforge to keep annotations editable.'}
           </p>
         </aside>
       </div>
@@ -562,7 +934,7 @@ export default function Editor() {
         <button className="rounded px-2 py-1 hover:bg-[#e3e7ed]" onClick={() => setShowRecent(!showRecent)}>
           {showRecent ? 'Hide recent' : 'Show recent'}
         </button>
-        <span className="text-[#1f6feb]">{note}</span>
+        <span className="text-[#1f6feb]" role="status">{note}</span>
         <div className="ml-auto flex items-center gap-1">
           <button aria-label="Zoom out" className="h-6 w-6 rounded hover:bg-[#e3e7ed]" onClick={() => setZoomClamped(zoom / 1.25)}>−</button>
           <button title="Actual size (Ctrl+1)" className="w-12 rounded py-0.5 hover:bg-[#e3e7ed]" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>

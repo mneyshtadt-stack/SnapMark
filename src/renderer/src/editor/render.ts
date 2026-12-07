@@ -1,5 +1,7 @@
 // Pure drawing of annotation ops (port of v1 Python render()). Works on any 2D canvas context.
-export type Kind = 'arrow' | 'rect' | 'ellipse' | 'line' | 'pen' | 'text' | 'highlight' | 'blur' | 'step' | 'callout' | 'stamp'
+export type Kind =
+  | 'arrow' | 'rect' | 'ellipse' | 'line' | 'pen' | 'text' | 'highlight' | 'blur' | 'step' | 'callout' | 'stamp' | 'magnify' | 'spotlight'
+export const KINDS: Kind[] = ['arrow', 'rect', 'ellipse', 'line', 'pen', 'text', 'highlight', 'blur', 'step', 'callout', 'stamp', 'magnify', 'spotlight']
 export interface Op {
   kind: Kind
   color: string
@@ -10,9 +12,39 @@ export interface Op {
   n?: number // step number
   opacity?: number // 0..1, default 1
   fill?: boolean // rect, ellipse: solid
+  rot?: number // radians, around the op's centre (kinds in canRotate)
+  zoom?: number // magnify factor, default 2
+  dash?: Dash // stroke style for kinds in dashable, default solid
+  heads?: 'end' | 'both' // arrow: where the heads go, default end
+  seq?: Seq // step: how the number is written, default 1 2 3
 }
+export type Dash = 'solid' | 'dash' | 'dot'
+export type Seq = 'num' | 'upper' | 'lower' | 'roman'
+export const dashable = (k: Kind) => k === 'arrow' || k === 'rect' || k === 'ellipse' || k === 'line' || k === 'pen'
+
+/** Step number n written as 1, A, a or I (letters go on as AA, AB, ...). */
+export function stepLabel(n: number, seq: Seq = 'num') {
+  n = Math.max(1, Math.round(n))
+  if (seq === 'upper' || seq === 'lower') {
+    let s = ''
+    for (let k = n; k > 0; k = Math.floor((k - 1) / 26)) s = String.fromCharCode(65 + ((k - 1) % 26)) + s
+    return seq === 'lower' ? s.toLowerCase() : s
+  }
+  if (seq === 'roman' && n < 4000) {
+    const R: [number, string][] = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]
+    let s = ''
+    for (const [v, r] of R) for (; n >= v; n -= v) s += r
+    return s
+  }
+  return String(n)
+}
+
+/** Kinds that turn with a rotation handle; the others are reshaped through their points. */
+export const canRotate = (k: Kind) => k === 'rect' || k === 'ellipse' || k === 'text' || k === 'stamp' || k === 'highlight'
+/** Kinds whose resize changes their size setting (text height) rather than their points. */
+export const sized = (k: Kind) => k === 'text' || k === 'stamp' || k === 'step' || k === 'callout'
 type Ctx = CanvasRenderingContext2D
-type Box = [number, number, number, number]
+export type Box = [number, number, number, number]
 
 export function box(p: number[]): Box {
   const [x1, y1, x2, y2] = p
@@ -61,6 +93,32 @@ function pixelate(ctx: Ctx, p: number[]) {
   ctx.putImageData(img, x, y)
 }
 
+/** Enlarges the middle of an elliptical area in place, as a lens over the image. */
+function magnify(ctx: Ctx, p: number[], zoom: number) {
+  let [x, y, w, h] = box(p).map(Math.round)
+  x = Math.max(0, x)
+  y = Math.max(0, y)
+  w = Math.min(w, ctx.canvas.width - x)
+  h = Math.min(h, ctx.canvas.height - y)
+  if (w < 4 || h < 4) return
+  const src = ctx.getImageData(x, y, w, h)
+  const out = ctx.getImageData(x, y, w, h)
+  const cx = w / 2
+  const cy = h / 2
+  for (let yy = 0; yy < h; yy++)
+    for (let xx = 0; xx < w; xx++) {
+      const nx = (xx + 0.5 - cx) / cx
+      const ny = (yy + 0.5 - cy) / cy
+      if (nx * nx + ny * ny > 1) continue
+      const sx = Math.min(w - 1, Math.max(0, Math.floor(cx + (xx + 0.5 - cx) / zoom)))
+      const sy = Math.min(h - 1, Math.max(0, Math.floor(cy + (yy + 0.5 - cy) / zoom)))
+      const o = (yy * w + xx) * 4
+      const s = (sy * w + sx) * 4
+      for (let c = 0; c < 4; c++) out.data[o + c] = src.data[s + c]
+    }
+  ctx.putImageData(out, x, y)
+}
+
 /** Callout bubble box (x, y, w, h) for its text. */
 function calloutBox(ctx: Ctx, op: Op): Box {
   const f = textSize(op.width)
@@ -85,10 +143,18 @@ function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
 export function drawOp(ctx: Ctx, op: Op) {
   const { kind, color, width: w, pts: p } = op
   ctx.save()
+  if (op.rot && canRotate(kind)) {
+    const [bx, by, bw, bh] = bounds(ctx, op)
+    ctx.translate(bx + bw / 2, by + bh / 2)
+    ctx.rotate(op.rot)
+    ctx.translate(-(bx + bw / 2), -(by + bh / 2))
+  }
   ctx.globalAlpha = op.opacity ?? 1
   ctx.strokeStyle = ctx.fillStyle = color
   ctx.lineWidth = w
   ctx.lineCap = ctx.lineJoin = 'round'
+  if (dashable(kind) && op.dash === 'dash') ctx.setLineDash([w * 3, w * 2.5])
+  if (dashable(kind) && op.dash === 'dot') ctx.setLineDash([0.01, w * 2]) // round caps turn these into dots
   switch (kind) {
     case 'rect':
       if (op.fill) ctx.fillRect(...box(p))
@@ -113,16 +179,22 @@ export function drawOp(ctx: Ctx, op: Op) {
       const [x1, y1, x2, y2] = p
       const a = Math.atan2(y2 - y1, x2 - x1)
       const head = Math.max(14, w * 4)
+      const both = op.heads === 'both'
+      const cut = head * 0.8
       ctx.beginPath()
-      ctx.moveTo(x1, y1)
-      ctx.lineTo(x2 - head * 0.8 * Math.cos(a), y2 - head * 0.8 * Math.sin(a))
+      ctx.moveTo(both ? x1 + cut * Math.cos(a) : x1, both ? y1 + cut * Math.sin(a) : y1)
+      ctx.lineTo(x2 - cut * Math.cos(a), y2 - cut * Math.sin(a))
       ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(x2, y2)
-      ctx.lineTo(x2 - head * Math.cos(a - 0.45), y2 - head * Math.sin(a - 0.45))
-      ctx.lineTo(x2 - head * Math.cos(a + 0.45), y2 - head * Math.sin(a + 0.45))
-      ctx.closePath()
-      ctx.fill()
+      const tip = (x: number, y: number, a: number) => {
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        ctx.lineTo(x - head * Math.cos(a - 0.45), y - head * Math.sin(a - 0.45))
+        ctx.lineTo(x - head * Math.cos(a + 0.45), y - head * Math.sin(a + 0.45))
+        ctx.closePath()
+        ctx.fill()
+      }
+      tip(x2, y2, a)
+      if (both) tip(x1, y1, a + Math.PI)
       break
     }
     case 'text':
@@ -167,10 +239,13 @@ export function drawOp(ctx: Ctx, op: Op) {
       ctx.arc(p[0], p[1], r, 0, Math.PI * 2)
       ctx.fill()
       ctx.fillStyle = ink(color)
+      const label = stepLabel(op.n ?? 1, op.seq)
       ctx.font = font(r)
+      const tw = ctx.measureText(label).width
+      if (tw > r * 1.6) ctx.font = font((r * r * 1.6) / tw) // long labels (VIII, AB) shrink to fit the badge
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.fillText(String(op.n ?? 1), p[0], p[1] + 1)
+      ctx.fillText(label, p[0], p[1] + 1)
       break
     }
     case 'highlight':
@@ -179,6 +254,23 @@ export function drawOp(ctx: Ctx, op: Op) {
       break
     case 'blur':
       pixelate(ctx, p)
+      break
+    case 'magnify': {
+      magnify(ctx, p, op.zoom ?? 2)
+      const [x, y, bw, bh] = box(p)
+      ctx.beginPath()
+      ctx.ellipse(x + bw / 2, y + bh / 2, bw / 2, bh / 2, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      break
+    }
+    case 'spotlight':
+      // dim everything outside the box
+      ctx.globalAlpha = 0.55 * (op.opacity ?? 1)
+      ctx.fillStyle = '#000'
+      ctx.beginPath()
+      ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height)
+      ctx.rect(...box(p))
+      ctx.fill('evenodd')
       break
   }
   ctx.restore()
@@ -214,7 +306,7 @@ export function bounds(ctx: Ctx, op: Op): Box {
   }
   const xs = p.filter((_, i) => i % 2 === 0)
   const ys = p.filter((_, i) => i % 2 === 1)
-  const pad = kind === 'highlight' || kind === 'blur' ? 0 : w / 2
+  const pad = kind === 'highlight' || kind === 'blur' || kind === 'magnify' || kind === 'spotlight' ? 0 : w / 2
   const x = Math.min(...xs) - pad
   const y = Math.min(...ys) - pad
   return [x, y, Math.max(...xs) + pad - x, Math.max(...ys) + pad - y]
@@ -230,6 +322,7 @@ function nearSegment(px: number, py: number, x1: number, y1: number, x2: number,
 /** True when the point (image px) is on the op; lines count within their width plus `slop`. */
 export function hit(ctx: Ctx, op: Op, x: number, y: number, slop = 6) {
   const p = op.pts
+  if (op.rot && canRotate(op.kind)) [x, y] = unrotate(ctx, op, x, y)
   if (op.kind === 'line' || op.kind === 'arrow' || op.kind === 'pen') {
     for (let i = 0; i + 3 < p.length; i += 2)
       if (nearSegment(x, y, p[i], p[i + 1], p[i + 2], p[i + 3]) <= op.width / 2 + slop) return true
@@ -247,3 +340,100 @@ export function topHit(ctx: Ctx, ops: Op[], x: number, y: number) {
 }
 
 export const moveOp = (op: Op, dx: number, dy: number): Op => ({ ...op, pts: op.pts.map((v, i) => v + (i % 2 ? dy : dx)) })
+
+const center = (b: Box) => [b[0] + b[2] / 2, b[1] + b[3] / 2]
+
+/** The point (x, y) in the op's own unrotated frame. */
+export function unrotate(ctx: Ctx, op: Op, x: number, y: number) {
+  const [cx, cy] = center(bounds(ctx, op))
+  const c = Math.cos(-(op.rot ?? 0))
+  const s = Math.sin(-(op.rot ?? 0))
+  return [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]
+}
+
+/** The box resize handles sit on: the drawn area for text-like ops, the points' extent for the rest. */
+export function frame(ctx: Ctx, op: Op): Box {
+  if (sized(op.kind)) return bounds(ctx, op)
+  const p = op.pts
+  const xs = p.filter((_, i) => i % 2 === 0)
+  const ys = p.filter((_, i) => i % 2 === 1)
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]
+}
+
+/** A frame after dragging one of its handles (n, ne, e, ... ) by dx, dy. */
+export function dragFrame(f: Box, handle: string, dx: number, dy: number): Box {
+  let [x, y, w, h] = f
+  if (handle.includes('w')) (x += dx), (w -= dx)
+  if (handle.includes('e')) w += dx
+  if (handle.includes('n')) (y += dy), (h -= dy)
+  if (handle.includes('s')) h += dy
+  return [x, y, Math.max(w, 2), Math.max(h, 2)]
+}
+
+/** The op stretched from frame `from` to frame `to`; text-like ops scale their size with the height instead. */
+export function resizeOp(op: Op, from: Box, to: Box): Op {
+  if (sized(op.kind)) {
+    const k = from[3] > 0 ? to[3] / from[3] : 1
+    const width = Math.max(1, Math.min(30, Math.round(op.width * k * 10) / 10))
+    const anchor = op.kind === 'stamp' || op.kind === 'step' ? center(to) : [to[0], to[1]]
+    return { ...op, width, pts: [anchor[0], anchor[1], ...op.pts.slice(2)] }
+  }
+  const sx = from[2] > 0 ? to[2] / from[2] : 1
+  const sy = from[3] > 0 ? to[3] / from[3] : 1
+  return { ...op, pts: op.pts.map((v, i) => (i % 2 ? to[1] + (v - from[1]) * sy : to[0] + (v - from[0]) * sx)) }
+}
+
+/** Resizes by dragging `handle` (dx, dy in the op's own unrotated frame); the opposite side stays where it is on screen. */
+export function resizeBy(ctx: Ctx, op: Op, from: Box, handle: string, dx: number, dy: number): Op {
+  const next = resizeOp(op, from, dragFrame(from, handle, dx, dy))
+  const r = op.rot && canRotate(op.kind) ? op.rot : 0
+  // the fixed point (opposite handle) on screen, around the frame's centre, which is also the rotation centre
+  const fixed = (b: Box) => {
+    const ax = b[0] + b[2] * (handle.includes('w') ? 1 : handle.includes('e') ? 0 : 0.5)
+    const ay = b[1] + b[3] * (handle.includes('n') ? 1 : handle.includes('s') ? 0 : 0.5)
+    const [cx, cy] = center(b)
+    return [cx + (ax - cx) * Math.cos(r) - (ay - cy) * Math.sin(r), cy + (ax - cx) * Math.sin(r) + (ay - cy) * Math.cos(r)]
+  }
+  const [x0, y0] = fixed(from)
+  const [x1, y1] = fixed(frame(ctx, next))
+  const [dx2, dy2] = [x0 - x1, y0 - y1]
+  // a callout's tail keeps pointing at its spot
+  if (op.kind === 'callout') return { ...next, pts: [next.pts[0] + dx2, next.pts[1] + dy2, ...next.pts.slice(2)] }
+  return moveOp(next, dx2, dy2)
+}
+
+/** Reorders the selected ops; returns the new list and where the selected ones ended up. */
+export function arrange(ops: Op[], sel: number[], how: 'front' | 'back' | 'forward' | 'backward') {
+  const on = new Set(sel)
+  let items = ops.map((op, i) => ({ op, s: on.has(i) }))
+  if (how === 'front') items = [...items.filter((x) => !x.s), ...items.filter((x) => x.s)]
+  else if (how === 'back') items = [...items.filter((x) => x.s), ...items.filter((x) => !x.s)]
+  else if (how === 'forward')
+    for (let i = items.length - 2; i >= 0; i--) {
+      if (items[i].s && !items[i + 1].s) [items[i], items[i + 1]] = [items[i + 1], items[i]]
+    }
+  else
+    for (let i = 1; i < items.length; i++) {
+      if (items[i].s && !items[i - 1].s) [items[i], items[i - 1]] = [items[i - 1], items[i]]
+    }
+  return { ops: items.map((x) => x.op), sel: items.flatMap((x, i) => (x.s ? [i] : [])) }
+}
+
+/** Ops from a project file or the clipboard: drops anything that isn't a well-formed op. */
+export function sanitizeOps(data: unknown): Op[] {
+  if (!Array.isArray(data)) return []
+  return data.flatMap((o): Op[] => {
+    if (!o || typeof o !== 'object') return []
+    const { kind, color, width, pts, text, n, opacity, fill, rot, zoom, dash, heads, seq } = o as Record<string, unknown>
+    const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+    if (!KINDS.includes(kind as Kind) || typeof color !== 'string' || !num(width) || !Array.isArray(pts) || !pts.length || !pts.every(num)) return []
+    return [{
+      kind: kind as Kind, color: color.slice(0, 32), width: width as number, pts: pts as number[],
+      ...(typeof text === 'string' && { text: text.slice(0, 2000) }), ...(num(n) && { n: n as number }),
+      ...(num(opacity) && { opacity: opacity as number }), ...(fill === true && { fill: true }),
+      ...(num(rot) && { rot: rot as number }), ...(num(zoom) && { zoom: zoom as number }),
+      ...((dash === 'dash' || dash === 'dot') && { dash }), ...(heads === 'both' && { heads }),
+      ...((seq === 'upper' || seq === 'lower' || seq === 'roman') && { seq })
+    }]
+  })
+}
