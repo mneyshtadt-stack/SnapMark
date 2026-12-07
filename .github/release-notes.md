@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.5.5:** the tray menu (right-click the SnapMark tray icon) opens instantly. It is built once in the background instead of on every click.
+**New in 2.6.0:** SnapForge's properties panel gets full controls for arrows, text and callouts. Arrow: Start size and End size of the heads, Shadow, and Bezier curve (drag the round handle to bend the arrow). Text and Callout: font, Bold, Italic, Underline, alignment (left, center, right), several lines (Shift+Enter), Fill, Outline and (for callouts) Text colour, Padding and Shadow. A text can now have a box behind it. Lines, pens and shapes can have a shadow too.
+
+**2.5.5:** the tray menu (right-click the SnapMark tray icon) opens instantly. It is built once in the background instead of on every click.
 
 **2.5.4:** every capture is copied to the clipboard the moment you take it, so you can paste it into a document or email straight away, before or without editing it in SnapForge. (Quick capture already did this.)
 

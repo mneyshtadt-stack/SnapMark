@@ -1,4 +1,4 @@
-﻿SNAPMARK â€“ COMPLETE IMAGE CAPTURE AND EDITOR FEATURE REFERENCE
+SNAPMARK – COMPLETE IMAGE CAPTURE AND EDITOR FEATURE REFERENCE
 Scope: Image capture and image editing only. Video recording and video editing are excluded.
 
 HOW TO READ THIS DOCUMENT
@@ -12,7 +12,7 @@ IMPORTANT VERSION NOTE
 SnapMark runs on Windows 10 and 11 only. Statuses below describe version 2.4.0. Check the release notes of the installed version for what changed since.
 
 ============================================================
-1. SNAPMARK CAPTURE â€“ IMAGE CAPTURE FUNCTIONALITY
+1. SNAPMARK CAPTURE – IMAGE CAPTURE FUNCTIONALITY
 ============================================================
 
 SnapMark Capture is used to acquire screen content and send it to SnapMark Editor (or straight to the clipboard with Quick capture).
@@ -66,7 +66,7 @@ Example workflow (once presets exist):
 Create a preset for a fixed 1200 x 800 pixel region, configure cursor inclusion if needed, assign a shortcut, and open each capture in SnapMark Editor.
 
 ============================================================
-2. SNAPFORGE (SNAPMARK EDITOR) â€“ IMAGE EDITING FUNCTIONALITY
+2. SNAPFORGE (SNAPMARK EDITOR) – IMAGE EDITING FUNCTIONALITY
 ============================================================
 
 SnapForge is SnapMark's editor: the workspace for annotating, editing, enhancing, combining, organizing, and exporting screenshots and other images. Below, "SnapMark Editor" means SnapForge.
@@ -83,7 +83,7 @@ New tools: Magnify (M), Spotlight (L), Grab text (G, OCR copied to the clipboard
 Image panel: rotate 90, flip, resize, border, drop shadow, grab text from the whole image (these merge annotations into the image).
 Crop tool (X): crop to an area, or Cut out a vertical or horizontal strip (the two sides join up).
 Files: save as .snapforge to keep annotations editable; open it from the tray menu, the recent strip or SnapMark.exe --edit.
-Next on the roadmap: grouping, align tools, callout shapes and text formatting, custom quick styles, edge effects and torn edges, eraser, Smart Redact, combine images, library.
+Next on the roadmap: grouping, align tools, callout shapes, custom quick styles, edge effects and torn edges, eraser, Smart Redact, combine images, library.
 
 2.1 Annotation and markup tools
 
@@ -91,13 +91,14 @@ ARROW
 - [AVAILABLE] Draw arrows to identify a button, component, location, connection, or direction.
 - [AVAILABLE] Adjust arrow direction and length (while drawing).
 - [AVAILABLE] Customize color, thickness, opacity, line style (solid, dashed, dotted) and arrowheads (one end or both ends).
+- [AVAILABLE] Arrow properties (2.6.0): start and end head size, drop shadow, Bezier curve with a drag handle.
 
 CALLOUT
 - [AVAILABLE] Add text boxes with pointers to explain a specific area (Callout: drag from the spot to the bubble).
 - [PLANNED] Choose from callout shapes.
-- [PLANNED] Format text and alignment.
+- [AVAILABLE] Format text and alignment (2.6.0): font family, bold, italic, underline, left/center/right, several lines (Shift+Enter).
 - [PARTIAL] Adjust pointer placement and shape: set when drawing and moved with the callout; reshaping it later is planned.
-- [PLANNED] Customize border, fill, and background.
+- [AVAILABLE] Customize border, fill, and background (2.6.0): fill, outline and text colour, padding, shadow.
 
 SHAPES
 - [AVAILABLE] Draw rectangles, ellipses and lines.
@@ -300,12 +301,12 @@ Other export functions:
 - The installer is not code-signed yet, so Windows SmartScreen may ask for confirmation (More info > Run anyway).
 
 ============================================================
-4. EDITOR FUNCTIONALITY â€“ SUMMARY MAP
+4. EDITOR FUNCTIONALITY – SUMMARY MAP
 ============================================================
 
 1. Annotation:
    Available: arrows (one or two heads), rectangles, ellipses, lines (solid, dashed, dotted), text, callouts, stamps, steps (1, A, a, I), highlighter, pen, blur, magnify, spotlight.
-   Planned: callout shapes, text formatting, custom stamps.
+   Planned: callout shapes, custom stamps.
 
 2. Smart editing:
    Available: OCR / Grab Text.

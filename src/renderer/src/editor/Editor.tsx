@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  arrange, box, canRotate, dashable, drawOp, frame, ink, moveOp, nextStep, render, resizeBy, sanitizeOps, sized, textSize, topHit,
-  type Box, type Dash, type Fx, type Kind, type Op, type Seq
+  arrange, box, canRotate, dashable, drawOp, FONTS, frame, ink, moveOp, nextStep, opFont, render, resizeBy, sanitizeOps, shadowable, sized, textSize, topHit,
+  type Align, type Box, type Dash, type Fx, type Kind, type Op, type Seq
 } from './render'
 import { border, crop, cutOut, flatten, flip, resize, rotate90, shadow } from './image'
 
@@ -11,7 +11,12 @@ type Tool =
   | 'select' | 'arrow' | 'text' | 'callout' | 'shape' | 'stamp' | 'highlight' | 'blur' | 'step' | 'pen'
   | 'magnify' | 'spotlight' | 'crop' | 'ocr'
 type Shape = 'rect' | 'round' | 'ellipse' | 'line'
-type Style = { color: string; width: number; opacity: number; fill: boolean; dash: Dash; heads: 'end' | 'both'; seq: Seq; fx: Fx; hollow: boolean }
+type Style = {
+  color: string; width: number; opacity: number; fill: boolean; dash: Dash; heads: 'end' | 'both'; seq: Seq; fx: Fx; hollow: boolean
+  // rich properties: arrow shadow / head sizes / curve; text and callout font, alignment and box colours ('' = none or automatic)
+  shadow: boolean; s0: number; s1: number; curve: boolean
+  font: string; bold: boolean; italic: boolean; under: boolean; align: Align | ''; bg: string; line: string; tc: string; pad: number // pad < 0: default
+}
 type Cut = 'crop' | 'cols' | 'rows' // crop tool: keep an area, or cut out a vertical / horizontal strip
 type Snapshot = { base: HTMLCanvasElement; ops: Op[] }
 type TextEdit = { x: number; y: number; value: string; tip?: number[]; replace?: number }
@@ -21,6 +26,7 @@ type Start = { dataUrl: string; path: string; ops?: unknown }
 type Drag =
   | { mode: 'move'; x0: number; y0: number; start: Snapshot; moved: boolean }
   | { mode: 'resize'; handle: string; x0: number; y0: number; start: Snapshot; orig: Op; frame: Box; moved: boolean }
+  | { mode: 'bend'; start: Snapshot; orig: Op; moved: boolean }
   | { mode: 'rotate'; start: Snapshot; orig: Op; cx: number; cy: number; moved: boolean }
   | { mode: 'marquee'; x0: number; y0: number; keep: number[] }
 
@@ -82,7 +88,26 @@ const QUICK: Partial<Style>[] = ['#e5322d', '#f08c00', '#f5c400', '#2f9e44', '#1
 const DASHES: [Dash, string][] = [['solid', 'Solid'], ['dash', 'Dashed'], ['dot', 'Dotted']]
 const HEADS: [Style['heads'], string][] = [['end', 'One end'], ['both', 'Both ends']]
 const SEQS: [Seq, string][] = [['num', '1 2 3'], ['upper', 'A B C'], ['lower', 'a b c'], ['roman', 'I II III']]
-const DEFAULT_STYLE: Style = { color: '#e5322d', width: 4, opacity: 1, fill: false, dash: 'solid', heads: 'end', seq: 'num', fx: 'none', hollow: false }
+const DEFAULT_STYLE: Style = {
+  color: '#e5322d', width: 4, opacity: 1, fill: false, dash: 'solid', heads: 'end', seq: 'num', fx: 'none', hollow: false,
+  shadow: false, s0: 1, s1: 1, curve: false, font: 'Arial', bold: true, italic: false, under: false, align: '', bg: '', line: '', tc: '', pad: -1
+}
+const ALIGNS: [Align, string][] = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']]
+const HEX = /^#[0-9a-f]{6}$/i
+/** The op fields the style's text settings give a new text or callout (defaults left out). */
+function textFields(st: Style, kind: Kind): Partial<Op> {
+  return {
+    ...(st.font !== 'Arial' && { font: st.font }), ...(!st.bold && { bold: false }), ...(st.italic && { italic: true }), ...(st.under && { under: true }),
+    ...(st.align && { align: st.align }), ...(st.bg && { bg: st.bg }), ...(st.line && { line: st.line }),
+    ...(kind === 'callout' && st.tc && { tc: st.tc }), ...(st.pad >= 0 && { pad: st.pad })
+  }
+}
+/** A Bezier control point for a straight arrow: a quarter of its length off its middle. */
+const bend = (p: number[]) => {
+  const [x1, y1, x2, y2] = p
+  return [(x1 + x2) / 2 - (y2 - y1) * 0.25, (y1 + y2) / 2 + (x2 - x1) * 0.25]
+}
+const DEFAULT_OP: Op = { kind: 'text', color: '#000', width: 4, pts: [0, 0] }
 const SETTINGS_KEY = 'snapforge-settings' // tool settings, kept between sessions
 
 /** Tool settings from the last session; anything missing or invalid falls back to the default. */
@@ -102,6 +127,12 @@ function savedSettings() {
   if (!HEADS.some(([d]) => d === style.heads)) style.heads = 'end'
   if (!SEQS.some(([d]) => d === style.seq)) style.seq = 'num'
   if (!['none', 'outline', 'shadow', 'both'].includes(style.fx)) style.fx = 'none'
+  style.s0 = Math.min(3, Math.max(0, style.s0))
+  style.s1 = Math.min(3, Math.max(0, style.s1))
+  if (!FONTS.includes(style.font)) style.font = 'Arial'
+  if (!['', 'left', 'center', 'right'].includes(style.align)) style.align = ''
+  for (const c of ['bg', 'line', 'tc'] as const) if (style[c] && !HEX.test(style[c])) style[c] = ''
+  style.pad = style.pad < 0 ? -1 : Math.min(1.5, style.pad)
   const shape = SHAPES.find(([id]) => id === s.shape)?.[0] ?? 'rect'
   const stamp = STAMPS.find((x) => x === s.stamp) ?? '✔'
   // toolbar order the user dragged; unknown ids dropped, tools added later go at the end
@@ -290,7 +321,12 @@ export default function Editor() {
     setStyle((st) => ({
       ...st, color: o.color, width: o.width, opacity: o.opacity ?? 1, fill: !!o.fill,
       ...(dashable(o.kind) && { dash: o.dash ?? 'solid' }), ...(o.kind === 'arrow' && { heads: o.heads ?? 'end' }),
-      ...(o.kind === 'step' && { seq: o.seq ?? 'num' }), ...((o.kind === 'text' || o.kind === 'callout') && { fx: o.fx ?? 'none' }), ...(o.kind === 'callout' && { hollow: !!o.hollow })
+      ...(o.kind === 'step' && { seq: o.seq ?? 'num' }), ...((o.kind === 'text' || o.kind === 'callout') && { fx: o.fx ?? 'none' }), ...(o.kind === 'callout' && { hollow: !!o.hollow }),
+      ...(shadowable(o.kind) && { shadow: !!o.shadow }), ...(o.kind === 'arrow' && { s0: o.s0 ?? 1, s1: o.s1 ?? 1, curve: !!o.curve }),
+      ...((o.kind === 'text' || o.kind === 'callout') && {
+        font: o.font ?? 'Arial', bold: o.bold !== false, italic: !!o.italic, under: !!o.under, align: o.align ?? '',
+        bg: o.bg ?? '', line: o.line ?? '', tc: o.tc ?? '', pad: o.pad ?? -1
+      })
     }))
     if (isShape(o)) setShape(o.kind === 'rect' && o.round ? 'round' : (o.kind as Shape))
     if (o.kind === 'stamp' && o.text) setStamp(o.text)
@@ -312,7 +348,7 @@ export default function Editor() {
   }
 
   /** Changes the current style; restyles the selected objects too (`only` limits which ones a property suits). */
-  const restyle = (patch: Partial<Style>, opPatch: Partial<Op> = patch, only: (o: Op) => boolean = () => true) => {
+  const restyle = (patch: Partial<Style>, opPatch: Partial<Op> = patch as Partial<Op>, only: (o: Op) => boolean = () => true) => {
     setStyle((s) => ({ ...s, ...patch }))
     if (!sel.length) return
     mutate(`${sel.join()}:${Object.keys(opPatch).join()}`, ops.map((o, i) => (sel.includes(i) && only(o) ? { ...o, ...opPatch } : o)))
@@ -593,7 +629,10 @@ export default function Editor() {
       kind, ...s, fill: tool === 'shape' && shape !== 'line' && style.fill, pts: [x, y, x, y],
       ...(tool === 'shape' && shape === 'round' && { round: true }),
       ...(tool !== 'crop' && tool !== 'ocr' && dashable(kind) && style.dash !== 'solid' && { dash: style.dash }),
-      ...(kind === 'arrow' && style.heads === 'both' && { heads: 'both' as const })
+      ...(kind === 'arrow' && style.heads === 'both' && { heads: 'both' as const }),
+      ...(kind === 'arrow' && style.heads === 'both' && style.s0 !== 1 && { s0: style.s0 }),
+      ...(kind === 'arrow' && style.s1 !== 1 && { s1: style.s1 }),
+      ...(tool !== 'crop' && tool !== 'ocr' && shadowable(kind) && style.shadow && { shadow: true })
     })
   }
 
@@ -603,7 +642,8 @@ export default function Editor() {
     e.currentTarget.setPointerCapture(e.pointerId)
     const [x, y] = pos(e)
     const orig = ops[sel[0]]
-    if (handle === 'rotate') {
+    if (handle === 'bend') drag.current = { mode: 'bend', start: snapshot(), orig, moved: false }
+    else if (handle === 'rotate') {
       const [fx, fy, fw, fh] = frame(ctx(), orig)
       drag.current = { mode: 'rotate', start: snapshot(), orig, cx: fx + fw / 2, cy: fy + fh / 2, moved: false }
     } else drag.current = { mode: 'resize', handle, x0: x, y0: y, start: snapshot(), orig, frame: frame(ctx(), orig), moved: false }
@@ -624,6 +664,9 @@ export default function Editor() {
       d.moved = true
       const next = resizeBy(ctx(), d.orig, d.frame, d.handle, dx, dy)
       setOps(d.start.ops.map((o, i) => (i === sel[0] ? next : o)))
+    } else if (d?.mode === 'bend') {
+      d.moved = true
+      setOps(d.start.ops.map((o, i) => (i === sel[0] ? { ...d.orig, pts: [...d.orig.pts.slice(0, 4), x, y] } : o)))
     } else if (d?.mode === 'rotate') {
       let a = Math.atan2(y - d.cy, x - d.cx) + Math.PI / 2
       const step = Math.PI / 12 // 15 degrees with Shift
@@ -671,7 +714,7 @@ export default function Editor() {
       if (Math.abs(cols ? x2 - x1 : y2 - y1) < 3) return
       applyImage((flat) => cutOut(flat, cols ? x1 : y1, cols ? x2 : y2, cols))
     } else if (tool === 'crop') applyImage((flat) => crop(flat, ...box(op.pts)))
-    else add(op)
+    else add(op.kind === 'arrow' && style.curve ? { ...op, curve: true, pts: [...op.pts, ...bend(op.pts)] } : op)
   }
 
   // Select tool: double-click a text or callout to change its words.
@@ -686,14 +729,14 @@ export default function Editor() {
 
   const commitText = () => {
     if (!text || !base) return setText(null)
-    const value = text.value.trim()
+    const value = text.value.replace(/^\s*\n|\s+$/g, '') // keep the inner line breaks
     const s = { color: style.color, width: style.width, opacity: style.opacity }
     const kind: Kind = text.tip !== undefined || (text.replace !== undefined && ops[text.replace].kind === 'callout') ? 'callout' : 'text'
     if (text.replace !== undefined) {
       const i = text.replace
       commit(base, value ? ops.map((o, j) => (j === i ? { ...o, text: value } : o)) : ops.filter((_, j) => j !== i))
       setSel(value ? [i] : [])
-    } else if (value) add({ kind, ...s, pts: [text.x, text.y, ...(text.tip ?? [])], text: value, ...(style.fx !== 'none' && { fx: kind === 'callout' && style.fx === 'outline' ? 'none' : style.fx }), ...(kind === 'callout' && style.hollow && { hollow: true }) })
+    } else if (value) add({ kind, ...s, pts: [text.x, text.y, ...(text.tip ?? [])], text: value, ...(style.fx !== 'none' && { fx: kind === 'callout' && style.fx === 'outline' ? 'none' : style.fx }), ...(kind === 'callout' && style.hollow && { hollow: true }), ...textFields(style, kind) })
     setText(null)
   }
 
@@ -731,6 +774,54 @@ export default function Editor() {
     </div>
   )
   const magZoom = selOps.find((o) => o.kind === 'magnify')?.zoom ?? 2
+  const isTextual = (o: Op) => o.kind === 'text' || o.kind === 'callout'
+  const fontText = (tool === 'text' && !selOps.length) || selOps.some((o) => o.kind === 'text')
+  const fontCallout = (tool === 'callout' && !selOps.length) || selOps.some((o) => o.kind === 'callout')
+  const showFont = fontText || fontCallout
+  const showShadow = (['arrow', 'shape', 'pen', 'text', 'callout'].includes(tool) && !selOps.length) || selOps.some((o) => shadowable(o.kind) || isTextual(o))
+  // text and callout keep their shadow in fx (with the text outline); the other kinds in `shadow`
+  const textShadow = (fx: Fx) => fx === 'shadow' || fx === 'both'
+  // the checkbox shows the selected object (a new one is selected right after it is drawn), else the tool's setting
+  const shadowOf = selOps.find((o) => shadowable(o.kind) || isTextual(o))
+  const shadowOn = shadowOf ? (isTextual(shadowOf) ? textShadow(shadowOf.fx ?? 'none') : !!shadowOf.shadow) : ['text', 'callout'].includes(tool) ? textShadow(style.fx) : style.shadow
+  const setShadow = (on: boolean) => {
+    const fxWith = (fx: Fx): Fx => (on ? (fx === 'outline' || fx === 'both' ? 'both' : 'shadow') : fx === 'both' || fx === 'outline' ? 'outline' : 'none')
+    setStyle((st) => ({ ...st, shadow: on, fx: ['text', 'callout'].includes(tool) || (shadowOf && isTextual(shadowOf)) ? fxWith(st.fx) : st.fx }))
+    if (!sel.length) return
+    mutate(`${sel.join()}:shadow`, ops.map((o, i) => {
+      if (!sel.includes(i)) return o
+      if (isTextual(o)) return { ...o, fx: fxWith(o.fx ?? 'none') }
+      return shadowable(o.kind) ? { ...o, shadow: on || undefined } : o
+    }))
+  }
+  const setCurve = (on: boolean) => {
+    setStyle((st) => ({ ...st, curve: on }))
+    if (!sel.length) return
+    mutate(`${sel.join()}:curve`, ops.map((o, i) =>
+      !sel.includes(i) || o.kind !== 'arrow' ? o
+        : on ? { ...o, curve: true, pts: o.pts.length >= 6 ? o.pts : [...o.pts.slice(0, 4), ...bend(o.pts)] }
+        : { ...o, curve: undefined, pts: o.pts.slice(0, 4) }))
+  }
+  const restyleText = (patch: Partial<Style>, opPatch: Partial<Op>, only: (o: Op) => boolean = isTextual) => restyle(patch, opPatch, only)
+  const colorRow = (label: string, value: string, none: string, pick: (c: string) => void) => (
+    <div>
+      <div className={LABEL}>{label}</div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button aria-label={`${label}: ${none}`} aria-pressed={!value} onClick={() => pick('')}
+          className={`h-6 rounded-full border px-2 text-[11.5px] ${!value ? 'border-[#1f6feb] bg-[#e7f0fe] text-[#1f6feb]' : 'border-[#c4c9d0] hover:bg-[#f3f4f6]'}`}>
+          {none}
+        </button>
+        {['#ffffff', '#1b1f24', '#e5322d', '#f08c00', '#f5c400', '#2f9e44', '#1f6feb'].map((c) => (
+          <button key={c} aria-label={`${label}: ${c}`} aria-pressed={value === c} onClick={() => pick(c)}
+            className={`h-6 w-6 rounded-full border ${value === c ? 'ring-2 ring-[#1f6feb] ring-offset-1' : ''} ${c === '#ffffff' ? 'border-[#c4c9d0]' : 'border-transparent'}`}
+            style={{ background: c }} />
+        ))}
+        <label title={`${label}: custom`} className="relative h-6 w-6 cursor-pointer rounded-full border border-[#c4c9d0] bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]">
+          <input type="color" aria-label={`${label}: custom`} value={value || '#ffffff'} onChange={(e) => pick(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+        </label>
+      </div>
+    </div>
+  )
 
   return (
     <div className="flex h-full flex-col bg-[#f6f7f9] font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-[#1b1f24] select-none">
@@ -820,6 +911,15 @@ export default function Editor() {
                         onPointerDown={(e) => startHandle(e, h)} onPointerMove={onMove} onPointerUp={onUp}
                       />
                     ))}
+                    {handles && o.kind === 'arrow' && o.curve && o.pts.length >= 6 && (
+                      <span
+                        title="Drag to bend the arrow"
+                        aria-label="Curve handle"
+                        className="pointer-events-auto absolute h-3 w-3 cursor-move rounded-full border-2 border-[#1f6feb] bg-white"
+                        style={{ left: (o.pts[4] - f[0]) * k + 6 - 6, top: (o.pts[5] - f[1]) * k + 6 - 6 }}
+                        onPointerDown={(e) => startHandle(e, 'bend')} onPointerMove={onMove} onPointerUp={onUp}
+                      />
+                    )}
                     {handles && canRotate(o.kind) && (
                       <>
                         <span className="absolute left-1/2 h-5 w-px bg-[#1f6feb]" style={{ top: -20 }} />
@@ -841,17 +941,22 @@ export default function Editor() {
                 />
               )}
               {text && (
-                <input
+                <textarea
                   autoFocus value={text.value}
+                  rows={Math.max(1, text.value.split('\n').length)}
+                  title="Enter: done - Shift+Enter: new line - Esc: cancel"
                   placeholder={text.tip || (text.replace !== undefined && ops[text.replace]?.kind === 'callout') ? 'Callout text' : 'Type text'}
                   onChange={(e) => setText({ ...text, value: e.target.value })}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') commitText()
+                    if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), commitText())
                     if (e.key === 'Escape') setText(null)
                   }}
                   onBlur={commitText}
-                  className="absolute rounded border border-dashed border-[#1f6feb] bg-white/70 px-1 outline-none"
-                  style={{ left: text.x * k, top: text.y * k, color: style.color, font: `bold ${textSize(style.width) * k}px Arial, sans-serif`, minWidth: 160 }}
+                  className="absolute resize-none overflow-hidden rounded border border-dashed border-[#1f6feb] bg-white/70 px-1 whitespace-pre outline-none"
+                  style={{
+                    left: text.x * k, top: text.y * k, color: style.color, font: opFont({ ...DEFAULT_OP, ...textFields(style, 'text') }, textSize(style.width) * k),
+                    lineHeight: 1.2, textAlign: style.align || 'left', textDecoration: style.under ? 'underline' : undefined, minWidth: 160
+                  }}
                 />
               )}
             </div>
@@ -928,7 +1033,7 @@ export default function Editor() {
                       key={i}
                       aria-pressed={on}
                       title={`Callout, ${q.color}, ${q.hollow ? 'white bubble' : 'solid'}${q.fx === 'shadow' ? ', shadow' : ''}`}
-                      onClick={() => restyle(q, q, (o) => o.kind === 'callout')}
+                      onClick={() => restyle({ ...q, bg: '', line: '', tc: '' }, { ...q, bg: undefined, line: undefined, tc: undefined }, (o) => o.kind === 'callout')}
                       className={`grid h-12 place-items-center rounded-md border ${on ? 'border-[#1f6feb] bg-[#e7f0ff]' : 'border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]'}`}
                     >
                       <svg width="40" height="32" viewBox="0 0 40 32" style={q.fx === 'shadow' ? { filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.4))' } : undefined}>
@@ -1023,14 +1128,14 @@ export default function Editor() {
               {!noColor && (
               <label className="block">
                 <div className={`${LABEL} flex justify-between`}><span>Size</span><span>{style.width}</span></div>
-                <input type="range" min={1} max={30} value={style.width} onChange={(e) => restyle({ width: Number(e.target.value) })} className="w-full accent-[#1f6feb]" />
+                <input type="range" aria-label="Size" min={1} max={30} value={style.width} onChange={(e) => restyle({ width: Number(e.target.value) })} className="w-full accent-[#1f6feb]" />
               </label>
               )}
 
               {!noOpacity && (
               <label className="block">
                 <div className={`${LABEL} flex justify-between`}><span>Opacity</span><span>{Math.round(style.opacity * 100)}%</span></div>
-                <input type="range" min={10} max={100} step={5} value={Math.round(style.opacity * 100)} onChange={(e) => restyle({ opacity: Number(e.target.value) / 100 })} className="w-full accent-[#1f6feb]" />
+                <input type="range" aria-label="Opacity" min={10} max={100} step={5} value={Math.round(style.opacity * 100)} onChange={(e) => restyle({ opacity: Number(e.target.value) / 100 })} className="w-full accent-[#1f6feb]" />
               </label>
               )}
 
@@ -1064,6 +1169,69 @@ export default function Editor() {
                 <div>
                   <div className={LABEL}>Arrowheads</div>
                   {seg(HEADS, style.heads, (heads) => restyle({ heads }, { heads }, (o) => o.kind === 'arrow'))}
+                </div>
+              )}
+
+              {showHeads && (
+                <>
+                  {style.heads === 'both' && (
+                    <label className="block">
+                      <div className={`${LABEL} flex justify-between`}><span>Start size</span><span>{Math.round(style.s0 * 100)}%</span></div>
+                      <input type="range" aria-label="Start size" min={0} max={300} step={10} value={Math.round(style.s0 * 100)}
+                        onChange={(e) => restyle({ s0: Number(e.target.value) / 100 }, { s0: Number(e.target.value) / 100 }, (o) => o.kind === 'arrow')} className="w-full accent-[#1f6feb]" />
+                    </label>
+                  )}
+                  <label className="block">
+                    <div className={`${LABEL} flex justify-between`}><span>End size</span><span>{Math.round(style.s1 * 100)}%</span></div>
+                    <input type="range" aria-label="End size" min={0} max={300} step={10} value={Math.round(style.s1 * 100)}
+                      onChange={(e) => restyle({ s1: Number(e.target.value) / 100 }, { s1: Number(e.target.value) / 100 }, (o) => o.kind === 'arrow')} className="w-full accent-[#1f6feb]" />
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input type="checkbox" aria-label="Bezier curve" checked={style.curve} onChange={(e) => setCurve(e.target.checked)} className="h-4 w-4 accent-[#1f6feb]" />
+                    Bezier curve
+                  </label>
+                </>
+              )}
+
+              {showShadow && (
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input type="checkbox" aria-label="Shadow" checked={shadowOn} onChange={(e) => setShadow(e.target.checked)} className="h-4 w-4 accent-[#1f6feb]" />
+                  Shadow
+                </label>
+              )}
+
+              {showFont && (
+                <div className="flex flex-col gap-3">
+                  <label className="block">
+                    <div className={LABEL}>Font</div>
+                    <select aria-label="Font" value={style.font} onChange={(e) => restyleText({ font: e.target.value }, { font: e.target.value === 'Arial' ? undefined : e.target.value })}
+                      className="h-8 w-full rounded-md border border-[#c4c9d0] bg-white px-2 text-[13px]" style={{ fontFamily: style.font }}>
+                      {FONTS.map((f) => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}
+                    </select>
+                  </label>
+                  <div className="flex gap-1.5">
+                    {([['bold', 'B', 'Bold', 'font-bold'], ['italic', 'I', 'Italic', 'italic'], ['under', 'U', 'Underline', 'underline']] as const).map(([key, l, name, cls]) => (
+                      <button key={key} aria-label={name} title={name} aria-pressed={style[key]}
+                        onClick={() => restyleText({ [key]: !style[key] }, { [key]: key === 'bold' ? (style.bold ? false : undefined) : !style[key] || undefined })}
+                        className={`h-8 w-9 rounded-md border text-[14px] ${cls} ${style[key] ? 'border-[#1f6feb] bg-[#e7f0fe] text-[#1f6feb]' : 'border-[#c4c9d0] hover:bg-[#f3f4f6]'}`}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                  <div>
+                    <div className={LABEL}>Alignment</div>
+                    {seg(ALIGNS, style.align || (fontCallout && !fontText ? 'center' : 'left'), (align) => restyleText({ align }, { align }))}
+                  </div>
+                  {colorRow(fontCallout && !fontText ? 'Fill' : 'Fill (box)', style.bg, fontCallout && !fontText ? 'Auto' : 'None', (bg) => restyleText({ bg }, { bg: bg || undefined }))}
+                  {colorRow('Outline', style.line, fontCallout && !fontText ? 'Auto' : 'None', (line) => restyleText({ line }, { line: line || undefined }))}
+                  {fontCallout && colorRow('Text color', style.tc, 'Auto', (tc) => restyleText({ tc }, { tc: tc || undefined }, (o) => o.kind === 'callout'))}
+                  {(fontCallout || style.bg || style.line) && (
+                    <label className="block">
+                      <div className={`${LABEL} flex justify-between`}><span>Padding</span><span>{style.pad < 0 ? 'Auto' : `${Math.round(style.pad * 100)}%`}</span></div>
+                      <input type="range" aria-label="Padding" min={0} max={150} step={5} value={style.pad < 0 ? (fontCallout ? 55 : 30) : Math.round(style.pad * 100)}
+                        onChange={(e) => restyleText({ pad: Number(e.target.value) / 100 }, { pad: Number(e.target.value) / 100 })} className="w-full accent-[#1f6feb]" />
+                    </label>
+                  )}
                 </div>
               )}
 

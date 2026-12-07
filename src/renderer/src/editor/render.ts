@@ -20,11 +20,28 @@ export interface Op {
   dash?: Dash // stroke style for kinds in dashable, default solid
   heads?: 'end' | 'both' // arrow: where the heads go, default end
   seq?: Seq // step: how the number is written, default 1 2 3
+  // rich properties
+  shadow?: boolean // arrow, line, pen, rect, ellipse: soft drop shadow
+  s0?: number // arrow: start head size, x the normal head; default 1 with heads 'both', else 0 (none)
+  s1?: number // arrow: end head size, default 1; 0 = no head
+  curve?: boolean // arrow: Bezier curve, pts[4], pts[5] is its control point
+  font?: string // text, callout: font family (one of FONTS), default Arial
+  bold?: boolean // text, callout: default true (SnapForge text was always bold)
+  italic?: boolean
+  under?: boolean // underline
+  align?: Align // text default left, callout default center
+  bg?: string // text: box fill (default none); callout: bubble fill (default the colour)
+  line?: string // text, callout: box outline colour (default none; a hollow callout uses its colour)
+  tc?: string // callout: text colour (default black or white, whichever reads on the fill)
+  pad?: number // text, callout: padding as a share of the font size (default 0.3 text box, 0.55 callout)
 }
+export type Align = 'left' | 'center' | 'right'
+export const FONTS = ['Arial', 'Segoe UI', 'Calibri', 'Verdana', 'Tahoma', 'Georgia', 'Times New Roman', 'Consolas', 'Comic Sans MS', 'Impact']
 export type Dash = 'solid' | 'dash' | 'dot'
 export type Fx = 'none' | 'outline' | 'shadow' | 'both'
 export type Seq = 'num' | 'upper' | 'lower' | 'roman'
 export const dashable = (k: Kind) => k === 'arrow' || k === 'rect' || k === 'ellipse' || k === 'line' || k === 'pen'
+export const shadowable = dashable
 
 /** Step number n written as 1, A, a or I (letters go on as AA, AB, ...). */
 export function stepLabel(n: number, seq: Seq = 'num') {
@@ -56,6 +73,41 @@ export function box(p: number[]): Box {
 }
 
 const font = (size: number) => `bold ${size}px Arial, sans-serif`
+/** The CSS font of a text or callout op at the given size. */
+export const opFont = (op: Op, size: number) =>
+  `${op.italic ? 'italic ' : ''}${op.bold === false ? '' : 'bold '}${size}px "${FONTS.includes(op.font ?? '') ? op.font : 'Arial'}", sans-serif`
+const LH = 1.2 // line height, x font size
+/** Lines of a text or callout op, their widest width, its font size, the text height and the box padding. */
+function layout(ctx: Ctx, op: Op) {
+  const size = textSize(op.width)
+  const lines = (op.text ?? '').split('\n')
+  ctx.save()
+  ctx.font = opFont(op, size)
+  const tw = Math.max(0, ...lines.map((l) => ctx.measureText(l).width))
+  ctx.restore()
+  const boxed = op.kind === 'callout' || !!op.bg || !!op.line
+  const pad = boxed ? Math.round(size * (op.pad ?? (op.kind === 'callout' ? 0.55 : 0.3))) : 0
+  return { size, lines, tw, pad, th: (lines.length - 1) * size * LH + size }
+}
+/** Writes the lines inside box b from `top`, aligned, with a white outline (text fx) and underline when asked. */
+function writeLines(ctx: Ctx, op: Op, b: Box, size: number, lines: string[], pad: number, align: Align, top: number, outline: boolean) {
+  ctx.font = opFont(op, size)
+  ctx.textAlign = align
+  ctx.textBaseline = 'top'
+  const x = align === 'left' ? b[0] + pad : align === 'right' ? b[0] + b[2] - pad : b[0] + b[2] / 2
+  lines.forEach((l, i) => {
+    const y = top + i * size * LH
+    if (outline) ctx.strokeText(l, x, y)
+    ctx.fillText(l, x, y)
+    if (op.under && l) {
+      const w = ctx.measureText(l).width
+      const x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2
+      ctx.fillRect(x0, y + size * 1.02, w, Math.max(1, size / 14))
+    }
+  })
+}
+/** A coordinate on the quadratic curve a -> (control c) -> b at t. */
+const quad = (t: number, a: number, c: number, b: number) => (1 - t) * (1 - t) * a + 2 * (1 - t) * t * c + t * t * b
 const STAMP_FONT = (size: number) => `${size}px "Segoe UI Symbol", "Segoe UI", sans-serif`
 export const textSize = (w: number) => Math.max(14, w * 5)
 const stampSize = (w: number) => Math.max(28, w * 10)
@@ -125,13 +177,8 @@ function magnify(ctx: Ctx, p: number[], zoom: number) {
 
 /** Callout bubble box (x, y, w, h) for its text. */
 function calloutBox(ctx: Ctx, op: Op): Box {
-  const f = textSize(op.width)
-  ctx.save()
-  ctx.font = font(f)
-  const tw = ctx.measureText(op.text ?? '').width
-  ctx.restore()
-  const pad = Math.round(f * 0.55)
-  return [op.pts[0], op.pts[1], Math.ceil(tw) + pad * 2, f + pad * 2]
+  const { tw, pad, th } = layout(ctx, op)
+  return [op.pts[0], op.pts[1], Math.ceil(tw) + pad * 2, Math.ceil(th) + pad * 2]
 }
 
 function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
@@ -159,6 +206,11 @@ export function drawOp(ctx: Ctx, op: Op) {
   ctx.lineCap = ctx.lineJoin = 'round'
   if (dashable(kind) && op.dash === 'dash') ctx.setLineDash([w * 3, w * 2.5])
   if (dashable(kind) && op.dash === 'dot') ctx.setLineDash([0.01, w * 2]) // round caps turn these into dots
+  if (op.shadow && shadowable(kind)) {
+    ctx.shadowColor = 'rgba(0,0,0,.4)'
+    ctx.shadowBlur = Math.max(4, w * 1.5)
+    ctx.shadowOffsetX = ctx.shadowOffsetY = Math.max(2, w * 0.6)
+  }
   switch (kind) {
     case 'rect': {
       const [x, y, bw, bh] = box(p)
@@ -185,15 +237,20 @@ export function drawOp(ctx: Ctx, op: Op) {
       break
     case 'arrow': {
       const [x1, y1, x2, y2] = p
-      const a = Math.atan2(y2 - y1, x2 - x1)
-      const head = Math.max(14, w * 4)
-      const both = op.heads === 'both'
-      const cut = head * 0.8
+      const curve = op.curve && p.length >= 6
+      const [cx, cy] = curve ? [p[4], p[5]] : [x1, y1]
+      const a1 = Math.atan2(y2 - (curve ? cy : y1), x2 - (curve ? cx : x1)) // direction at the end tip
+      const a0 = Math.atan2(y1 - (curve ? cy : y2), x1 - (curve ? cx : x2)) // direction at the start tip
+      const base = Math.max(14, w * 4)
+      const h1 = base * (op.s1 ?? 1)
+      const h0 = base * (op.s0 ?? (op.heads === 'both' ? 1 : 0))
       ctx.beginPath()
-      ctx.moveTo(both ? x1 + cut * Math.cos(a) : x1, both ? y1 + cut * Math.sin(a) : y1)
-      ctx.lineTo(x2 - cut * Math.cos(a), y2 - cut * Math.sin(a))
+      ctx.moveTo(x1 - h0 * 0.8 * Math.cos(a0), y1 - h0 * 0.8 * Math.sin(a0))
+      if (curve) ctx.quadraticCurveTo(cx, cy, x2 - h1 * 0.8 * Math.cos(a1), y2 - h1 * 0.8 * Math.sin(a1))
+      else ctx.lineTo(x2 - h1 * 0.8 * Math.cos(a1), y2 - h1 * 0.8 * Math.sin(a1))
       ctx.stroke()
-      const tip = (x: number, y: number, a: number) => {
+      const tip = (x: number, y: number, a: number, head: number) => {
+        if (head <= 0) return
         ctx.beginPath()
         ctx.moveTo(x, y)
         ctx.lineTo(x - head * Math.cos(a - 0.45), y - head * Math.sin(a - 0.45))
@@ -201,35 +258,46 @@ export function drawOp(ctx: Ctx, op: Op) {
         ctx.closePath()
         ctx.fill()
       }
-      tip(x2, y2, a)
-      if (both) tip(x1, y1, a + Math.PI)
+      tip(x2, y2, a1, h1)
+      tip(x1, y1, a0, h0)
       break
     }
-    case 'text':
-      ctx.font = font(textSize(w))
-      ctx.textBaseline = 'top'
+    case 'text': {
+      const { size, lines, pad } = layout(ctx, op)
+      const b = bounds(ctx, op)
       if (op.fx === 'shadow' || op.fx === 'both') {
         ctx.shadowColor = 'rgba(0,0,0,.45)'
-        ctx.shadowBlur = textSize(w) / 6
-        ctx.shadowOffsetY = textSize(w) / 14
+        ctx.shadowBlur = size / 6
+        ctx.shadowOffsetY = size / 14
       }
-      if (op.fx === 'outline' || op.fx === 'both') {
+      if (op.bg || op.line) {
+        // a text box: its fill and outline carry the shadow, the words sit on top
+        ctx.beginPath()
+        ctx.rect(b[0], b[1], b[2], b[3])
+        if (op.bg) (ctx.fillStyle = op.bg), ctx.fill()
+        ctx.shadowColor = 'transparent'
+        if (op.line) (ctx.strokeStyle = op.line), (ctx.lineWidth = Math.max(2, size / 10)), ctx.stroke()
+        ctx.fillStyle = color
+      }
+      const outline = op.fx === 'outline' || op.fx === 'both'
+      if (outline) {
         ctx.strokeStyle = '#ffffff'
-        ctx.lineWidth = Math.max(2, textSize(w) / 7)
-        ctx.strokeText(op.text ?? '', p[0], p[1])
-        ctx.shadowColor = 'transparent' // shadow once, under the outline
+        ctx.lineWidth = Math.max(2, size / 7)
       }
-      ctx.fillText(op.text ?? '', p[0], p[1])
+      writeLines(ctx, op, b, size, lines, pad, op.align ?? 'left', b[1] + pad, outline)
       break
+    }
     case 'callout': {
       const [x, y, bw, bh] = calloutBox(ctx, op)
       const [tx, ty] = [p[2] ?? x, p[3] ?? y]
       const cx = x + bw / 2
       const cy = y + bh / 2
-      if (op.hollow) {
-        ctx.strokeStyle = color
+      const fillC = op.bg ?? (op.hollow ? '#ffffff' : color)
+      const lineC = op.line ?? (op.hollow ? color : '')
+      ctx.fillStyle = fillC
+      if (lineC) {
+        ctx.strokeStyle = lineC
         ctx.lineWidth = Math.max(2, textSize(w) / 8)
-        ctx.fillStyle = '#ffffff'
       }
       if (op.fx === 'shadow' || op.fx === 'both') {
         ctx.shadowColor = 'rgba(0,0,0,.4)'
@@ -245,18 +313,16 @@ export function drawOp(ctx: Ctx, op: Op) {
         ctx.lineTo(tx, ty)
         ctx.lineTo(cx - half * Math.sin(a), cy + half * Math.cos(a))
         ctx.closePath()
-        if (op.hollow) ctx.stroke()
+        if (lineC) ctx.stroke()
         ctx.fill()
       }
       roundRect(ctx, x, y, bw, bh, Math.min(10, bh / 3))
       ctx.fill()
       ctx.shadowColor = 'transparent'
-      if (op.hollow) ctx.stroke()
-      ctx.fillStyle = op.hollow ? '#1b1f24' : ink(color)
-      ctx.font = font(textSize(w))
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(op.text ?? '', cx, cy + 1)
+      if (lineC) ctx.stroke()
+      ctx.fillStyle = op.tc ?? (op.hollow && !op.bg ? '#1b1f24' : ink(fillC))
+      const { size, lines, pad } = layout(ctx, op)
+      writeLines(ctx, op, [x, y, bw, bh], size, lines, pad, op.align ?? 'center', y + pad + 1, false)
       break
     }
     case 'stamp':
@@ -321,11 +387,9 @@ export const nextStep = (ops: Op[]) => ops.filter((o) => o.kind === 'step').leng
 export function bounds(ctx: Ctx, op: Op): Box {
   const { kind, pts: p, width: w } = op
   if (kind === 'text') {
-    ctx.save()
-    ctx.font = font(textSize(w))
-    const tw = ctx.measureText(op.text ?? '').width
-    ctx.restore()
-    return [p[0], p[1], tw, textSize(w) * 1.15]
+    const { tw, th, pad, size } = layout(ctx, op)
+    // 0.15 x size under the last line leaves room for descenders, as before
+    return [p[0], p[1], tw + pad * 2, th + size * 0.15 + pad * 2]
   }
   if (kind === 'callout') return calloutBox(ctx, op)
   if (kind === 'stamp') {
@@ -355,8 +419,19 @@ function nearSegment(px: number, py: number, x1: number, y1: number, x2: number,
 export function hit(ctx: Ctx, op: Op, x: number, y: number, slop = 6) {
   const p = op.pts
   if (op.rot && canRotate(op.kind)) [x, y] = unrotate(ctx, op, x, y)
+  if (op.kind === 'arrow' && op.curve && p.length >= 6) {
+    // the curve as 24 short segments
+    let [px, py] = [p[0], p[1]]
+    for (let i = 1; i <= 24; i++) {
+      const t = i / 24
+      const [qx, qy] = [quad(t, p[0], p[4], p[2]), quad(t, p[1], p[5], p[3])]
+      if (nearSegment(x, y, px, py, qx, qy) <= op.width / 2 + slop) return true
+      ;[px, py] = [qx, qy]
+    }
+    return false
+  }
   if (op.kind === 'line' || op.kind === 'arrow' || op.kind === 'pen') {
-    for (let i = 0; i + 3 < p.length; i += 2)
+    for (let i = 0; i + 3 < (op.kind === 'arrow' ? 4 : p.length); i += 2)
       if (nearSegment(x, y, p[i], p[i + 1], p[i + 2], p[i + 3]) <= op.width / 2 + slop) return true
     return false
   }
@@ -456,7 +531,8 @@ export function sanitizeOps(data: unknown): Op[] {
   if (!Array.isArray(data)) return []
   return data.flatMap((o): Op[] => {
     if (!o || typeof o !== 'object') return []
-    const { kind, color, width, pts, text, n, opacity, fill, round, fx, hollow, rot, zoom, dash, heads, seq } = o as Record<string, unknown>
+    const { kind, color, width, pts, text, n, opacity, fill, round, fx, hollow, rot, zoom, dash, heads, seq, shadow, s0, s1, curve, font, bold, italic, under, align, bg, line, tc, pad } = o as Record<string, unknown>
+    const col = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v)
     const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
     if (!KINDS.includes(kind as Kind) || typeof color !== 'string' || !num(width) || !Array.isArray(pts) || !pts.length || !pts.every(num)) return []
     return [{
@@ -465,7 +541,14 @@ export function sanitizeOps(data: unknown): Op[] {
       ...(num(opacity) && { opacity: opacity as number }), ...(fill === true && { fill: true }), ...(round === true && { round: true }), ...(hollow === true && { hollow: true }), ...((fx === 'outline' || fx === 'shadow' || fx === 'both') && { fx }),
       ...(num(rot) && { rot: rot as number }), ...(num(zoom) && { zoom: zoom as number }),
       ...((dash === 'dash' || dash === 'dot') && { dash }), ...(heads === 'both' && { heads }),
-      ...((seq === 'upper' || seq === 'lower' || seq === 'roman') && { seq })
+      ...((seq === 'upper' || seq === 'lower' || seq === 'roman') && { seq }),
+      ...(shadow === true && { shadow: true }), ...(curve === true && { curve: true }),
+      ...(num(s0) && { s0: Math.min(4, Math.max(0, s0 as number)) }), ...(num(s1) && { s1: Math.min(4, Math.max(0, s1 as number)) }),
+      ...(FONTS.includes(font as string) && { font: font as string }), ...(bold === false && { bold: false }),
+      ...(italic === true && { italic: true }), ...(under === true && { under: true }),
+      ...((align === 'left' || align === 'center' || align === 'right') && { align }),
+      ...(col(bg) && { bg: bg as string }), ...(col(line) && { line: line as string }), ...(col(tc) && { tc: tc as string }),
+      ...(num(pad) && { pad: Math.min(2, Math.max(0, pad as number)) })
     }]
   })
 }

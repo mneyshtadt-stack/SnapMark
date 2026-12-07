@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
-import { arrange, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
+import { arrange, bounds, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
 import { border, crop, cutOut, flip, resize, rotate90, shadow } from './image'
 import { isNewer, keyName, parseConfig, DEFAULT_KEYS } from '../../../shared/keys'
 
@@ -221,5 +221,50 @@ describe('keys', () => {
     expect(isNewer('2.10.0', '2.9.1')).toBe(true)
     expect(isNewer('2.2.0', '2.2.0')).toBe(false)
     expect(isNewer('2.1.1', '2.2.0')).toBe(false)
+  })
+  it('arrow properties: head sizes, curve and shadow', () => {
+    const b = blank()
+    const pix = (o: Op) => {
+      const t = blank()
+      drawOp(t.ctx, o)
+      return t.pixels()
+    }
+    // a zero end size draws no head, a bigger one draws more
+    const plain = pix(op('arrow', [20, 100, 180, 100]))
+    expect(pix(op('arrow', [20, 100, 180, 100], { s1: 0 })).equals(plain)).toBe(false)
+    expect(pix(op('arrow', [20, 100, 180, 100], { s1: 2 })).equals(plain)).toBe(false)
+    expect(pix(op('arrow', [20, 100, 180, 100], { shadow: true })).equals(plain)).toBe(false)
+    // a curve through (100, 20): hit near its middle, not on the straight line it replaced
+    const curved = op('arrow', [20, 100, 180, 100, 100, 20], { curve: true })
+    expect(hit(b.ctx, curved, 100, 60)).toBe(true)
+    expect(hit(b.ctx, curved, 100, 100)).toBe(false)
+    expect(hit(b.ctx, op('arrow', [20, 100, 180, 100, 100, 20]), 100, 100)).toBe(true) // without `curve` the extra point is ignored
+  })
+  it('text: several lines, font, box and padding', () => {
+    const b = blank()
+    const one = bounds(b.ctx, op('text', [10, 10], { text: 'Hello' }))
+    const two = bounds(b.ctx, op('text', [10, 10], { text: 'Hello\nworld' }))
+    expect(two[3]).toBeGreaterThan(one[3] * 1.8)
+    const boxed = bounds(b.ctx, op('text', [10, 10], { text: 'Hello', bg: '#ffff00', pad: 0.5 }))
+    expect(boxed[2]).toBeGreaterThan(one[2] + 10)
+    const before = b.pixels()
+    drawOp(b.ctx, op('text', [10, 10], { text: 'Hi\nthere', bg: '#ffff00', line: '#0000ff', font: 'Georgia', italic: true, under: true, align: 'center' }))
+    const d = b.ctx.getImageData(12, 12, 1, 1).data
+    expect([d[0], d[1], d[2]]).toEqual([255, 255, 0]) // box fill in the padding
+    expect(b.pixels().equals(before)).toBe(false)
+  })
+  it('callout: fill, outline and text colours', () => {
+    const b = blank()
+    drawOp(b.ctx, op('callout', [20, 20], { text: 'Note', bg: '#00ff00', line: '#0000ff', tc: '#ff0000' }))
+    const d = b.ctx.getImageData(30, 40, 1, 1).data
+    expect([d[0], d[1], d[2]]).toEqual([0, 255, 0])
+  })
+  it('keeps the rich property fields from a project and drops bad ones', () => {
+    const [o] = sanitizeOps([{ kind: 'text', color: '#000', width: 4, pts: [1, 2], text: 'a', font: 'Georgia', bold: false, italic: true, under: true, align: 'right', bg: '#ffff00', line: '#000000', tc: '#fff', pad: 9, shadow: true, s0: -1, s1: 2, curve: true }])
+    expect(o).toMatchObject({ font: 'Georgia', bold: false, italic: true, under: true, align: 'right', bg: '#ffff00', line: '#000000', tc: '#fff', pad: 2, shadow: true, s0: 0, s1: 2, curve: true })
+    const [bad] = sanitizeOps([{ kind: 'text', color: '#000', width: 4, pts: [1, 2], font: 'Evil;font', align: 'middle', bg: 'url(x)' }])
+    expect(bad.font).toBeUndefined()
+    expect(bad.align).toBeUndefined()
+    expect(bad.bg).toBeUndefined()
   })
 })
