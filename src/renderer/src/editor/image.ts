@@ -58,6 +58,29 @@ export function resize(src: Canvas, w: number, h: number, make = dom) {
   return c
 }
 
+/** CSS filter for the live preview of `adjust` (same math, so what you see is what Apply gives). */
+export const adjustFilter = (brightness: number, contrast: number) => `brightness(${1 + brightness / 100}) contrast(${1 + contrast / 100})`
+
+/** Brightness and contrast, -100..100 each, 0 = unchanged; CSS brightness() then contrast() on each colour channel, alpha kept. */
+export function adjust(src: Canvas, brightness: number, contrast: number, make = dom) {
+  const c = make(src.width, src.height)
+  const x = ctx2d(c)
+  x.drawImage(src, 0, 0)
+  const B = 1 + brightness / 100
+  const C = 1 + contrast / 100
+  const lut = new Uint8ClampedArray(256) // clamps and rounds, like CSS between filter steps
+  for (let i = 0; i < 256; i++) lut[i] = (Math.min(255, i * B) - 127.5) * C + 127.5
+  const img = x.getImageData(0, 0, c.width, c.height)
+  const d = img.data
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = lut[d[i]]
+    d[i + 1] = lut[d[i + 1]]
+    d[i + 2] = lut[d[i + 2]]
+  }
+  x.putImageData(img, 0, 0)
+  return c
+}
+
 /** A solid frame of `size` px around the image. */
 export function border(src: Canvas, size: number, color: string, make = dom) {
   const c = make(src.width + size * 2, src.height + size * 2)

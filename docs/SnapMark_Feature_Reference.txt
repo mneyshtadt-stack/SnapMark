@@ -20,7 +20,7 @@ SnapMark Capture is used to acquire screen content and send it to SnapMark Edito
 1.1 Screen capture modes
 - [AVAILABLE] Full Screen: capture the entire display (F or Enter in the capture overlay, or "Full screen" in the widget and tray menu).
 - [AVAILABLE] Region Capture: drag to select a rectangular screen area, with live width x height.
-- [AVAILABLE] Window Capture: click a window in the capture overlay to capture it. The window under the pointer is outlined with its size before you click (2.7.0); Window mode (W) picks only windows.
+- [AVAILABLE] Window Capture: click a window in the capture overlay to capture it. No outline or label is shown (2.9.0: the screen stays plain until you drag).
 - [PLANNED] Active Window: capture the currently active window with one hotkey.
 - [PLANNED] Object Capture: select individual screen objects or interface elements.
 - [PLANNED] Menu Capture: capture application menus and drop-down menus.
@@ -32,7 +32,7 @@ SnapMark Capture is used to acquire screen content and send it to SnapMark Edito
 - [PLANNED] Multiple Areas: capture several separate screen regions in one operation.
 
 1.2 Advanced capture controls
-- [AVAILABLE] All-in-One Capture: one capture overlay does region (drag), window (click) and full screen (F/Enter); Esc cancels. A bar at the top of the overlay switches Region / Window, takes Full screen and shows a one-line hint (2.7.0).
+- [AVAILABLE] All-in-One Capture: one capture overlay does region (drag), window (click) and full screen (F/Enter); Esc cancels. No bar, hint or prompt: the overlay is just a crosshair, and the region is captured the moment you release (2.9.0; the 2.7.0 bar was removed).
 - [PLANNED] Capture Presets: save frequently used capture configurations.
 - [PARTIAL] Custom Hotkeys: two remappable hotkeys (Capture + edit, Quick capture), even for keys other apps own such as PrintScreen. Hotkeys per preset are planned.
 - [PLANNED] Capture Delay: delay a capture to allow time to open menus or prepare the screen.
@@ -80,7 +80,7 @@ Keys: Ctrl+Z undo, Ctrl+Y redo, Ctrl+C copy (the selected objects, or the whole 
 Bottom bar: recent captures (hide/show), zoom, image size in pixels.
 Objects: also resize (handles), rotate (round handle), multi-select (Shift+click, drag a box, Ctrl+A), arrange (Front/Up/Down/Back), copy/paste/duplicate (Ctrl+C/V/D), nudge with arrow keys. Ctrl+A then Ctrl+X or Ctrl+C copies the whole annotated picture for pasting into other apps. Shortcuts follow the physical key, so they work with a Hebrew layout too.
 New tools: Magnify (M), Spotlight (L), Grab text (G, OCR copied to the clipboard).
-Image panel: rotate 90, flip, resize, border, drop shadow, grab text from the whole image (these merge annotations into the image).
+Image panel: rotate 90, flip, resize, brightness and contrast (live preview, Apply), border, drop shadow, grab text from the whole image (these merge annotations into the image).
 Crop tool (X): crop to an area, or Cut out a vertical or horizontal strip (the two sides join up).
 Files: save as .snapforge to keep annotations editable; open it from the tray menu, the recent strip or SnapMark.exe --edit.
 Next on the roadmap: grouping, align tools, custom quick styles, edge effects and torn edges, eraser, Smart Redact, combine images, library.
@@ -200,6 +200,7 @@ Smart Move, Simplify, OCR, and Edit Text are intelligent image-processing featur
 - [AVAILABLE] Shadow: apply a soft drop shadow (transparent margin, keep as PNG).
 - [AVAILABLE] Color Fill: apply colors to selected objects and annotations.
 - [AVAILABLE] Transparency: adjust opacity of annotations and objects.
+- [AVAILABLE] Brightness and contrast: sliders in the Image panel with a live preview; Apply merges them into the picture (one undo step).
 
 2.5 Object management and composition
 Today every annotation is drawn onto the image in order and can only be undone; editing placed annotations is planned.

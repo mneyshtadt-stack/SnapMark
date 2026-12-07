@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.8.2:** saving a picture with transparent parts as JPG puts it on white instead of black (JPG has no transparency). PNG and WebP still keep it.
+**New in 2.9.0:** capture is instant and quiet again. Pressing the hotkey or a widget button shows just the frozen screen with a crosshair: no bar, no hint, no window outline. Drag and the region is captured the moment you let go; click a window to capture it, F for the full screen, Esc to cancel. The capture screen also opens faster (about 0.15 s, with no more occasional 2-second waits). SnapForge has Brightness and Contrast sliders in the Image panel, with a live preview and Apply.
+
+**2.8.2:** saving a picture with transparent parts as JPG puts it on white instead of black (JPG has no transparency). PNG and WebP still keep it.
 
 **2.8.1:** SnapForge fixes from a full QA pass. Tall pictures now fit the window on open instead of hiding behind the zoom bar. Ctrl+V pastes a picture you copied in another app (Ctrl+Z brings the previous one back). Save as offers WebP, which keeps transparency. Drop an image file on the picture to open it in a new SnapForge window.
 

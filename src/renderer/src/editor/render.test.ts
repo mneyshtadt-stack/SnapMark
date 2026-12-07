@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
 import { arrange, bounds, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
-import { border, crop, cutOut, flip, resize, rotate90, shadow } from './image'
+import { adjust, border, crop, cutOut, flip, resize, rotate90, shadow } from './image'
 import { isNewer, keyName, parseConfig, DEFAULT_KEYS } from '../../../shared/keys'
 
 const blank = () => {
@@ -181,6 +181,18 @@ describe('image operations', () => {
     expect(shadow(src, make).width).toBe(88)
     expect(crop(src, 30, 10, 50, 50, make)!.width).toBe(10)
     expect(crop(src, 39, 0, 5, 5, make)).toBeNull()
+  })
+  it('adjusts brightness and contrast like CSS, keeping alpha', () => {
+    const c = make(2, 1)
+    const g = c.getContext('2d')!
+    g.fillStyle = 'rgb(100, 200, 0)'
+    g.fillRect(0, 0, 1, 1)
+    const px = (k: HTMLCanvasElement) => Array.from(k.getContext('2d')!.getImageData(0, 0, 2, 1).data)
+    expect(px(adjust(c, 0, 0, make))).toEqual(px(c))
+    expect(px(adjust(c, 50, 0, make)).slice(0, 3)).toEqual([150, 255, 0]) // x1.5, clamped
+    expect(px(adjust(c, 0, 100, make)).slice(0, 3)).toEqual([72, 255, 0]) // (v - 127.5) x 2 + 127.5 = 72.5, rounded to even
+    expect(px(adjust(c, -100, 0, make)).slice(0, 3)).toEqual([0, 0, 0])
+    expect(px(adjust(c, 50, 0, make))[7]).toBe(0) // the transparent pixel stays transparent
   })
   it('cuts out a strip and joins the sides', () => {
     const c = make(100, 50)

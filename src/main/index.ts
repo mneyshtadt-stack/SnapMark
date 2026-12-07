@@ -200,7 +200,8 @@ async function capture(mode: Mode, full = false) {
     let win = spares.get(shot.display.id)
     spares.delete(shot.display.id)
     if (!win || win.isDestroyed()) win = makeOverlay(shot.display)
-    const data = { dataUrl: shot.image.toDataURL(), scale: shot.image.getSize().width / shot.display.bounds.width }
+    // JPEG: the overlay only shows it (the capture is cut from the exact image); encodes ~10x faster than PNG
+    const data = { dataUrl: `data:image/jpeg;base64,${shot.image.toJPEG(92).toString('base64')}`, scale: shot.image.getSize().width / shot.display.bounds.width }
     startData.set(win.webContents.id, data) // a window still loading gets it from init()
     win.webContents.send('overlay-shot', data) // a loaded spare gets it now
     return { win, shot }
@@ -216,7 +217,7 @@ function makeOverlay(d: Display) {
   const win = new BrowserWindow({
     ...d.bounds, frame: false, show: false, skipTaskbar: true, resizable: false, movable: false,
     minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false, enableLargerThanScreen: true,
-    webPreferences: { preload: PRELOAD }
+    webPreferences: { preload: PRELOAD, backgroundThrottling: false } // a hidden spare must still paint the next shot and say it is ready
   })
   win.setAlwaysOnTop(true, 'screen-saver')
   load(win, 'overlay')
@@ -240,24 +241,15 @@ ipcMain.on('overlay-ready', (e) => {
   o.win.moveTop()
   if (o.shot.display.id === overlayCursor) o.win.focus()
 })
-// hover highlight: the window under an overlay point, in that overlay's DIP coordinates (our own windows are skipped)
-ipcMain.handle('window-at', async (e, x: number, y: number) => {
-  const o = overlays.find((w) => w.win.webContents.id === e.sender.id)
-  if (!o) return null
-  const b = o.shot.display.bounds
-  const p = screen.dipToScreenPoint({ x: b.x + x, y: b.y + y })
-  const r = await windowRectAt(p.x, p.y)
-  if (!r) return null
-  const phys = screen.dipToScreenRect(null, b)
-  const k = b.width / phys.width
-  return { x: (r[0] - phys.x) * k, y: (r[1] - phys.y) * k, width: (r[2] - r[0]) * k, height: (r[3] - r[1]) * k }
-})
 ipcMain.on('pick', async (e, msg: { type: string; x?: number; y?: number; width?: number; height?: number }) => {
   const hit = overlays.find((o) => o.win.webContents.id === e.sender.id)
   if (!hit) return
   for (const o of overlays) {
     startData.delete(o.win.webContents.id)
-    o.win.destroy()
+    // keep it as the next capture's spare: a new overlay window takes ~1.5 s to load
+    o.win.hide()
+    if (spares.get(o.shot.display.id)?.isDestroyed() === false) o.win.destroy()
+    else spares.set(o.shot.display.id, o.win)
   }
   overlays = []
   const { display, image } = hit.shot

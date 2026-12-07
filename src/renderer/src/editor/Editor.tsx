@@ -4,7 +4,7 @@ import {
   type Align, type Box, type CShape, type Dash, type Fx, type Kind, type Op, type Seq
 } from './render'
 import Logo from '../Logo'
-import { border, crop, cutOut, flatten, flip, resize, rotate90, shadow } from './image'
+import { adjust, adjustFilter, border, crop, cutOut, flatten, flip, resize, rotate90, shadow } from './image'
 
 // SnapForge: SnapMark's editor. Annotations stay editable objects until an image operation merges them in;
 // a .snapforge project keeps them editable on disk.
@@ -247,6 +247,7 @@ export default function Editor() {
   const [ocr, setOcr] = useState<{ busy: boolean; text: string; error?: string } | null>(null)
   const [size, setSize] = useState({ w: '', h: '', lock: true })
   const [borderPx, setBorderPx] = useState(8)
+  const [adj, setAdj] = useState({ b: 0, c: 0 }) // brightness / contrast being previewed, -100..100
   const [menu, setMenu] = useState<{ x: number; y: number; obj?: boolean; recent?: Recent; bar?: boolean } | null>(null) // right-click menu
   const [order, setOrder] = useState<Tool[]>(init.order) // toolbar order, drag to change
   const [dropAt, setDropAt] = useState<{ id: Tool; after: boolean } | null>(null)
@@ -280,6 +281,7 @@ export default function Editor() {
     setText(null)
     setOcr(null)
     setPath(path)
+    setAdj({ b: 0, c: 0 })
     document.title = `SnapForge - ${basename(path)}`
   }
 
@@ -405,7 +407,7 @@ export default function Editor() {
   // ---------- clipboard ----------
   const flash = (s: string) => {
     setNote(s)
-    setTimeout(() => setNote(''), 2000)
+    setTimeout(() => setNote((n) => (n === s ? '' : n)), 2000) // an older message's timer must not clear a newer one
   }
   const copyImage = async () => {
     if (!canvas.current) return
@@ -982,7 +984,7 @@ export default function Editor() {
               <canvas
                 ref={canvas}
                 className={`block ${tool === 'select' ? 'cursor-default' : 'cursor-crosshair'}`}
-                style={base ? { width: base.width * k, height: base.height * k } : undefined}
+                style={base ? { width: base.width * k, height: base.height * k, filter: adj.b || adj.c ? adjustFilter(adj.b, adj.c) : undefined } : undefined}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} onContextMenu={onContext}
               />
               {whole && <div className="pointer-events-none absolute inset-0 bg-[#1f6feb]/10 outline-2 outline-offset-2 outline-dashed outline-[#1f6feb]" />}
@@ -1462,6 +1464,22 @@ export default function Editor() {
                   </label>
                   <button className={SMALL} onClick={applyResize}>Resize</button>
                 </div>
+              </div>
+              <div>
+                <div className={LABEL}>Adjust</div>
+                {([['b', 'Brightness'], ['c', 'Contrast']] as const).map(([f, label]) => (
+                  <label key={f} className="block">
+                    <div className="flex justify-between text-[12.5px] text-[#57606a]"><span>{label}</span><span>{adj[f] > 0 ? '+' : ''}{adj[f]}</span></div>
+                    <input type="range" aria-label={label} min={-100} max={100} step={1} value={adj[f]} onChange={(e) => setAdj({ ...adj, [f]: Number(e.target.value) })} onDoubleClick={() => setAdj({ ...adj, [f]: 0 })} className="w-full accent-[#1f6feb]" />
+                  </label>
+                ))}
+                {(adj.b !== 0 || adj.c !== 0) && (
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <span className="flex-1 text-[12px] text-[#57606a]">Preview</span>
+                    <button className={SMALL} onClick={() => setAdj({ b: 0, c: 0 })}>Reset</button>
+                    <button className={SMALL} onClick={() => (applyImage((c) => adjust(c, adj.b, adj.c)), setAdj({ b: 0, c: 0 }))}>Apply</button>
+                  </div>
+                )}
               </div>
               <div>
                 <div className={LABEL}>Border and shadow</div>

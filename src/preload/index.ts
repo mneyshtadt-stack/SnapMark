@@ -6,7 +6,6 @@ const api = {
   pickRegion: (r: { x: number; y: number; width: number; height: number }) => ipcRenderer.send('pick', { type: 'region', ...r }),
   pickWindow: (x: number, y: number) => ipcRenderer.send('pick', { type: 'window', x, y }),
   pickFull: () => ipcRenderer.send('pick', { type: 'full' }),
-  windowAt: (x: number, y: number): Promise<{ x: number; y: number; width: number; height: number } | null> => ipcRenderer.invoke('window-at', x, y),
   pickCancel: () => ipcRenderer.send('pick', { type: 'cancel' }),
   /** A prepared overlay gets its screenshot pushed when the capture starts. */
   onShot: (cb: (s: { dataUrl: string; scale: number }) => void) => ipcRenderer.on('overlay-shot', (_e, s) => cb(s)),
