@@ -11,7 +11,8 @@ import { isNewer, isWidgetStyle, keyName, parseConfig, type Config, type WidgetS
 const RELEASES = 'https://github.com/mneyshtadt-stack/SnapMark/releases'
 
 app.setPath('userData', process.env.SNAPMARK_DATA || join(app.getPath('appData'), 'SnapMark')) // same folder as v1, so config.json carries over; SNAPMARK_DATA lets a test copy run beside the installed app
-app.setAppUserModelId('com.snapmark.app')
+// dev runs electron.exe: a separate id, so Windows doesn't file the Electron icon under the installed app's taskbar group
+app.setAppUserModelId(app.isPackaged ? 'com.snapmark.app' : 'com.snapmark.app.dev')
 const CONFIG = join(app.getPath('userData'), 'config.json')
 let LIBRARY = join(app.getPath('pictures'), 'SnapMark') // or config.library, set below
 
