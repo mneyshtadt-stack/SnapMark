@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
-import { arrange, bounds, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
-import { adjust, border, crop, cutOut, flip, resize, rotate90, shadow } from './image'
-import { isNewer, keyName, parseConfig, widgetOrder, DEFAULT_KEYS } from '../../../shared/keys'
+import { arrange, blockSize, bounds, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
+import { adjust, beautify, border, crop, cutOut, flip, resize, rotate90, shadow } from './image'
+import { captureName, freeName, hotkeyProblem, isNewer, keyName, parseConfig, widgetOrder, DEFAULT_CAPTURE, DEFAULT_KEYS } from '../../../shared/keys'
+import { selRect } from '../overlay/Overlay'
 
 const blank = () => {
   const c = createCanvas(200, 200)
@@ -314,5 +315,60 @@ describe('recent strip labels', () => {
     expect(captureLabel('C:/x/capture_20261206_090000.png', now)).toBe('Yesterday')
     expect(captureLabel('C:/x/capture_20261105_090000.png', now)).toBe('5.11')
     expect(captureLabel(String.raw`D:\shots\other.png`, now)).toBe('other.png')
+    expect(captureLabel('C:/x/SnapMark 2026-12-07 16.02.56 – Chrome.png', now)).toBe('16:02')
+  })
+  it('finds private details in OCR word boxes', async () => {
+    const { secretBoxes } = await import('./Editor')
+    const rows = ['10 5 40 12 Mail:', '55 5 120 12 dana@example.com', '180 5 30 12 now', '', '10 30 30 12 IP', '45 30 70 12 10.0.0.12', '']
+    const found = secretBoxes(rows.join(String.fromCharCode(10)))
+    expect(found).toContainEqual([53, 3, 124, 16])
+    expect(found).toContainEqual([43, 28, 74, 16])
+    expect(secretBoxes('10 5 40 12 Hello')).toEqual([])
+  })
+})
+
+describe('2.11', () => {
+  it('validates hotkeys', () => {
+    expect(hotkeyProblem([0, 44])).toBe('')
+    expect(hotkeyProblem([0, 0x7b])).toBe('') // bare F12
+    expect(hotkeyProblem([0, 0x53])).not.toBe('') // bare S would eat typing
+    expect(hotkeyProblem([2, 0x11])).not.toBe('') // modifier alone
+    expect(hotkeyProblem([8, 0x53])).toBe('') // Win+S
+    expect(keyName([0, 0])).toBe('Not set')
+    expect(parseConfig(null).full).toEqual(DEFAULT_KEYS.full)
+    expect(parseConfig(null).capture).toEqual(DEFAULT_CAPTURE)
+    expect(parseConfig('{"capture":{"after":"copy","format":"jpg"}}').capture).toMatchObject({ after: 'copy', format: 'jpg', save: true })
+  })
+  it('names captures uniquely', () => {
+    const d = new Date(2026, 11, 7, 16, 2, 56)
+    expect(captureName(d, 'Chrome: a/b')).toBe('SnapMark 2026-12-07 16.02.56 – Chrome a b')
+    expect(freeName('x', 'png', (n) => n === 'x.png')).toBe('x 2.png')
+  })
+  it('shapes the selection', () => {
+    const d = { ax: 100, ay: 100, cx: 160, cy: 120, lx: 0, ly: 0 }
+    expect(selRect(d, false, false, null)).toEqual({ x: 100, y: 100, width: 60, height: 20 })
+    expect(selRect(d, true, false, null)).toEqual({ x: 100, y: 100, width: 60, height: 60 })
+    expect(selRect(d, false, true, null)).toEqual({ x: 40, y: 80, width: 120, height: 40 })
+    expect(selRect(d, false, false, 16 / 9).width / selRect(d, false, false, 16 / 9).height).toBeCloseTo(16 / 9)
+  })
+  it('redacts with a solid box, pixels or blur', () => {
+    expect(blockSize(200, 40)).toBeGreaterThanOrEqual(23)
+    for (const mode of ['solid', 'pixel', 'blur'] as const) {
+      const b = blank()
+      b.ctx.fillStyle = 'black'
+      b.ctx.fillRect(40, 40, 4, 40)
+      const before = b.pixels()
+      drawOp(b.ctx, op('blur', [20, 20, 100, 100], { mode, color: '#1b1f24' }))
+      expect(b.pixels().equals(before)).toBe(false)
+      if (mode === 'solid') expect([...b.ctx.getImageData(60, 60, 1, 1).data]).toEqual([27, 31, 36, 255])
+    }
+    expect(sanitizeOps([{ kind: 'blur', color: '#000', width: 4, pts: [0, 0, 9, 9], mode: 'solid' }])[0].mode).toBe('solid')
+  })
+  it('beautifies with padding and a background', () => {
+    const src = blank().c as unknown as HTMLCanvasElement
+    const make = (w: number, h: number) => createCanvas(w, h) as unknown as HTMLCanvasElement
+    const out = beautify(src, { pad: 40, bg: 'ocean', radius: 12, shadow: true, aspect: null }, make)
+    expect([out.width, out.height]).toEqual([280, 280])
+    expect(beautify(src, { pad: 0, bg: 'none', radius: 0, shadow: false, aspect: 16 / 9 }, make).width).toBeGreaterThan(200)
   })
 })

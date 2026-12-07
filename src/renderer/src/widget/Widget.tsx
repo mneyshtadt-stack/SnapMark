@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Logo from '../Logo'
+import { Icon, ICONS } from '../ui'
 import { WIDGET_ACTIONS, widgetOrder, type WidgetAction } from '../../../shared/keys'
 
+const params = new URLSearchParams(location.search)
 // Capture buttons in the user's order; the first is the default. Module-level so every Bar mount
 // (the edge tab remounts it on each slide-out) starts from the latest order.
-let savedOrder = widgetOrder((new URLSearchParams(location.search).get('order') ?? '').split(','))
+let savedOrder = widgetOrder((params.get('order') ?? '').split(','))
+// hotkeys for the tooltips ("Capture & edit · PrtSc"); main sends new ones when they change
+let savedKeys: Record<string, string> = Object.fromEntries((params.get('keys') ?? '').split(',').map((kv) => kv.split('=')))
 function useOrder() {
   const [order, setOrder] = useState(savedOrder)
   /** Drag and drop: `from` takes `to`'s place. */
@@ -30,15 +34,51 @@ function useOrder() {
   })
   return { order, dnd }
 }
-const tip = (a: WidgetAction, first: boolean, where: string) =>
-  `${META[a].hint}${first ? ' (default)' : ''}. Drag to reorder: the ${where} one is the default`
+
+// the same names as the tray menu and Settings
+const META: Record<WidgetAction, { label: string; hint: string; key?: string; icon: ReactNode }> = {
+  edit: { label: 'Capture & edit', hint: 'Capture an area or window, then annotate', key: 'edit', icon: ICONS.region },
+  full: { label: 'Full screen', hint: 'Capture this screen, then annotate', key: 'full', icon: ICONS.full },
+  quick: { label: 'Capture & copy', hint: 'Capture an area or window and copy it, no editor', key: 'quick', icon: ICONS.copy },
+  forge: { label: 'Last capture', hint: 'Open the last capture in SnapForge', icon: ICONS.forge }
+}
+const tip = (a: WidgetAction) => {
+  const k = META[a].key && savedKeys[META[a].key!]
+  return `${META[a].label}${k && k !== 'Not set' ? ` · ${k}` : ''}\n${META[a].hint}`
+}
+const FIXED = [
+  { action: 'settings', label: 'Settings', icon: ICONS.settings },
+  { action: 'hide', label: 'Hide widget (show it again from the tray menu)', icon: ICONS.close }
+] as const
+
+// a short soft "shutter" click for the Capture sound setting
+function shutter() {
+  const ctx = new AudioContext()
+  const len = Math.floor(ctx.sampleRate * 0.09)
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+  const d = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3) * (i < len / 3 ? 1 : 0.5)
+  const src = ctx.createBufferSource()
+  const gain = ctx.createGain()
+  gain.gain.value = 0.25
+  src.buffer = buf
+  src.connect(gain).connect(ctx.destination)
+  src.start()
+  src.onended = () => ctx.close()
+}
 
 export default function Widget() {
-  const style = new URLSearchParams(location.search).get('style')
+  const [, redraw] = useState(0)
+  useEffect(() => {
+    window.snap.onSound(shutter)
+    window.snap.onWidgetKeys((k) => ((savedKeys = k), redraw((n) => n + 1)))
+  }, [])
+  const style = params.get('style')
   return style === 'bar' ? <Bar /> : style === 'edge' ? <Edge /> : <Round />
 }
 
-/** Thin tab docked at the top edge; slides out into the bar while the mouse is on it. */
+/** Thin tab docked at the top edge. Clicks pass through it to the app below until the pointer rests on it for 150 ms;
+ *  then it slides out into the bar. */
 function Edge() {
   const [open, setOpen] = useState(false)
   const timer = useRef<number | undefined>(undefined)
@@ -54,8 +94,8 @@ function Edge() {
   return (
     <div
       className="flex h-full flex-col justify-end"
-      onMouseEnter={() => set(true, 120)}
-      onMouseLeave={() => !held.current && set(false, 600)}
+      onMouseEnter={() => set(true, 150)}
+      onMouseLeave={() => !held.current && set(false, open ? 600 : 0)}
       // while the handle is held (dragging), stay open even if the pointer strays below the bar
       onPointerDownCapture={() => (held.current = true)}
       onPointerUpCapture={(e) => {
@@ -68,7 +108,7 @@ function Edge() {
         <Bar onAct={() => set(false, 0)} />
       ) : (
         // the window pokes above the screen; only its bottom 14 px (this tab, = TAB.height in main) are on screen
-        <div className="grid h-[14px] place-items-center rounded-b-lg bg-[#1f6feb] shadow-[0_1px_4px_rgba(0,0,0,.45)]">
+        <div className="grid h-[14px] place-items-center rounded-b-lg bg-accent shadow-[0_1px_4px_rgba(0,0,0,.45)]">
           <div className="h-[3px] w-8 rounded-full bg-white/70" />
         </div>
       )}
@@ -76,39 +116,25 @@ function Edge() {
   )
 }
 
-const svg = (d: ReactNode, color = 'currentColor') => (
-  <svg aria-hidden="true" viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
-)
-// design option B: dark pill; the default (leftmost) button is a wide blue pill with its name, the rest icons with tooltips
-const META: Record<WidgetAction, { label: string; short: string; hint: string; icon: ReactNode }> = {
-  edit: { label: 'Region', short: 'Region', hint: 'Region or window, then edit', icon: svg(<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" />) },
-  full: { label: 'Full screen', short: 'Full screen', hint: 'Full screen, then edit', icon: svg(<><rect x="1.5" y="2.5" width="13" height="9" rx="1" /><path d="M5.5 14h5M8 11.5V14" /></>) },
-  quick: { label: 'Quick capture', short: 'Quick', hint: 'Quick capture to clipboard', icon: svg(<><rect x="4" y="3" width="9" height="11" rx="1.5" /><path d="M6 1.5h5" /></>) },
-  forge: { label: 'Open SnapForge', short: 'SnapForge', hint: 'Open last capture in SnapForge', icon: svg(<><path d="M10.5 2.5l3 3L6 13H3v-3z" /><path d="M9 4l3 3" /></>) }
-}
-const FIXED = [
-  { action: 'settings', label: 'Settings', hint: 'Settings', icon: svg(<><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></>, '#8b949e') },
-  { action: 'hide', label: 'Hide widget', hint: 'Hide (show again from the tray menu)', icon: svg(<path d="M4 4l8 8M12 4l-8 8" />, '#8b949e') }
-] as const
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-[#58a6ff]'
+const BTN = 'grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-fg-2 hover:bg-hover hover:text-fg active:scale-95'
 
 /** Floating always-on-top capture bar. The grip on the left drags it. */
 function Bar({ onAct }: { onAct?: () => void }) {
   const dragging = useRef(false)
   const { order, dnd } = useOrder()
   return (
-    <div className="flex h-full items-center gap-0.5 rounded-[22px] bg-[#1f2328] px-1.5 text-[#e6edf3] select-none">
+    <div className="flex h-full items-center gap-0.5 rounded-full border border-line-strong bg-surface px-1.5 text-fg select-none">
       {/* same cursor-tracking drag as the round button (main keeps it on screen) */}
       <span
-        className="grid cursor-grab grid-cols-[3px_3px] gap-[3px] px-1.5 py-1"
-        title="Drag to move"
+        className="grid cursor-grab grid-cols-[3px_3px] gap-[3px] px-1.5 py-1 active:cursor-grabbing"
+        title={'Drag to move the bar\nDrag a capture button to reorder: the leftmost one is the default'}
         onPointerDown={(e) => {
           if (e.button !== 0) return
           e.currentTarget.setPointerCapture(e.pointerId)
           dragging.current = true
           window.snap.widgetDrag('start', e.clientX, e.clientY) // the bar sits at the window's top-left
         }}
-        onPointerMove={(e) => dragging.current && window.snap.widgetDrag('move')}
+        onPointerMove={() => dragging.current && window.snap.widgetDrag('move')}
         onPointerUp={() => {
           if (dragging.current) window.snap.widgetDrag('end')
           dragging.current = false
@@ -118,63 +144,58 @@ function Bar({ onAct }: { onAct?: () => void }) {
           dragging.current = false
         }}
       >
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <i key={i} className="h-[3px] w-[3px] rounded-full bg-[#6e7681]" />
-        ))}
+        {[0, 1, 2, 3, 4, 5].map((i) => <i key={i} className="h-[3px] w-[3px] rounded-full bg-fg-3" />)}
       </span>
       {order.map((a, n) => (
         <button
           key={a}
           {...dnd(a)}
           aria-label={n === 0 ? `${META[a].label} (default)` : META[a].label}
-          title={tip(a, n === 0, 'leftmost')}
+          title={tip(a)}
           onClick={() => (onAct?.(), window.snap.widget(a))}
-          className={`flex h-8 shrink-0 items-center rounded-2xl ${
+          className={
             n === 0
-              ? 'mr-1 w-[108px] gap-1.5 bg-[#1f6feb] pl-2.5 pr-2 text-[12.5px] font-semibold whitespace-nowrap text-white shadow-[0_1px_4px_rgba(31,111,235,.45)] hover:bg-[#3b82f6]'
-              : 'w-8 justify-center hover:bg-[#30363d] active:bg-[#3d444d]'
-          } ${FOCUS}`}
+              ? 'mr-1 flex h-8 w-[132px] shrink-0 cursor-pointer items-center gap-2 rounded-full bg-accent pr-3 pl-3 text-xs font-semibold whitespace-nowrap text-white shadow-sm hover:bg-accent-hover active:scale-[.98]'
+              : BTN
+          }
         >
-          {META[a].icon}
-          {n === 0 && <span>{META[a].short}</span>}
+          <Icon d={META[a].icon} />
+          {n === 0 && <span>{META[a].label}</span>}
         </button>
       ))}
-      <span className="mx-0.5 h-5 w-px bg-[#30363d]" />
+      <span className="mx-1 h-5 w-px bg-line" />
       {FIXED.map((i) => (
-        <button
-          key={i.action}
-          aria-label={i.label}
-          title={i.hint}
-          onClick={() => (onAct?.(), window.snap.widget(i.action))}
-          className={`grid h-8 w-8 shrink-0 place-items-center rounded-2xl hover:bg-[#30363d] active:bg-[#3d444d] ${FOCUS}`}
-        >
-          {i.icon}
+        <button key={i.action} aria-label={i.label} title={i.label} onClick={() => (onAct?.(), window.snap.widget(i.action))} className={BTN}>
+          <Icon d={i.icon} />
         </button>
       ))}
     </div>
   )
 }
 
-/** Round floating button: click = region capture, drag = move, hover = menu. */
+/** Round floating button: click = the default capture, drag = move, point at it, right-click or long-press = menu. */
 function Round() {
   const [open, setOpen] = useState(false)
   const [dir, setDir] = useState({ up: false, left: false })
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  const drag = useRef<{ x: number; y: number; moved: boolean; long: boolean } | null>(null)
   const timer = useRef<number | undefined>(undefined)
+  const press = useRef<number | undefined>(undefined)
   const openRef = useRef(false)
+  const menuRef = useRef<HTMLDivElement>(null)
 
-  const expand = async (v: boolean) => {
+  const expand = async (v: boolean, focus = false) => {
     if (openRef.current === v) return
     openRef.current = v
     const d = await window.snap.widgetExpand(v)
     setDir(d)
     setOpen(v)
+    if (v && focus) requestAnimationFrame(() => menuRef.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus())
   }
   const later = (v: boolean, ms: number) => {
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => expand(v), ms)
   }
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  useEffect(() => () => (window.clearTimeout(timer.current), window.clearTimeout(press.current)), [])
 
   const { order, dnd } = useOrder()
   const act = (a: WidgetAction | 'settings' | 'hide') => {
@@ -184,6 +205,7 @@ function Round() {
   }
 
   const endDrag = () => {
+    window.clearTimeout(press.current)
     const d = drag.current
     drag.current = null
     if (d?.moved) window.snap.widgetDrag('end')
@@ -191,13 +213,23 @@ function Round() {
 
   const button = (
     <button
-      aria-label={`SnapMark: click for ${META[order[0]].label}, drag to move`}
+      aria-label={`SnapMark: click for ${META[order[0]].label}, drag to move, right-click for more`}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      title={tip(order[0])}
       className="grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full bg-[#141a22] shadow-[0_2px_8px_rgba(0,0,0,.45)] ring-2 ring-white/80 transition-transform hover:scale-105 active:scale-95"
+      onContextMenu={(e) => (e.preventDefault(), expand(true, true))}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') (e.preventDefault(), expand(true, true))
+        else if (e.key === 'Escape') expand(false)
+      }}
       onPointerDown={(e) => {
         if (e.button !== 0) return
         e.currentTarget.setPointerCapture(e.pointerId)
-        drag.current = { x: e.screenX, y: e.screenY, moved: false }
+        drag.current = { x: e.screenX, y: e.screenY, moved: false, long: false }
         window.clearTimeout(timer.current)
+        // long press (touch, pen) opens the menu
+        press.current = window.setTimeout(() => drag.current && !drag.current.moved && ((drag.current.long = true), expand(true, true)), 500)
         // grab offset from the button's collapsed top-left (6 px padding): exact, unlike a late cursor read in main
         const r = e.currentTarget.getBoundingClientRect()
         window.snap.widgetDrag('start', e.clientX - r.left + 6, e.clientY - r.top + 6)
@@ -211,13 +243,15 @@ function Round() {
         if (!d.moved && Math.hypot(dx, dy) < 4) return
         if (!d.moved) {
           d.moved = true
+          window.clearTimeout(press.current)
           expand(false)
         }
         window.snap.widgetDrag('move')
       }}
       onPointerUp={() => {
+        window.clearTimeout(press.current)
         const d = drag.current
-        if (d && !d.moved) {
+        if (d && !d.moved && !d.long) {
           drag.current = null
           act(order[0])
         } else endDrag()
@@ -228,23 +262,30 @@ function Round() {
     </button>
   )
 
+  const MI = 'flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left text-sm focus-visible:outline-2 focus-visible:outline-accent-fg'
   const menu = open && (
-    <div className="flex w-[138px] flex-col gap-0.5 rounded-xl bg-[#1f2328]/95 p-1.5 shadow-[0_4px_16px_rgba(0,0,0,.5)]">
+    <div
+      ref={menuRef}
+      role="menu"
+      className="pop-in flex w-[138px] flex-col gap-0.5 rounded-xl border border-line-strong bg-surface p-1 text-fg shadow-[0_4px_16px_rgba(0,0,0,.35)]"
+      onKeyDown={(e) => {
+        const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])]
+        const i = items.indexOf(document.activeElement as HTMLElement)
+        if (e.key === 'ArrowDown') (e.preventDefault(), items[(i + 1) % items.length]?.focus())
+        else if (e.key === 'ArrowUp') (e.preventDefault(), items[(i - 1 + items.length) % items.length]?.focus())
+        else if (e.key === 'Escape') expand(false)
+      }}
+    >
       {order.map((a, n) => (
-        <button
-          key={a}
-          {...dnd(a)}
-          title={tip(a, n === 0, 'top')}
-          onClick={() => act(a)}
-          className={`h-8 rounded-md px-2.5 text-left text-[13px] text-white ${n === 0 ? 'bg-[#1f6feb] font-semibold hover:bg-[#3b82f6]' : 'hover:bg-white/15'}`}
-        >
-          {META[a].short}
+        <button key={a} role="menuitem" {...dnd(a)} title={tip(a)} onClick={() => act(a)}
+          className={`${MI} ${n === 0 ? 'bg-accent font-semibold text-white hover:bg-accent-hover' : 'hover:bg-hover'}`}>
+          {META[a].label}
         </button>
       ))}
-      <span className="mx-1 my-0.5 h-px bg-white/15" />
+      <span className="mx-1 my-0.5 h-px bg-line" />
       {FIXED.map((i) => (
-        <button key={i.action} onClick={() => act(i.action)} className="h-8 rounded-md px-2.5 text-left text-[13px] text-white hover:bg-white/15">
-          {i.action === 'hide' ? 'Hide' : i.label}
+        <button key={i.action} role="menuitem" onClick={() => act(i.action)} className={`${MI} hover:bg-hover`}>
+          {i.action === 'hide' ? 'Hide widget' : i.label}
         </button>
       ))}
     </div>

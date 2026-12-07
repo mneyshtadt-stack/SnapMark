@@ -126,3 +126,61 @@ export function cutOut(src: Canvas, a: number, b: number, vertical: boolean, mak
   }
   return c
 }
+
+/** Backgrounds for beautify: a colour, two colours (a 135° gradient), or none (transparent). */
+export const BACKDROPS: { id: string; name: string; colors: string[] }[] = [
+  { id: 'ocean', name: 'Ocean', colors: ['#4f8cff', '#7b5cff'] },
+  { id: 'sunset', name: 'Sunset', colors: ['#ff8a5c', '#ff4f8b'] },
+  { id: 'mint', name: 'Mint', colors: ['#34d399', '#0ea5e9'] },
+  { id: 'peach', name: 'Peach', colors: ['#fde68a', '#fca5a5'] },
+  { id: 'night', name: 'Night', colors: ['#1f2937', '#4b5563'] },
+  { id: 'paper', name: 'Light gray', colors: ['#eef0f3'] },
+  { id: 'white', name: 'White', colors: ['#ffffff'] },
+  { id: 'none', name: 'Transparent', colors: [] }
+]
+export type Beautify = { pad: number; bg: string; radius: number; shadow: boolean; aspect: number | null }
+
+/** The picture on a padded background with rounded corners and a soft shadow (CleanShot-style "background"). */
+export function beautify(src: Canvas, o: Beautify, make = dom) {
+  let w = src.width + o.pad * 2
+  let h = src.height + o.pad * 2
+  if (o.aspect) {
+    // grow the shorter side so the whole picture has the ratio
+    if (w / h < o.aspect) w = Math.round(h * o.aspect)
+    else h = Math.round(w / o.aspect)
+  }
+  const c = make(w, h)
+  const x = ctx2d(c)
+  const bd = BACKDROPS.find((b) => b.id === o.bg) ?? BACKDROPS[0]
+  if (bd.colors.length === 1) x.fillStyle = bd.colors[0]
+  else if (bd.colors.length === 2) {
+    const g = x.createLinearGradient(0, 0, w, h)
+    g.addColorStop(0, bd.colors[0])
+    g.addColorStop(1, bd.colors[1])
+    x.fillStyle = g
+  }
+  if (bd.colors.length) x.fillRect(0, 0, w, h)
+  const left = Math.round((w - src.width) / 2)
+  const top = Math.round((h - src.height) / 2)
+  const r = Math.min(o.radius, src.width / 2, src.height / 2)
+  const shape = () => {
+    x.beginPath()
+    x.roundRect(left, top, src.width, src.height, r)
+  }
+  if (o.shadow) {
+    x.save()
+    x.shadowColor = 'rgba(0,0,0,0.35)'
+    x.shadowBlur = Math.max(12, Math.min(48, o.pad * 0.6))
+    x.shadowOffsetY = Math.max(4, Math.min(16, o.pad * 0.15))
+    x.fillStyle = '#fff'
+    shape()
+    x.fill()
+    x.restore()
+  }
+  x.save()
+  shape()
+  x.clip()
+  x.drawImage(src, left, top)
+  x.restore()
+  return c
+}

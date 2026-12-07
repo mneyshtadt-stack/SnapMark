@@ -1,32 +1,59 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
+type Rect = { x: number; y: number; width: number; height: number }
+type Hotkey = [number, number]
+
+// Windows' accent colour (contrast-safe) for every view, before the first paint
+const accent = ipcRenderer.sendSync('accent') as string
+window.addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('--accent-sys', accent))
+
 const api = {
   /** View-specific start data that main prepared for this window. */
   init: () => ipcRenderer.invoke('init'),
-  pickRegion: (r: { x: number; y: number; width: number; height: number }) => ipcRenderer.send('pick', { type: 'region', ...r }),
+  pickRegion: (r: Rect) => ipcRenderer.send('pick', { type: 'region', ...r }),
   pickWindow: (x: number, y: number) => ipcRenderer.send('pick', { type: 'window', x, y }),
   pickFull: () => ipcRenderer.send('pick', { type: 'full' }),
+  pickLast: () => ipcRenderer.send('pick', { type: 'last' }),
+  pickDelay: () => ipcRenderer.send('pick', { type: 'delay' }),
   pickCancel: () => ipcRenderer.send('pick', { type: 'cancel' }),
   /** A prepared overlay gets its screenshot pushed when the capture starts. */
-  onShot: (cb: (s: { dataUrl: string; scale: number }) => void) => ipcRenderer.on('overlay-shot', (_e, s) => cb(s)),
+  onShot: (cb: (s: { dataUrl: string; scale: number; loupe: boolean; last: boolean }) => void) => ipcRenderer.on('overlay-shot', (_e, s) => cb(s)),
   overlayReady: () => ipcRenderer.send('overlay-ready'),
+  /** A selection that crosses displays is drawn on every overlay. */
+  overlaySel: (r: Rect | null) => ipcRenderer.send('overlay-sel', r),
+  onOverlaySel: (cb: (r: Rect | null) => void) => ipcRenderer.on('overlay-sel', (_e, r) => cb(r)),
   copy: (dataUrl: string) => ipcRenderer.invoke('copy', dataUrl),
   /** A picture on the clipboard that did not come from an editor, as a data URL. */
   clipboardImage: (): Promise<string | null> => ipcRenderer.invoke('clipboard-image'),
-  /** Opens a dropped file in a new editor window. */
+  /** Opens a dropped file in SnapForge. */
   openFile: (file: File) => ipcRenderer.invoke('open-file', webUtils.getPathForFile(file)),
   saveDialog: (defaultPath: string): Promise<string | null> => ipcRenderer.invoke('save-dialog', defaultPath),
   writeImage: (path: string, dataUrl: string) => ipcRenderer.invoke('write-image', path, dataUrl),
   writeProject: (path: string, json: string) => ipcRenderer.invoke('write-project', path, json),
-  ocr: (dataUrl: string): Promise<string> => ipcRenderer.invoke('ocr', dataUrl),
+  /** Saves over the editor's own file; `edits` (a capture's editable annotations) is kept beside SnapMark's settings. */
+  saveOver: (dataUrl: string, edits: string | null) => ipcRenderer.invoke('save-over', dataUrl, edits),
+  editorState: (s: { dirty: boolean; auto: boolean }) => ipcRenderer.send('editor-state', s),
+  onEditorOpen: (cb: (d: { dataUrl: string; path: string; ops?: unknown; auto?: boolean }) => void) => ipcRenderer.on('editor-open', (_e, d) => cb(d)),
+  onSaveAndClose: (cb: () => void) => ipcRenderer.on('save-and-close', () => cb()),
+  onSaveNow: (cb: () => void) => ipcRenderer.on('save-now', () => cb()),
+  /** Starts a Windows drag of the picture (into a chat, mail or folder). Call from dragstart. */
+  editorDrag: (dataUrl: string) => ipcRenderer.send('editor-drag', dataUrl),
+  pinImage: (dataUrl: string) => ipcRenderer.send('pin-image', dataUrl),
+  ask: (o: { message: string; detail: string; ok: string }): Promise<boolean> => ipcRenderer.invoke('ask', o),
+  ocr: (dataUrl: string, words = false): Promise<string> => ipcRenderer.invoke('ocr', dataUrl, words),
   recent: (): Promise<{ path: string; thumb: string }[]> => ipcRenderer.invoke('recent'),
   captureAction: (path: string, action: 'folder' | 'copy' | 'window' | 'delete') => ipcRenderer.invoke('capture-action', path, action),
-  openRecent: (path: string): Promise<{ dataUrl: string; path: string }> => ipcRenderer.invoke('open-recent', path),
-  saveSettings: (s: { edit: [number, number]; quick: [number, number]; login: boolean; widgetStyle: 'round' | 'bar' | 'edge' }) => ipcRenderer.invoke('save-settings', s),
+  openRecent: (path: string): Promise<{ dataUrl: string; path: string; ops?: unknown; auto?: boolean }> => ipcRenderer.invoke('open-recent', path),
+  /** Applies one setting at once; '' = done, else why not (hotkeys). */
+  setSetting: (key: string, value: unknown): Promise<string> => ipcRenderer.invoke('settings-set', key, value),
+  settingsData: () => ipcRenderer.invoke('settings-data'),
+  hotkeysPause: (on: boolean) => ipcRenderer.send('hotkeys-pause', on),
+  openLink: (which: 'notes' | 'issues' | 'idea' | 'repo' | 'releases') => ipcRenderer.send('open-link', which),
   trayMenu: (action: string, value?: unknown) => ipcRenderer.send('tray-menu', action, value),
+  traySize: (h: number) => ipcRenderer.send('tray-size', h),
   onTrayData: (cb: (d: unknown) => void) => ipcRenderer.on('tray-data', (_e, d) => cb(d)),
-  chooseLibrary: (): Promise<string | null> => ipcRenderer.invoke('choose-library'),
-  checkUpdate:(): Promise<{ latest?: string; newer?: boolean; error?: string }> => ipcRenderer.invoke('check-update'),
+  chooseLibrary: (): Promise<{ library: string; libraryLabel: string } | null> => ipcRenderer.invoke('choose-library'),
+  checkUpdate: (): Promise<{ latest?: string; newer?: boolean; error?: string }> => ipcRenderer.invoke('check-update'),
   installUpdate: (): Promise<string | undefined> => ipcRenderer.invoke('install-update'),
   onUpdateProgress: (cb: (pct: number) => void) => ipcRenderer.on('update-progress', (_e, pct) => cb(pct)),
   widget: (action: 'edit' | 'full' | 'quick' | 'forge' | 'settings' | 'hide') => ipcRenderer.send('widget', action),
@@ -34,8 +61,16 @@ const api = {
   widgetOrder: (order: string[]) => ipcRenderer.send('widget-order', order),
   /** Grow into / shrink from the menu; says which way it opened (away from screen edges). */
   widgetExpand: (open: boolean): Promise<{ up: boolean; left: boolean }> => ipcRenderer.invoke('widget-expand', open),
-  widgetDrag: (phase: 'start' | 'move' | 'end', grabX?: number, grabY?: number) => ipcRenderer.send('widget-drag', phase, grabX, grabY)
+  widgetDrag: (phase: 'start' | 'move' | 'end', grabX?: number, grabY?: number) => ipcRenderer.send('widget-drag', phase, grabX, grabY),
+  /** Auto-hide tab: take clicks (true) or let them through to the app below (false). */
+  widgetSolid: (on: boolean) => ipcRenderer.send('widget-solid', on),
+  onSound: (cb: () => void) => ipcRenderer.on('sound', () => cb()),
+  onWidgetKeys: (cb: (k: Record<string, string>) => void) => ipcRenderer.on('widget-keys', (_e, k) => cb(k)),
+  thumb: (action: 'edit' | 'copy' | 'pin' | 'folder' | 'close') => ipcRenderer.send('thumb', action),
+  thumbDrag: () => ipcRenderer.send('thumb-drag'),
+  pin: (action: 'close' | 'opacity' | 'copy' | 'edit', value?: number) => ipcRenderer.send('pin', action, value)
 }
 
 export type SnapApi = typeof api
+export type { Hotkey }
 contextBridge.exposeInMainWorld('snap', api)

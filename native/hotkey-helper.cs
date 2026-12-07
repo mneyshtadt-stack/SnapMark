@@ -1,7 +1,8 @@
 // SnapMark hotkey helper. A low-level keyboard hook sees keys before other apps, so a hotkey
 // another app owns (e.g. PrintScreen) still reaches SnapMark; matching keys are swallowed.
-// stdin : set <edit|quick> <mods> <vk> | pause | resume | rect <x> <y> [skip pid] | grab <png path>   (mods: Alt=1 Ctrl=2 Shift=4)
-// stdout: hotkey <edit|quick> | rect <left> <top> <right> <bottom> | rect none | grabbed <left> <top> <width> <height>
+// stdin : set <edit|quick|full> <mods> <vk> | pause | resume | rect <x> <y> [skip pid] | grab <png path> | grabc <png path> | app
+//         (mods: Alt=1 Ctrl=2 Shift=4 Win=8; grabc also draws the mouse pointer; app = the foreground window's program name)
+// stdout: hotkey <name> | rect <left> <top> <right> <bottom> | rect none | grabbed <left> <top> <width> <height> | app <name>
 //         (all physical pixels; grab saves the whole virtual screen, exact size, as PNG)
 // Exits when stdin closes, i.e. when SnapMark exits.
 using System;
@@ -40,7 +41,7 @@ static class HotkeyHelper
     static int Mods()
     {
         Func<int, bool> down = vk => (GetAsyncKeyState(vk) & 0x8000) != 0;
-        return (down(0x11) ? 2 : 0) | (down(0x12) ? 1 : 0) | (down(0x10) ? 4 : 0);
+        return (down(0x11) ? 2 : 0) | (down(0x12) ? 1 : 0) | (down(0x10) ? 4 : 0) | (down(0x5B) || down(0x5C) ? 8 : 0);
     }
 
     static IntPtr Hook(int code, IntPtr wParam, IntPtr lParam)
@@ -97,15 +98,52 @@ static class HotkeyHelper
         return found ?? "rect none";
     }
 
-    static string Grab(string path)
+    [StructLayout(LayoutKind.Sequential)] struct CURSORINFO { public int cbSize, flags; public IntPtr hCursor; public POINT pt; }
+    [StructLayout(LayoutKind.Sequential)] struct ICONINFO { public bool fIcon; public int xHotspot, yHotspot; public IntPtr hbmMask, hbmColor; }
+    [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO ci);
+    [DllImport("user32.dll")] static extern bool GetIconInfo(IntPtr h, out ICONINFO ii);
+    [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr hdc, int x, int y, IntPtr icon, int w, int h, int step, IntPtr brush, int flags);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+
+    static string Grab(string path, bool cursor)
     {
         int l = GetSystemMetrics(76), t = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79);
         using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppRgb))
         {
-            using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(l, t, 0, 0, new Size(w, h));
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.CopyFromScreen(l, t, 0, 0, new Size(w, h));
+                var ci = new CURSORINFO { cbSize = Marshal.SizeOf(typeof(CURSORINFO)) };
+                ICONINFO ii;
+                if (cursor && GetCursorInfo(ref ci) && ci.flags == 1 && GetIconInfo(ci.hCursor, out ii))
+                {
+                    IntPtr hdc = g.GetHdc();
+                    DrawIconEx(hdc, ci.pt.X - l - ii.xHotspot, ci.pt.Y - t - ii.yHotspot, ci.hCursor, 0, 0, 0, IntPtr.Zero, 3); // DI_NORMAL
+                    g.ReleaseHdc(hdc);
+                    if (ii.hbmMask != IntPtr.Zero) DeleteObject(ii.hbmMask);
+                    if (ii.hbmColor != IntPtr.Zero) DeleteObject(ii.hbmColor);
+                }
+            }
             bmp.Save(path, ImageFormat.Png);
         }
         return string.Format("grabbed {0} {1} {2} {3}", l, t, w, h);
+    }
+
+    // the program in front when the capture starts, for the file name ("Outlook")
+    static string ForegroundApp()
+    {
+        try
+        {
+            uint pid;
+            GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+            var p = System.Diagnostics.Process.GetProcessById((int)pid);
+            string name = null;
+            try { name = p.MainModule.FileVersionInfo.FileDescription; } catch { }
+            if (string.IsNullOrWhiteSpace(name)) name = p.ProcessName;
+            return "app " + name.Replace('\n', ' ').Replace('\r', ' ').Trim();
+        }
+        catch { return "app "; }
     }
 
     static void ReadCommands()
@@ -121,7 +159,9 @@ static class HotkeyHelper
                 else if (p[0] == "resume") lock (Gate) paused = false;
                 else if (p[0] == "rect" && p.Length >= 3)
                     Send(WindowRect(int.Parse(p[1]), int.Parse(p[2]), p.Length > 3 ? uint.Parse(p[3]) : 0));
-                else if (p[0] == "grab" && p.Length >= 2) Send(Grab(line.Trim().Substring(5)));
+                else if (p[0] == "grab" && p.Length >= 2) Send(Grab(line.Trim().Substring(5), false));
+                else if (p[0] == "grabc" && p.Length >= 2) Send(Grab(line.Trim().Substring(6), true));
+                else if (p[0] == "app") Send(ForegroundApp());
             }
             catch (Exception e) { Send("error " + p[0] + " " + e.Message.Replace('\n', ' ')); }
         }

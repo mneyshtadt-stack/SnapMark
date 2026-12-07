@@ -35,7 +35,11 @@ export interface Op {
   tc?: string // callout: text colour (default black or white, whichever reads on the fill)
   pad?: number // text, callout: padding as a share of the font size (default 0.3 text box, 0.55 callout)
   shape?: CShape // callout: bubble shape, default 'round'
+  mode?: Redact // blur (the Redact tool): solid box, pixelate or blur; missing = pixelate (projects before 2.11)
 }
+/** How the Redact tool hides an area. Only solid is safe for text: pixelated or blurred large text can sometimes be read back. */
+export type Redact = 'solid' | 'pixel' | 'blur'
+export const REDACTS: Redact[] = ['solid', 'pixel', 'blur']
 /** Callout shapes: rounded box, box, oval, cloud, thought bubble (cloud with a trail of bubbles), box with a pointer line. */
 export type CShape = 'round' | 'rect' | 'ellipse' | 'cloud' | 'thought' | 'line'
 export const CSHAPES: CShape[] = ['round', 'rect', 'ellipse', 'cloud', 'thought', 'line']
@@ -126,17 +130,26 @@ export function ink(color: string) {
   return r * 0.299 + g * 0.587 + b * 0.114 > 160 ? '#000' : '#fff'
 }
 
-/** Pixelates a region in place (12 px blocks), so the text under it can't be recovered. */
-function pixelate(ctx: Ctx, p: number[]) {
+/** The part of box p that lies on the canvas, in whole pixels, or null when under 2 px. */
+function onCanvas(ctx: Ctx, p: number[]) {
   let [x, y, w, h] = box(p).map(Math.round)
-  x = Math.max(0, x)
-  y = Math.max(0, y)
+  if (x < 0) (w += x), (x = 0)
+  if (y < 0) (h += y), (y = 0)
   w = Math.min(w, ctx.canvas.width - x)
   h = Math.min(h, ctx.canvas.height - y)
-  if (w < 2 || h < 2) return
+  return w < 2 || h < 2 ? null : [x, y, w, h]
+}
+/** Pixel block size for a redaction: grows with the area (a 12 px grid over big text can be read back), shifted by the
+ *  box position so two redactions of the same text don't line up. */
+export const blockSize = (w: number, h: number, x = 0, y = 0) => Math.max(12, Math.round(Math.min(w, h) * 0.6)) + (((x + y) % 3) - 1)
+/** Pixelates a region in place, in blocks that grow with the area. */
+function pixelate(ctx: Ctx, p: number[]) {
+  const r = onCanvas(ctx, p)
+  if (!r) return
+  const [x, y, w, h] = r
   const img = ctx.getImageData(x, y, w, h)
   const d = img.data
-  const B = 12
+  const B = blockSize(w, h, x, y)
   for (let by = 0; by < h; by += B)
     for (let bx = 0; bx < w; bx += B) {
       const sum = [0, 0, 0, 0]
@@ -152,6 +165,35 @@ function pixelate(ctx: Ctx, p: number[]) {
           for (let c = 0; c < 4; c++) d[i + c] = sum[c] / n
         }
     }
+  ctx.putImageData(img, x, y)
+}
+
+/** Strong blur in place: three box-blur passes each way (close to a Gaussian), radius a quarter of the box height. */
+function blurArea(ctx: Ctx, p: number[]) {
+  const r = onCanvas(ctx, p)
+  if (!r) return
+  const [x, y, w, h] = r
+  const img = ctx.getImageData(x, y, w, h)
+  const d = img.data
+  const rad = Math.max(6, Math.round(Math.min(w, h) / 4))
+  const tmp = new Float32Array(Math.max(w, h) * 4)
+  const pass = (len: number, count: number, at: (line: number, i: number) => number) => {
+    for (let line = 0; line < count; line++) {
+      for (let i = 0; i < len; i++) for (let c = 0; c < 4; c++) tmp[i * 4 + c] = d[at(line, i) + c]
+      const sum = [0, 0, 0, 0]
+      for (let i = -rad; i <= rad; i++) for (let c = 0; c < 4; c++) sum[c] += tmp[Math.min(len - 1, Math.max(0, i)) * 4 + c]
+      for (let i = 0; i < len; i++) {
+        for (let c = 0; c < 4; c++) d[at(line, i) + c] = sum[c] / (rad * 2 + 1)
+        const out = Math.max(0, i - rad) * 4
+        const inn = Math.min(len - 1, i + rad + 1) * 4
+        for (let c = 0; c < 4; c++) sum[c] += tmp[inn + c] - tmp[out + c]
+      }
+    }
+  }
+  for (let k = 0; k < 3; k++) {
+    pass(w, h, (row, i) => (row * w + i) * 4)
+    pass(h, w, (col, i) => (i * w + col) * 4)
+  }
   ctx.putImageData(img, x, y)
 }
 
@@ -409,7 +451,10 @@ export function drawOp(ctx: Ctx, op: Op) {
       ctx.fillRect(...box(p))
       break
     case 'blur':
-      pixelate(ctx, p)
+      // solid: nothing of what was under it is left in the picture
+      if (op.mode === 'solid') (ctx.globalAlpha = 1), (ctx.fillStyle = op.color), ctx.fillRect(...box(p))
+      else if (op.mode === 'blur') blurArea(ctx, p)
+      else pixelate(ctx, p)
       break
     case 'magnify': {
       magnify(ctx, p, op.zoom ?? 2)
@@ -589,7 +634,7 @@ export function sanitizeOps(data: unknown): Op[] {
   if (!Array.isArray(data)) return []
   return data.flatMap((o): Op[] => {
     if (!o || typeof o !== 'object') return []
-    const { kind, color, width, pts, text, n, opacity, fill, round, fx, hollow, rot, zoom, dash, heads, seq, shadow, s0, s1, curve, font, bold, italic, under, align, bg, line, tc, pad, shape } = o as Record<string, unknown>
+    const { kind, color, width, pts, text, n, opacity, fill, round, fx, hollow, rot, zoom, dash, heads, seq, shadow, s0, s1, curve, font, bold, italic, under, align, bg, line, tc, pad, shape, mode } = o as Record<string, unknown>
     const col = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v)
     const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
     if (!KINDS.includes(kind as Kind) || typeof color !== 'string' || !num(width) || !Array.isArray(pts) || !pts.length || !pts.every(num)) return []
@@ -607,7 +652,8 @@ export function sanitizeOps(data: unknown): Op[] {
       ...((align === 'left' || align === 'center' || align === 'right') && { align }),
       ...(col(bg) && { bg: bg as string }), ...(col(line) && { line: line as string }), ...(col(tc) && { tc: tc as string }),
       ...(num(pad) && { pad: Math.min(2, Math.max(0, pad as number)) }),
-      ...(CSHAPES.includes(shape as CShape) && shape !== 'round' && { shape: shape as CShape })
+      ...(CSHAPES.includes(shape as CShape) && shape !== 'round' && { shape: shape as CShape }),
+      ...(kind === 'blur' && REDACTS.includes(mode as Redact) && { mode: mode as Redact })
     }]
   })
 }

@@ -1,14 +1,33 @@
 import {
-  app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, net, Notification, screen, shell, Tray,
-  type Display, type NativeImage
+  app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, screen, shell,
+  systemPreferences, Tray, type Display, type NativeImage
 } from 'electron'
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { isNewer, isWidgetStyle, keyName, parseConfig, widgetOrder, type Config, type WidgetStyle } from '../shared/keys'
+import {
+  captureName, freeName, HOTKEYS, hotkeyProblem, isNewer, isWidgetStyle, keyName, parseConfig, shortKey, widgetOrder,
+  type Capture, type Config, type Hotkey, type HotkeyName, type WidgetStyle
+} from '../shared/keys'
 
-const RELEASES = 'https://github.com/mneyshtadt-stack/SnapMark/releases'
+const REPO = 'https://github.com/mneyshtadt-stack/SnapMark'
+const RELEASES = `${REPO}/releases`
+// the only pages the help buttons may open
+const LINKS: Record<string, () => string> = {
+  notes: () => `${RELEASES}/tag/v${app.getVersion()}`,
+  issues: () => `${REPO}/issues/new?labels=bug&body=${encodeURIComponent(`SnapMark ${app.getVersion()}, Windows ${process.getSystemVersion()}
+
+What happened:
+
+What you expected:
+
+Steps:
+1. `)}`,
+  idea: () => `${REPO}/issues/new?labels=enhancement`,
+  repo: () => REPO,
+  releases: () => RELEASES
+}
 
 app.setPath('userData', process.env.SNAPMARK_DATA || join(app.getPath('appData'), 'SnapMark')) // same folder as v1, so config.json carries over; SNAPMARK_DATA lets a test copy run beside the installed app
 // dev runs electron.exe: a separate id, so Windows doesn't file the Electron icon under the installed app's taskbar group
@@ -69,7 +88,11 @@ let quitting = false
 const startData = new Map<number, unknown>() // webContents id -> what that window's init() returns
 const allowedSavePath = new Map<number, string>() // write-image only to a path the user picked in the dialog
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const notify = (body: string) => new Notification({ title: 'SnapMark', body }).show()
+const notify = (body: string, title = 'SnapMark', onClick?: () => void) => {
+  const n = new Notification({ title, body })
+  if (onClick) n.on('click', onClick)
+  n.show()
+}
 const copyPng = (png: Buffer) =>
   clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })])
 
@@ -86,8 +109,7 @@ let hookFailed = false
 const waiters = new Map<string, (r: number[] | null) => void>() // reply word -> pending ask()
 const tell = (line: string) => helper?.stdin?.write(line + '\n')
 const sendKeys = () => {
-  tell(`set edit ${config.edit.join(' ')}`)
-  tell(`set quick ${config.quick.join(' ')}`)
+  for (const k of HOTKEYS) tell(`set ${k} ${config[k].join(' ')}`)
 }
 
 function startHelper() {
@@ -108,7 +130,8 @@ function startHelper() {
 
 function onHelperLine(line: string) {
   const [cmd, ...rest] = line.split(' ')
-  if (cmd === 'hotkey') capture(rest[0] === 'quick' ? 'quick' : 'edit')
+  if (cmd === 'hotkey') rest[0] === 'full' ? capture('edit', true) : capture(rest[0] === 'quick' ? 'quick' : 'edit')
+  else if (cmd === 'app') appWaiter?.(rest.join(' '))
   else if (cmd === 'rect' || cmd === 'grabbed') waiters.get(cmd)?.(rest.map(Number))
   else if (cmd === 'error' && rest[0] === 'grab') waiters.get('grabbed')?.(null)
   else if (line === 'error hook') {
@@ -132,6 +155,20 @@ function ask(command: string, reply: string, timeoutMs: number): Promise<number[
   })
 }
 
+// the program in front when a capture starts (for the file name); '' when the helper doesn't answer in time
+let appWaiter: ((name: string) => void) | null = null
+const foregroundApp = () =>
+  helper
+    ? new Promise<string>((done) => {
+        const t = setTimeout(() => finish(''), 300)
+        const finish = (n: string) => (clearTimeout(t), (appWaiter = null), done(n))
+        appWaiter = finish
+        tell('app')
+      })
+    : Promise.resolve('')
+// SnapMark's own windows and Windows' shell are not useful names
+const appLabel = (n: string) => (/^(snapmark|electron|windows explorer|explorer|desktop window manager|program manager)$/i.test(n.trim()) ? '' : n.trim())
+
 /** Physical-pixel bounds of the top-level window at a physical screen point. */
 const windowRectAt = async (x: number, y: number) => {
   const r = await ask(`rect ${Math.round(x)} ${Math.round(y)} ${process.pid}`, 'rect', 1000) // skip our own windows
@@ -142,23 +179,29 @@ const windowRectAt = async (x: number, y: number) => {
 
 type Shot = { display: Display; image: NativeImage }
 type Mode = 'edit' | 'quick'
+type Full = { image: NativeImage; left: number; top: number } // the whole virtual screen, physical pixels
 let capturing = false
 let overlays: { win: BrowserWindow; shot: Shot }[] = []
+let fullGrab: Full | null = null
+let captureApp = '' // program in front when the capture started
+let lastRegion: { x: number; y: number; width: number; height: number } | null = null // physical, virtual-screen coords (R repeats it)
 
-/** Exact physical-pixel screenshot of every display, taken by the helper (GDI). */
+/** Exact physical-pixel screenshot of every display, taken by the helper (GDI), plus the whole virtual screen. */
 async function grabScreens(): Promise<Shot[]> {
   const displays = screen.getAllDisplays()
   const tmp = join(app.getPath('temp'), `snapmark-grab-${process.pid}.png`)
-  const r = await ask(`grab ${tmp}`, 'grabbed', 5000)
+  const r = await ask(`${config.capture.cursor ? 'grabc' : 'grab'} ${tmp}`, 'grabbed', 5000)
   if (r) {
     const all = nativeImage.createFromPath(tmp)
     fs.rmSync(tmp, { force: true })
     const [left, top] = r
+    fullGrab = { image: all, left, top }
     return displays.map((display) => {
       const p = screen.dipToScreenRect(null, display.bounds)
       return { display, image: all.crop({ x: p.x - left, y: p.y - top, width: p.width, height: p.height }) }
     })
   }
+  fullGrab = null
   return grabScreensElectron(displays) // helper missing: Electron's capture (may be downscaled)
 }
 
@@ -175,6 +218,24 @@ async function grabScreensElectron(displays: Display[]): Promise<Shot[]> {
   }))
 }
 
+let delayTimer: NodeJS.Timeout | undefined
+/** Capture after `seconds`; the tray tooltip counts down (a notification would end up in the picture). */
+function captureLater(mode: Mode, seconds: number, full = false) {
+  clearInterval(delayTimer)
+  let left = seconds
+  const tick = () => {
+    if (left <= 0) {
+      clearInterval(delayTimer)
+      tray?.setToolTip('SnapMark')
+      return capture(mode, full)
+    }
+    tray?.setToolTip(`SnapMark – capturing in ${left} s`)
+    left--
+  }
+  tick()
+  delayTimer = setInterval(tick, 1000)
+}
+
 async function capture(mode: Mode, full = false) {
   if (capturing) return
   capturing = true
@@ -185,7 +246,9 @@ async function capture(mode: Mode, full = false) {
   }
   let shots: Shot[]
   try {
+    const name = foregroundApp()
     shots = await grabScreens()
+    captureApp = appLabel(await name)
   } catch (e) {
     notify(`Capture failed: ${(e as Error).message}`)
     return endCapture()
@@ -201,7 +264,12 @@ async function capture(mode: Mode, full = false) {
     spares.delete(shot.display.id)
     if (!win || win.isDestroyed()) win = makeOverlay(shot.display)
     // JPEG: the overlay only shows it (the capture is cut from the exact image); encodes ~10x faster than PNG
-    const data = { dataUrl: `data:image/jpeg;base64,${shot.image.toJPEG(92).toString('base64')}`, scale: shot.image.getSize().width / shot.display.bounds.width }
+    const data = {
+      dataUrl: `data:image/jpeg;base64,${shot.image.toJPEG(92).toString('base64')}`,
+      scale: shot.image.getSize().width / shot.display.bounds.width,
+      loupe: config.capture.loupe,
+      last: !!lastRegion
+    }
     startData.set(win.webContents.id, data) // a window still loading gets it from init()
     win.webContents.send('overlay-shot', data) // a loaded spare gets it now
     return { win, shot }
@@ -241,6 +309,17 @@ ipcMain.on('overlay-ready', (e) => {
   o.win.moveTop()
   if (o.shot.display.id === overlayCursor) o.win.focus()
 })
+// a selection dragged past its own display is drawn on the others too (rect relative to each display, DIP)
+ipcMain.on('overlay-sel', (e, r: { x: number; y: number; width: number; height: number } | null) => {
+  const from = overlays.find((o) => o.win.webContents.id === e.sender.id)
+  if (!from) return
+  const fb = from.shot.display.bounds
+  for (const o of overlays) {
+    if (o === from) continue
+    const b = o.shot.display.bounds
+    o.win.webContents.send('overlay-sel', r && { x: fb.x + r.x - b.x, y: fb.y + r.y - b.y, width: r.width, height: r.height })
+  }
+})
 ipcMain.on('pick', async (e, msg: { type: string; x?: number; y?: number; width?: number; height?: number }) => {
   const hit = overlays.find((o) => o.win.webContents.id === e.sender.id)
   if (!hit) return
@@ -254,46 +333,86 @@ ipcMain.on('pick', async (e, msg: { type: string; x?: number; y?: number; width?
   overlays = []
   const { display, image } = hit.shot
   const { width: iw, height: ih } = image.getSize()
-  const k = iw / display.bounds.width // image pixels per DIP
   const clampCrop = (x: number, y: number, w: number, h: number) => {
     const x0 = Math.max(0, Math.round(x))
     const y0 = Math.max(0, Math.round(y))
     return image.crop({ x: x0, y: y0, width: Math.min(iw, Math.round(x + w)) - x0, height: Math.min(ih, Math.round(y + h)) - y0 })
   }
+  /** A physical, virtual-screen rect cut from the whole-desktop grab (regions may cross monitors). */
+  const cropVirtual = (r: { x: number; y: number; width: number; height: number }) => {
+    if (!fullGrab) return null
+    const { image: all, left, top } = fullGrab
+    const size = all.getSize()
+    const x0 = Math.max(0, Math.round(r.x - left))
+    const y0 = Math.max(0, Math.round(r.y - top))
+    const x1 = Math.min(size.width, Math.round(r.x - left + r.width))
+    const y1 = Math.min(size.height, Math.round(r.y - top + r.height))
+    return x1 - x0 >= 2 && y1 - y0 >= 2 ? all.crop({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }) : null
+  }
   if (msg.type === 'cancel') return endCapture()
+  if (msg.type === 'delay') {
+    endCapture()
+    return captureLater(pickMode, 3)
+  }
   if (msg.type === 'full') return finish(pickMode, image)
-  if (msg.type === 'region') return finish(pickMode, clampCrop(msg.x! * k, msg.y! * k, msg.width! * k, msg.height! * k))
+  if (msg.type === 'last') {
+    const img = lastRegion && cropVirtual(lastRegion)
+    return img ? finish(pickMode, img) : endCapture()
+  }
+  if (msg.type === 'region') {
+    // corners in global DIP -> physical: right even when the drag crossed onto a display with another scale
+    const b = display.bounds
+    const p0 = screen.dipToScreenPoint({ x: b.x + msg.x!, y: b.y + msg.y! })
+    const p1 = screen.dipToScreenPoint({ x: b.x + msg.x! + msg.width!, y: b.y + msg.y! + msg.height! })
+    const r = { x: p0.x, y: p0.y, width: p1.x - p0.x, height: p1.y - p0.y }
+    lastRegion = r
+    const img = cropVirtual(r)
+    if (img) return finish(pickMode, img)
+    const k = iw / b.width // no whole-desktop grab (helper missing): this display only
+    return finish(pickMode, clampCrop(msg.x! * k, msg.y! * k, msg.width! * k, msg.height! * k))
+  }
   // window: overlays are gone, so the window under the point is the real one
   await sleep(120)
   const p = screen.dipToScreenPoint({ x: display.bounds.x + msg.x!, y: display.bounds.y + msg.y! })
   const r = await windowRectAt(p.x, p.y)
   const phys = screen.dipToScreenRect(null, display.bounds)
-  if (!r) return finish(pickMode, image)
+  if (!r) {
+    notify("Couldn't find a window there – captured the whole screen.")
+    return finish(pickMode, image)
+  }
+  lastRegion = { x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1] }
   const s = iw / phys.width
   return finish(pickMode, clampCrop((r[0] - phys.x) * s, (r[1] - phys.y) * s, (r[2] - r[0]) * s, (r[3] - r[1]) * s))
 })
 
+/** Saves (unless turned off), copies, then opens SnapForge or shows the thumbnail, per mode and Settings. */
 function finish(mode: Mode, image: NativeImage) {
   const { width, height } = image.getSize()
   if (width < 2 || height < 2) return endCapture()
-  fs.mkdirSync(LIBRARY, { recursive: true })
-  const n = new Date()
-  const p2 = (v: number) => String(v).padStart(2, '0')
-  const stamp = `${n.getFullYear()}${p2(n.getMonth() + 1)}${p2(n.getDate())}_${p2(n.getHours())}${p2(n.getMinutes())}${p2(n.getSeconds())}`
-  const file = join(LIBRARY, `capture_${stamp}.png`)
-  const png = image.toPNG()
-  fs.writeFileSync(file, png)
-  if (mode === 'quick') {
-    copyPng(png).then(
-      () => notify(`Copied + saved ${basename(file)}`),
-      (e) => notify(`Saved ${basename(file)}; copy failed: ${e.message}`)
-    )
-  } else {
-    // every capture is on the clipboard straight away, so it can be pasted before (or without) editing
-    copyPng(png).catch((e) => notify(`Copy to clipboard failed: ${e.message}`))
-    openEditor(image, file)
-  }
+  const c = config.capture
+  const ext = c.format === 'jpg' ? 'jpg' : 'png'
+  const bytes = ext === 'jpg' ? image.toJPEG(92) : image.toPNG()
+  // never overwrite: two captures in the same second get "… 2.png"
+  const dir = c.save ? LIBRARY : join(app.getPath('temp'), 'SnapMark')
+  fs.mkdirSync(dir, { recursive: true })
+  const file = join(dir, freeName(captureName(new Date(), captureApp), ext, (f) => fs.existsSync(join(dir, f))))
+  fs.writeFileSync(file, bytes)
+  if (c.sound) widget?.webContents.send('sound')
+  const where = c.save ? folderLabel(LIBRARY) : 'not saved'
+  const copied = copyPng(image.toPNG())
+  copied.catch((e) => notify(`Copy to clipboard failed: ${e.message}`))
+  const after = mode === 'edit' ? 'editor' : c.after
+  if (after === 'editor') openEditor(image, c.save ? file : '')
+  else if (after === 'thumb') showThumb(file, image)
+  else copied.then(() => notify(`Saved to ${where}`, 'Copied to clipboard', () => openInEditor(file)))
   endCapture()
+}
+/** "Pictures\SnapMark" rather than the whole path. */
+function folderLabel(dir: string) {
+  const home = app.getPath('home')
+  const pics = app.getPath('pictures')
+  if (dir.toLowerCase().startsWith(pics.toLowerCase())) return join(basename(pics), dir.slice(pics.length))
+  return dir.toLowerCase().startsWith(home.toLowerCase()) ? dir.slice(home.length + 1) : dir
 }
 
 function endCapture() {
@@ -302,51 +421,242 @@ function endCapture() {
   setTimeout(prepareOverlays, 500) // spares for the next capture
 }
 
+// ---------- after a capture: floating thumbnail (drag it out, copy, edit, pin) ----------
+
+const THUMB = { width: 236, height: 156 }
+const thumbs: BrowserWindow[] = []
+function placeThumbs() {
+  const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+  thumbs.forEach((t, i) => !t.isDestroyed() && t.setBounds({ x: a.x + a.width - THUMB.width - 16, y: a.y + a.height - (THUMB.height + 12) * (i + 1) - 4, ...THUMB }))
+}
+function showThumb(file: string, image: NativeImage) {
+  while (thumbs.length >= 3) thumbs.pop()?.destroy()
+  const t = new BrowserWindow({
+    ...THUMB, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, skipTaskbar: true,
+    show: false, hasShadow: false, alwaysOnTop: true, webPreferences: { preload: PRELOAD }
+  })
+  t.setAlwaysOnTop(true, 'pop-up-menu')
+  t.setContentProtection(true)
+  thumbs.unshift(t)
+  placeThumbs()
+  const id = t.webContents.id
+  startData.set(id, { path: file, thumb: image.resize({ width: 440, quality: 'good' }).toDataURL(), size: image.getSize() })
+  t.on('closed', () => {
+    startData.delete(id)
+    const i = thumbs.indexOf(t)
+    if (i >= 0) thumbs.splice(i, 1)
+    placeThumbs()
+  })
+  t.once('ready-to-show', () => t.showInactive())
+  load(t, 'thumb')
+}
+ipcMain.on('thumb', (e, action: string) => {
+  const t = BrowserWindow.fromWebContents(e.sender)
+  const file = (startData.get(e.sender.id) as { path?: string } | undefined)?.path
+  if (!t || !file || !thumbs.includes(t)) return
+  if (action === 'edit') openInEditor(file)
+  else if (action === 'copy') copyPng(nativeImage.createFromPath(file).toPNG())
+  else if (action === 'pin') pinImage(nativeImage.createFromPath(file))
+  else if (action === 'folder') shell.showItemInFolder(file)
+  if (action !== 'copy') t.close()
+})
+// drag the capture into a chat, mail or folder: Windows drag and drop of the file
+const dragIcon = (img: NativeImage) => img.resize({ width: 96, quality: 'good' })
+ipcMain.on('thumb-drag', (e) => {
+  const file = (startData.get(e.sender.id) as { path?: string } | undefined)?.path
+  if (file && fs.existsSync(file)) e.sender.startDrag({ file, icon: dragIcon(nativeImage.createFromPath(file)) })
+})
+ipcMain.on('editor-drag', (e, dataUrl: string) => {
+  const m = /^data:image\/png;base64,(.+)$/.exec(dataUrl)
+  if (!m) return
+  const own = editorFile.get(e.sender.id)
+  const name = own ? basename(own).replace(/\.[^.]+$/, '') : 'SnapForge image'
+  const dir = join(app.getPath('temp'), 'SnapMark', 'drag')
+  fs.mkdirSync(dir, { recursive: true })
+  const file = join(dir, `${name}.png`)
+  fs.writeFileSync(file, Buffer.from(m[1], 'base64'))
+  e.sender.startDrag({ file, icon: dragIcon(nativeImage.createFromPath(file)) })
+})
+
+// ---------- pin to screen: the picture floats above other windows ----------
+
+function pinImage(image: NativeImage) {
+  const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  const a = d.workArea
+  const s = image.getSize()
+  const k = Math.min(1, (a.width * 0.8) / (s.width / d.scaleFactor), (a.height * 0.8) / (s.height / d.scaleFactor))
+  const width = Math.max(80, Math.round((s.width / d.scaleFactor) * k))
+  const height = Math.max(60, Math.round((s.height / d.scaleFactor) * k))
+  const p = screen.getCursorScreenPoint()
+  const w = new BrowserWindow({
+    x: Math.round(Math.min(Math.max(p.x - width / 2, a.x), a.x + a.width - width)),
+    y: Math.round(Math.min(Math.max(p.y - height / 2, a.y), a.y + a.height - height)),
+    width, height, frame: false, resizable: true, maximizable: false, minimizable: false, skipTaskbar: true, alwaysOnTop: true,
+    title: 'SnapMark pin', icon: resource('icon.ico'), webPreferences: { preload: PRELOAD }
+  })
+  w.setAspectRatio(width / height)
+  w.setAlwaysOnTop(true, 'floating')
+  const id = w.webContents.id
+  startData.set(id, { dataUrl: image.toDataURL() })
+  w.on('closed', () => startData.delete(id))
+  load(w, 'pin')
+}
+ipcMain.on('pin', (e, action: string, value?: number) => {
+  const w = BrowserWindow.fromWebContents(e.sender)
+  const d = startData.get(e.sender.id) as { dataUrl?: string } | undefined
+  if (!w || !d?.dataUrl || w.getTitle() !== 'SnapMark pin') return
+  if (action === 'close') w.close()
+  else if (action === 'opacity' && typeof value === 'number') w.setOpacity(Math.min(1, Math.max(0.2, value)))
+  else if (action === 'copy') copyPng(nativeImage.createFromDataURL(d.dataUrl).toPNG())
+  else if (action === 'edit') openEditor(nativeImage.createFromDataURL(d.dataUrl), '')
+})
+ipcMain.on('pin-image', (_e, dataUrl: string) => {
+  if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png;base64,')) pinImage(nativeImage.createFromDataURL(dataUrl))
+})
+
 // ---------- windows ----------
 
+// SnapForge windows: the file each one edits (it may write only there, or to a path picked in Save as) and unsaved state
+const editorFile = new Map<number, string>()
+const dirty = new Map<number, boolean>()
+const autoSaving = new Set<number>() // editors of a capture: their edits save themselves
+const editors = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && editorFile.has(w.webContents.id))
+let editorSpare: BrowserWindow | null = null // loaded and hidden, so a capture opens SnapForge at once
+let lastEditor: BrowserWindow | null = null
+
+function makeEditor() {
+  const win = new BrowserWindow({
+    width: 1200, height: 760, title: 'SnapForge', icon: resource('icon.ico'), autoHideMenuBar: true, show: false,
+    backgroundMaterial: 'mica', webPreferences: { preload: PRELOAD }
+  })
+  const id = win.webContents.id
+  editorFile.set(id, '')
+  win.on('focus', () => (lastEditor = win))
+  win.on('closed', () => {
+    startData.delete(id)
+    allowedSavePath.delete(id)
+    editorFile.delete(id)
+    dirty.delete(id)
+    autoSaving.delete(id)
+    if (lastEditor === win) lastEditor = null
+  })
+  // the page refused to close (unsaved edits): ask. Save asks the page to save, then it closes itself.
+  win.webContents.on('will-prevent-unload', (ev) => {
+    if (autoSaving.has(id)) return // a capture: it is saving and closes itself afterwards
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning', title: 'SnapForge', message: `Save changes to ${basename(editorFile.get(id) || 'Untitled')}?`,
+      detail: 'Your annotations are lost if you don’t save them.',
+      buttons: ['Save', 'Don’t save', 'Cancel'], defaultId: 0, cancelId: 2, noLink: true
+    })
+    if (choice === 1) ev.preventDefault() // close without saving
+    else if (choice === 0) win.webContents.send('save-and-close')
+  })
+  load(win, 'editor')
+  return win
+}
+ipcMain.on('editor-state', (e, s: { dirty: boolean; auto: boolean }) => {
+  dirty.set(e.sender.id, !!s?.dirty)
+  if (s?.auto) autoSaving.add(e.sender.id)
+  else autoSaving.delete(e.sender.id)
+})
+const prepareEditor = () => {
+  if (!editorSpare || editorSpare.isDestroyed()) editorSpare = makeEditor()
+}
+
+/** Opens a picture in SnapForge: in the last SnapForge window when it has nothing unsaved, else in a new one. */
 function openEditor(image: NativeImage, file: string, ops?: unknown) {
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
   const wa = d.workArea
   const { width, height } = image.getSize()
-  const win = new BrowserWindow({
-    x: wa.x + 30, y: wa.y + 30,
-    width: Math.min(Math.max(Math.round(width / d.scaleFactor) + 300, 1200), wa.width - 60), // 1200: toolbar on one row + side panel
-    height: Math.min(Math.max(Math.round(height / d.scaleFactor) + 230, 720), wa.height - 60),
-    title: 'SnapForge', icon: resource('icon.ico'), autoHideMenuBar: true, show: false,
-    webPreferences: { preload: PRELOAD }
-  })
-  startData.set(win.webContents.id, { dataUrl: image.toDataURL(), path: file, ops })
+  const edits = file && !ops ? readEdits(file) : null
+  const data = { dataUrl: edits?.image ?? image.toDataURL(), path: file, ops: edits?.ops ?? ops, auto: !!file && isCapture(file) }
+  const reuse = lastEditor && !lastEditor.isDestroyed() && lastEditor.isVisible() && !dirty.get(lastEditor.webContents.id) ? lastEditor : null
+  const win = reuse ?? (editorSpare && !editorSpare.isDestroyed() ? editorSpare : makeEditor())
+  if (win === editorSpare) editorSpare = null
   const id = win.webContents.id
-  win.on('closed', () => {
-    startData.delete(id)
-    allowedSavePath.delete(id)
-  })
-  win.once('ready-to-show', () => {
+  editorFile.set(id, file)
+  allowedSavePath.delete(id)
+  startData.set(id, data)
+  if (!reuse) {
+    win.setBounds({
+      x: wa.x + 30, y: wa.y + 30,
+      width: Math.min(Math.max(Math.round(width / d.scaleFactor) + 300, 1200), wa.width - 60), // 1200: tool rail + side panel
+      height: Math.min(Math.max(Math.round(height / d.scaleFactor) + 230, 720), wa.height - 60)
+    })
+  }
+  const show = () => {
+    win.webContents.send('editor-open', data)
+    if (win.isMinimized()) win.restore()
     win.show()
     win.focus()
-  })
-  load(win, 'editor')
+    lastEditor = win
+    setTimeout(prepareEditor, 800)
+  }
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', show)
+  else show()
 }
 
+// A capture's annotations are kept beside SnapMark's settings (not in the captures folder), keyed by the file's path,
+// so it reopens with them still editable. They count only while the file is the one they were saved with.
+const EDITS = join(app.getPath('userData'), 'edits')
+const editsFile = (file: string) => join(EDITS, `${createHash('sha1').update(resolve(file).toLowerCase()).digest('hex')}.snapforge`)
+function readEdits(file: string) {
+  try {
+    const j = JSON.parse(fs.readFileSync(editsFile(file), 'utf8'))
+    if (j?.app !== 'SnapForge' || typeof j.image !== 'string' || !j.image.startsWith('data:image/png;base64,')) return null
+    return Math.abs(fs.statSync(file).mtimeMs - j.mtime) < 2000 ? { image: j.image as string, ops: j.ops as unknown } : null
+  } catch {
+    return null
+  }
+}
+/** Saves the editor's picture over its own file (flattened) and, for a capture, its editable annotations beside it. */
+ipcMain.handle('save-over', (e, dataUrl: string, edits: string | null) => {
+  const file = editorFile.get(e.sender.id)
+  if (!file) throw new Error('This picture has no file yet')
+  if (/\.snapforge$/i.test(file)) {
+    // a project: picture and annotations stay editable in the file itself
+    const j = JSON.parse(edits ?? 'null')
+    if (typeof j?.image !== 'string' || !j.image.startsWith('data:image/png;base64,')) throw new Error('Bad project')
+    return fs.writeFileSync(file, JSON.stringify({ app: 'SnapForge', version: 1, image: j.image, ops: j.ops }))
+  }
+  const m = /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(dataUrl)
+  if (!m) throw new Error('Not an image')
+  fs.writeFileSync(file, Buffer.from(m[2], 'base64'))
+  if (edits && isCapture(file)) {
+    const j = JSON.parse(edits)
+    if (typeof j?.image !== 'string' || !j.image.startsWith('data:image/png;base64,')) throw new Error('Bad edits')
+    fs.mkdirSync(EDITS, { recursive: true })
+    fs.writeFileSync(editsFile(file), JSON.stringify({ app: 'SnapForge', version: 1, image: j.image, ops: j.ops, mtime: fs.statSync(file).mtimeMs }))
+  }
+})
+
+let settingsKeys = false // a hotkey box has focus: the global hotkeys are paused so they can be typed into it
 function openSettings() {
   if (settings) return settings.focus()
   settings = new BrowserWindow({
-    width: 520, height: 690, useContentSize: true, resizable: false, minimizable: false, maximizable: false, alwaysOnTop: true,
-    title: 'SnapMark settings', icon: resource('icon.ico'), autoHideMenuBar: true, webPreferences: { preload: PRELOAD }
+    width: 560, height: 720, useContentSize: true, resizable: false, minimizable: false, maximizable: false,
+    title: 'SnapMark settings', icon: resource('icon.ico'), autoHideMenuBar: true, backgroundMaterial: 'mica',
+    webPreferences: { preload: PRELOAD }
   })
   const id = settings.webContents.id
-  startData.set(id, {
-    edit: config.edit, quick: config.quick, login: startsAtLogin(), widgetStyle: config.widget.style,
-    version: app.getVersion(), library: LIBRARY
-  })
-  tell('pause') // so the current hotkeys can be typed into the boxes
+  startData.set(id, settingsData())
   settings.on('closed', () => {
     startData.delete(id)
     settings = null
-    tell('resume')
+    if (settingsKeys && !hotkeysPaused) tell('resume')
+    settingsKeys = false
   })
   load(settings, 'settings')
 }
+const settingsData = () => ({
+  edit: config.edit, quick: config.quick, full: config.full, capture: config.capture, login: (loginOn ??= startsAtLogin()),
+  widgetStyle: config.widget.style, version: app.getVersion(), library: LIBRARY, libraryLabel: folderLabel(LIBRARY)
+})
+ipcMain.on('hotkeys-pause', (_e, on: boolean) => {
+  if (on === settingsKeys) return
+  settingsKeys = on
+  if (!hotkeysPaused) tell(on ? 'pause' : 'resume')
+})
 
 function onScreen(x: number, y: number) {
   return screen.getAllDisplays().some(({ workArea: a }) => x + 10 >= a.x && y + 10 >= a.y && x + 10 < a.x + a.width && y + 10 < a.y + a.height)
@@ -356,13 +666,13 @@ function onScreen(x: number, y: number) {
 // On hover it grows into a menu, downward/rightward unless that would leave the screen.
 // widgetPos is always the button's top-left, whatever way the menu opens.
 const BTN = 60
-const MENU = { width: 150, height: 5 * 36 + 12 }
+const MENU = { width: 150, height: 6 * 34 + 26 } // 6 items, a separator, padding
 let widgetPos = { x: 0, y: 0 }
 let dragOrigin = { x: 0, y: 0 }
 
 // bar style: fixed size, moved by its CSS drag handle.
 // edge style: the same bar docked at the top of the screen, shrunk to a thin TAB until the mouse comes near.
-const BAR = { width: 344, height: 44 } // the default (leftmost) button is a 108 px labelled pill
+const BAR = { width: 372, height: 44 } // the default (leftmost) button is a 132 px labelled pill
 const TAB = { width: 140, height: 14 }
 // Windows keeps windows at least ~37 DIP tall, so the tab window pokes up above the screen top
 // and only its bottom TAB.height shows (the renderer draws the tab at the window's bottom).
@@ -413,24 +723,34 @@ function createWidget() {
     x, y, ...size, frame: false, transparent: true, resizable: false, maximizable: false,
     minimizable: false, skipTaskbar: true, show: false, hasShadow: false, focusable: false,
     thickFrame: false, minWidth: 1, minHeight: 1, // else Windows' minimum window height (~37 DIP) swallows the thin edge tab
-    webPreferences: { preload: PRELOAD }
+    webPreferences: { preload: PRELOAD, autoplayPolicy: 'no-user-gesture-required' } // it plays the capture sound
   }))
-  if (style === 'edge') collapseToTab(w)
+  if (style === 'edge') {
+    collapseToTab(w)
+    // the tab sits over other apps' tab strips and title bars: clicks go through it until the pointer rests on it
+    w.setIgnoreMouseEvents(true, { forward: true })
+  }
   w.setAlwaysOnTop(true, 'screen-saver') // highest level: stays above other always-on-top windows
   w.setContentProtection(true) // left out of screenshots, so it needn't hide while capturing
   w.once('ready-to-show', () => config.widget.visible && w.showInactive())
-  load(w, 'widget', { style, order: config.widget.order.join(',') })
+  load(w, 'widget', { style, order: config.widget.order.join(','), keys: widgetKeys().map(([k, v]) => `${k}=${v}`).join(',') })
 }
 ipcMain.on('widget-order', (_e, order: unknown) => {
   config.widget.order = widgetOrder(order)
   saveConfig()
 })
 
+ipcMain.on('widget-solid', (_e, on: boolean) => widget?.setIgnoreMouseEvents(!on, { forward: true }))
 ipcMain.handle('widget-expand', (_e, open: boolean) => {
   if (!widget) return { up: false, left: false }
   if (config.widget.style === 'edge') {
-    if (open) widget.setBounds({ ...widgetPos, ...BAR })
-    else collapseToTab(widget)
+    if (open) {
+      widget.setIgnoreMouseEvents(false)
+      widget.setBounds({ ...widgetPos, ...BAR })
+    } else {
+      collapseToTab(widget)
+      widget.setIgnoreMouseEvents(true, { forward: true })
+    }
     return { up: false, left: false }
   }
   const { x, y } = widgetPos
@@ -478,13 +798,19 @@ function setWidgetVisible(v: boolean) {
 // Tray right-click: SnapMark's own menu window (the design), not a native Menu.
 // Opens above the tray icon, closes when it loses focus or an item is picked.
 let trayMenu: BrowserWindow | null = null
-const TRAY_MENU = { width: 316, height: 559 } // 300 x 543 menu + 8 px for its shadow
+const TRAY_MENU = { width: 316, height: 440 } // 300 px menu + 8 px around it for its shadow; the page reports its real height
 
 // Built once and kept hidden (a new window took about a second to load); each right-click only moves and shows it.
 let trayReady = false
 const trayData = () => ({
-  version: app.getVersion(), edit: keyName(config.edit), quick: keyName(config.quick),
-  widget: config.widget.visible, style: config.widget.style, login: (loginOn ??= startsAtLogin())
+  version: app.getVersion(), edit: shortKey(config.edit), quick: shortKey(config.quick), full: shortKey(config.full),
+  widget: config.widget.visible, paused: hotkeysPaused,
+  recent: recentCaptures(5).map((file) => ({ path: file, thumb: nativeImage.createFromPath(file).resize({ height: 96, quality: 'good' }).toDataURL() }))
+})
+ipcMain.on('tray-size', (e, h: number) => {
+  if (!trayMenu || trayMenu.webContents.id !== e.sender.id || !Number.isFinite(h)) return
+  TRAY_MENU.height = Math.min(800, Math.max(120, Math.ceil(h)))
+  if (trayMenu.isVisible()) placeTrayMenu(trayMenu)
 })
 function makeTrayMenu() {
   trayReady = false
@@ -506,13 +832,18 @@ function makeTrayMenu() {
   return m
 }
 
-function openTrayMenu() {
-  const m = trayMenu && !trayMenu.isDestroyed() ? trayMenu : makeTrayMenu()
-  const c = screen.getCursorScreenPoint()
+let trayAt = { x: 0, y: 0 }
+function placeTrayMenu(m: BrowserWindow) {
+  const c = trayAt
   const a = screen.getDisplayNearestPoint(c).workArea
   const x = Math.min(Math.max(c.x - TRAY_MENU.width + 8, a.x), a.x + a.width - TRAY_MENU.width)
   const y = c.y - TRAY_MENU.height >= a.y ? Math.min(c.y, a.y + a.height) - TRAY_MENU.height : Math.max(c.y, a.y)
   m.setBounds({ x, y, ...TRAY_MENU })
+}
+function openTrayMenu() {
+  const m = trayMenu && !trayMenu.isDestroyed() ? trayMenu : makeTrayMenu()
+  trayAt = screen.getCursorScreenPoint()
+  placeTrayMenu(m)
   const d = trayData()
   startData.set(m.webContents.id, d)
   m.webContents.send('tray-data', d) // hotkeys, widget or sign-in may have changed since it was built
@@ -561,10 +892,13 @@ $bmp = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.Soft
 $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
 $result = Await ($engine.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])
 $stream.Dispose()
-$result.Lines | % { $_.Text }
+if ($env:SNAPFORGE_OCR_WORDS) {
+  # one word per row: x y w h text; an empty row ends each line of text
+  $result.Lines | % { $_.Words | % { $r = $_.BoundingRect; "{0} {1} {2} {3} {4}" -f [int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height, $_.Text }; '' }
+} else { $result.Lines | % { $_.Text } }
 `
 
-function grabText(dataUrl: string): Promise<string> {
+function grabText(dataUrl: string, words = false): Promise<string> {
   const m = /^data:image\/png;base64,(.+)$/.exec(dataUrl)
   if (!m) return Promise.reject(new Error('Not an image'))
   const file = join(app.getPath('temp'), `snapforge-ocr-${process.pid}-${Date.now()}.png`)
@@ -575,11 +909,11 @@ function grabText(dataUrl: string): Promise<string> {
     execFile(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
-      { env: { ...process.env, SNAPFORGE_OCR: file }, windowsHide: true, timeout: 60000, maxBuffer: 8 * 1024 * 1024 },
+      { env: { ...process.env, SNAPFORGE_OCR: file, SNAPFORGE_OCR_WORDS: words ? '1' : '' }, windowsHide: true, timeout: 60000, maxBuffer: 8 * 1024 * 1024 },
       (err, stdout, stderr) => {
         fs.rmSync(file, { force: true })
         if (err) fail(new Error(stderr.trim().split('\n')[0] || err.message))
-        else done(stdout.replace(/\r/g, '').trim())
+        else done(words ? stdout.replace(/\r/g, '') : stdout.replace(/\r/g, '').trim())
       }
     )
   })
@@ -598,7 +932,7 @@ function recentCaptures(n: number) {
 
 function openLastCapture() {
   const [last] = recentCaptures(1)
-  if (!last) return notify('No captures yet. Take one first, or use "Open image in SnapForge".')
+  if (!last) return notify('No captures yet. Take one first, or open an image in SnapForge.')
   openInEditor(last)
 }
 
@@ -627,7 +961,10 @@ ipcMain.on('tray-menu', (_e, action: string, value?: unknown) => {
     close()
     // let the menu vanish before the screen is frozen for the capture
     setTimeout(() => (action === 'full' ? capture('edit', true) : capture(action)), 150)
-  } else if (action === 'widget') setWidgetVisible(value === true)
+  } else if (action === 'delay') (close(), captureLater('edit', typeof value === 'number' && [3, 5, 10].includes(value) ? value : 5))
+  else if (action === 'recent' && isCapture(value)) (close(), openInEditor(value))
+  else if (action === 'pause') setHotkeysPaused(value === true)
+  else if (action === 'widget') setWidgetVisible(value === true)
   else if (action === 'style' && isWidgetStyle(value)) {
     setWidgetStyle(value)
     setWidgetVisible(true)
@@ -644,12 +981,28 @@ ipcMain.on('tray-menu', (_e, action: string, value?: unknown) => {
 // ---------- IPC from views ----------
 
 ipcMain.handle('init', (e) => startData.get(e.sender.id))
+/** Windows' accent colour (#rrggbb), darkened until white text on it reads (4.5:1), for every view's --accent. */
+function accent() {
+  let hex = '#0067c0'
+  try {
+    hex = `#${systemPreferences.getAccentColor().slice(0, 6)}`
+  } catch { /* not available: the Windows 11 default blue */ }
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) hex = '#0067c0'
+  const lum = (h: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  for (let i = 0; i < 12 && 1.05 / (lum(hex) + 0.05) < 4.5; i++)
+    hex = `#${[1, 3, 5].map((j) => Math.round(parseInt(hex.slice(j, j + 2), 16) * 0.85).toString(16).padStart(2, '0')).join('')}`
+  return hex
+}
+ipcMain.on('accent', (e) => (e.returnValue = accent()))
 ipcMain.handle('choose-library', async () => {
   const r = await dialog.showOpenDialog(settings!, { title: 'Save captures to', defaultPath: LIBRARY, properties: ['openDirectory', 'createDirectory'] })
   if (r.canceled || !r.filePaths[0]) return null
   LIBRARY = config.library = r.filePaths[0]
   saveConfig()
-  return LIBRARY
+  return { library: LIBRARY, libraryLabel: folderLabel(LIBRARY) }
 })
 let editorClip: Electron.NativeImage | null = null // what an editor last copied: Ctrl+V then pastes its objects, not that picture
 ipcMain.handle('copy', (_e, dataUrl: string) => {
@@ -685,13 +1038,21 @@ ipcMain.handle('write-project', (e, path: string, json: string) => {
   if (allowedSavePath.get(e.sender.id) !== path || !/\.snapforge$/i.test(path)) throw new Error('Path was not chosen in the save dialog')
   JSON.parse(json) // only well-formed JSON reaches the disk
   fs.writeFileSync(path, json)
+  editorFile.set(e.sender.id, path) // Ctrl+S now saves here
 })
-ipcMain.handle('ocr', (_e, dataUrl: string) => grabText(dataUrl))
+// a confirm dialog with real verbs: true when the user picked `ok`
+ipcMain.handle('ask', async (e, o: { message: string; detail: string; ok: string }) => {
+  const win = BrowserWindow.fromWebContents(e.sender)!
+  const r = await dialog.showMessageBox(win, { type: 'question', message: String(o.message), detail: String(o.detail), buttons: [String(o.ok), 'Cancel'], defaultId: 0, cancelId: 1, noLink: true })
+  return r.response === 0
+})
+ipcMain.handle('ocr', (_e, dataUrl: string, words?: boolean) => grabText(dataUrl, words === true))
 ipcMain.handle('write-image', (e, path: string, dataUrl: string) => {
   if (allowedSavePath.get(e.sender.id) !== path) throw new Error('Path was not chosen in the save dialog')
   const m = /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(dataUrl)
   if (!m) throw new Error('Not an image')
   fs.writeFileSync(path, Buffer.from(m[2], 'base64'))
+  editorFile.set(e.sender.id, path)
 })
 // SnapForge's recent-captures strip
 ipcMain.handle('recent', () =>
@@ -705,24 +1066,56 @@ ipcMain.handle('capture-action', async (_e, file: unknown, action: unknown) => {
   if (action === 'folder') shell.showItemInFolder(file)
   else if (action === 'copy') return copyPng(nativeImage.createFromPath(file).toPNG())
   else if (action === 'window') openInEditor(file)
-  else if (action === 'delete') await shell.trashItem(file) // Recycle Bin, so it can be restored
+  else if (action === 'delete') {
+    await shell.trashItem(file) // Recycle Bin, so it can be restored
+    fs.rmSync(editsFile(file), { force: true })
+  }
 })
 ipcMain.handle('open-recent', (e, file: string) => {
   if (!isCapture(file)) throw new Error('Not a capture')
   const image = nativeImage.createFromPath(file)
   if (image.isEmpty()) throw new Error('Unreadable image')
-  const data = { dataUrl: image.toDataURL(), path: file }
+  const edits = readEdits(file)
+  const data = { dataUrl: edits?.image ?? image.toDataURL(), path: file, ops: edits?.ops, auto: true }
   startData.set(e.sender.id, data)
+  editorFile.set(e.sender.id, file)
+  allowedSavePath.delete(e.sender.id)
   return data
 })
-ipcMain.handle('save-settings', (_e, s: { edit: unknown; quick: unknown; login: unknown; widgetStyle: unknown }) => {
-  const parsed = parseConfig(JSON.stringify({ edit: s.edit, quick: s.quick, widget: { style: s.widgetStyle } }))
-  config = { ...config, edit: parsed.edit, quick: parsed.quick }
-  setWidgetStyle(parsed.widget.style)
-  saveConfig()
-  sendKeys()
-  setStartAtLogin(s.login === true)
-  settings?.close()
+// Settings apply at once (no Save button). Hotkeys come back with an error instead of being applied when they clash or are unsafe.
+ipcMain.handle('settings-set', (_e, key: string, value: unknown): string => {
+  if ((HOTKEYS as string[]).includes(key)) {
+    const k = value as Hotkey
+    if (!Array.isArray(k) || k.length !== 2 || !k.every(Number.isInteger)) return 'Not a key'
+    const problem = hotkeyProblem(k)
+    if (problem) return problem
+    const clash = HOTKEYS.find((o) => o !== key && (k[0] || k[1]) && config[o].join() === k.join())
+    if (clash) return `Already used by ${HOTKEY_LABEL[clash]}`
+    config[key as HotkeyName] = [k[0], k[1]]
+    saveConfig()
+    sendKeys()
+    widget?.webContents.send('widget-keys', Object.fromEntries(widgetKeys()))
+  } else if (key === 'capture') {
+    config.capture = parseConfig(JSON.stringify({ capture: { ...config.capture, ...(value as Partial<Capture>) } })).capture
+    saveConfig()
+  } else if (key === 'widgetStyle' && isWidgetStyle(value)) setWidgetStyle(value)
+  else if (key === 'login') setStartAtLogin(value === true)
+  else if (key === 'defaults') {
+    const d = parseConfig(null)
+    config = { ...config, edit: d.edit, quick: d.quick, full: d.full, capture: d.capture }
+    saveConfig()
+    sendKeys()
+    setWidgetStyle(d.widget.style)
+  }
+  return ''
+})
+ipcMain.handle('settings-data', () => settingsData())
+const widgetKeys = () => HOTKEYS.map((k) => [k, shortKey(config[k])] as [string, string])
+const HOTKEY_LABEL: Record<HotkeyName, string> = { edit: 'Capture & edit', quick: 'Capture & copy', full: 'Full screen' }
+// help buttons: only the fixed GitHub pages
+ipcMain.on('open-link', (_e, which: string) => {
+  const url = LINKS[which]?.()
+  if (url) shell.openExternal(url)
 })
 // Updates: latest GitHub release vs this build; "Update now" downloads its setup, checks the SHA-256 GitHub lists and runs it silently.
 type Release = { latest: string; newer: boolean; url?: string; size?: number; sha256?: string }
@@ -753,6 +1146,7 @@ async function installUpdate(progress: (pct: number) => void): Promise<string | 
   // trust boundary: run only our own release asset, and only with the hash GitHub published for it
   if (!u.url?.startsWith(`${RELEASES}/download/`) || !u.sha256 || !u.size) return (shell.openExternal(`${RELEASES}/latest`), 'Opened the download page')
   if (updating) return 'Already updating'
+  if (!(await settleEditors(u.latest))) return 'Update postponed – save your SnapForge work first'
   updating = true
   const file = join(app.getPath('temp'), `SnapMark-Setup-${u.latest.replace(/[^\w.-]/g, '')}.exe`)
   try {
@@ -782,6 +1176,27 @@ async function installUpdate(progress: (pct: number) => void): Promise<string | 
     return (e as Error).message
   }
 }
+/** Before SnapMark quits for an update: captures save themselves; other unsaved SnapForge windows ask first. False = don't update now. */
+async function settleEditors(version: string) {
+  const waitClean = (w: BrowserWindow, ms: number) =>
+    new Promise<void>((done) => {
+      const t0 = Date.now()
+      const check = () => (w.isDestroyed() || !dirty.get(w.webContents.id) || Date.now() - t0 > ms ? done() : setTimeout(check, 200))
+      check()
+    })
+  const open = editors().filter((w) => dirty.get(w.webContents.id))
+  for (const w of open.filter((w) => autoSaving.has(w.webContents.id))) (w.webContents.send('save-now'), await waitClean(w, 5000))
+  const manual = open.filter((w) => !w.isDestroyed() && !autoSaving.has(w.webContents.id) && dirty.get(w.webContents.id))
+  if (!manual.length) return true
+  const { response } = await dialog.showMessageBox({
+    type: 'warning', title: 'SnapMark', message: `Update to ${version}?`,
+    detail: `${manual.length} SnapForge window${manual.length > 1 ? 's have' : ' has'} unsaved changes. SnapMark restarts to update.`,
+    buttons: ['Save all and update', 'Update later'], defaultId: 0, cancelId: 1, noLink: true
+  })
+  if (response !== 0) return false
+  for (const w of manual) (w.show(), w.webContents.send('save-and-close'), await waitClean(w, 120000))
+  return manual.every((w) => w.isDestroyed() || !dirty.get(w.webContents.id))
+}
 ipcMain.handle('install-update', (e) => installUpdate((pct) => e.sender.isDestroyed() || e.sender.send('update-progress', pct)))
 // a quiet check soon after start: a Windows notification offers the update, a click installs it
 function offerUpdate() {
@@ -789,10 +1204,17 @@ function offerUpdate() {
   for (const f of fs.readdirSync(app.getPath('temp'))) if (/^SnapMark-Setup-.*\.exe$/.test(f)) try { fs.rmSync(join(app.getPath('temp'), f)) } catch { /* still in use: next start */ }
   checkRelease().then((r) => {
     if ('error' in r || !r.newer) return
-    const n = new Notification({ title: 'SnapMark', body: `Version ${r.latest} is available. Click to update now.` })
-    n.on('click', () => installUpdate(() => {}).then((err) => err && notify(err)))
-    n.show()
+    // the click opens Settings (Update now is there), it doesn't restart SnapMark on its own
+    notify(`Version ${r.latest} is available. Click to see what's new and update.`, 'SnapMark update', openSettings)
   })
+}
+
+// Pause hotkeys (tray): PrtSc goes back to Windows until it is switched off again
+let hotkeysPaused = false
+function setHotkeysPaused(on: boolean) {
+  hotkeysPaused = on
+  if (!settingsKeys) tell(on ? 'pause' : 'resume')
+  tray?.setToolTip(on ? 'SnapMark – hotkeys paused' : 'SnapMark')
 }
 
 ipcMain.on('widget', (_e, action: string) => {
@@ -827,6 +1249,7 @@ else {
   app.whenReady().then(() => {
     // no app menu: its hidden Edit accelerators (Ctrl+Z/C/V/A) took the keys before SnapForge saw them; text fields still get them natively
     Menu.setApplicationMenu(null)
+    nativeTheme.themeSource = 'system' // views follow Windows' light or dark mode
     tray = new Tray(resource('icon.ico'))
     tray.setToolTip('SnapMark')
     tray.on('click', () => capture('edit'))
@@ -840,6 +1263,7 @@ else {
     setInterval(() => !capturing && widget?.isVisible() && widget.moveTop(), 2000)
     setTimeout(prepareOverlays, 1500)
     setTimeout(() => trayMenu || makeTrayMenu(), 2000)
+    setTimeout(prepareEditor, 3000) // SnapForge opens at once after the first capture too
     if (app.isPackaged) setTimeout(offerUpdate, 10000)
     const file = editArg(process.argv)
     if (file) openInEditor(file)

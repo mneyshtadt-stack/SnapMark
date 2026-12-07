@@ -21,7 +21,7 @@ SnapMark Capture is used to acquire screen content and send it to SnapMark Edito
 - [AVAILABLE] Full Screen: capture the entire display (F or Enter in the capture overlay, or "Full screen" in the widget and tray menu).
 - [AVAILABLE] Region Capture: drag to select a rectangular screen area, with live width x height.
 - [AVAILABLE] Window Capture: click a window in the capture overlay to capture it. No outline or label is shown (2.9.0: the screen stays plain until you drag).
-- [PLANNED] Active Window: capture the currently active window with one hotkey.
+- [PARTIAL] Active Window: click any window in the overlay; a dedicated one-key active-window hotkey is planned. Full screen has its own hotkey (2.11.0, Shift+PrintScreen).
 - [PLANNED] Object Capture: select individual screen objects or interface elements.
 - [PLANNED] Menu Capture: capture application menus and drop-down menus.
 - [PLANNED] Scrolling Capture: capture content extending beyond the visible screen.
@@ -34,14 +34,14 @@ SnapMark Capture is used to acquire screen content and send it to SnapMark Edito
 1.2 Advanced capture controls
 - [AVAILABLE] All-in-One Capture: one capture overlay does region (drag), window (click) and full screen (F/Enter); Esc cancels. No bar, hint or prompt: the overlay is just a crosshair, and the region is captured the moment you release (2.9.0; the 2.7.0 bar was removed).
 - [PLANNED] Capture Presets: save frequently used capture configurations.
-- [PARTIAL] Custom Hotkeys: two remappable hotkeys (Capture + edit, Quick capture), even for keys other apps own such as PrintScreen. Hotkeys per preset are planned.
-- [PLANNED] Capture Delay: delay a capture to allow time to open menus or prepare the screen.
+- [AVAILABLE] Custom Hotkeys (2.11.0): three remappable hotkeys (Capture & edit, Capture & copy, Full screen), even for keys other apps own such as PrintScreen, with Win as a modifier, validation and a clash check. Hotkeys per preset are planned.
+- [AVAILABLE] Capture Delay (2.11.0): Capture in 5 seconds in the tray menu, or D in the overlay for 3 seconds; the tray tooltip counts down.
 - [PARTIAL] Exact Dimensions: the live width x height label shows the size while dragging; typing exact dimensions is planned.
 - [AVAILABLE] Window Detection: finds the window under the pointer (skipping SnapMark's own windows) and captures its bounds.
-- [PLANNED] Cursor Capture: include the mouse pointer in a screenshot.
+- [AVAILABLE] Cursor Capture (2.11.0): Settings, Include the mouse pointer.
 - [PLANNED] Cursor Editing: modify or remove a captured cursor later.
 - [PLANNED] Time-lapse Image Capture: automatically capture images at regular intervals.
-- [PLANNED] Capture Metadata: retain contextual information such as application or operating-system details.
+- [PARTIAL] Capture Metadata (2.11.0): the file name carries the date, time and app (SnapMark 2026-12-07 16.02.56 – Chrome.png); other metadata is planned.
 - [AVAILABLE] Multi-monitor and high-DPI: freezes all monitors; captures exact physical pixels at any display scaling.
 
 1.3 Specialized capture features
@@ -52,14 +52,16 @@ SnapMark Capture is used to acquire screen content and send it to SnapMark Edito
 
 1.4 Capture workflow and organization
 - [AVAILABLE] Open captures automatically in SnapMark Editor (Capture + edit).
-- [AVAILABLE] Floating widget in three styles (Button bar - the default since 2.6.2, with a tooltip on each button - Round button, Button bar auto-hide), always on top and always kept on screen. Choose the widget's default (2.10.0): drag its capture buttons (Region, Full screen, Quick capture, Open SnapForge) into any order; the leftmost is the default, shown as a wide blue button with its name, and a click on the Round button does it too. The order is saved.
+- [AVAILABLE] Floating widget in three styles (Button bar - the default since 2.6.2, with a tooltip on each button - Round button, Button bar auto-hide), always on top and always kept on screen. Choose the widget's default (2.10.0): drag its capture buttons (Capture & edit, Full screen, Capture & copy, Last capture; 2.11.0 names) into any order; the leftmost is the default, shown as a wide blue button with its name, and a click on the Round button does it too. The order is saved.
 - [AVAILABLE] Tray icon: left click captures; right click opens the SnapMark menu.
 - [AVAILABLE] Recent Captures Tray to access recent captures (strip at the bottom of SnapForge).
 - [PARTIAL] Save captures to the library: every capture is saved automatically to Pictures\SnapMark (a folder, not yet a browsable library).
-- [PLANNED] Repeat or recapture an image.
+- [AVAILABLE] Repeat a capture (2.11.0): R in the overlay captures the last region again; the widget has Last capture.
 - [PLANNED] Use capture presets for repeatable workflows.
 - [AVAILABLE] Keyboard shortcuts.
 - [AVAILABLE] Copy captures to the clipboard: every capture is copied the moment it is taken (2.5.4); Copy in the editor copies the annotated image.
+- [AVAILABLE] Floating thumbnail (2.11.0): after Capture & copy a thumbnail shows in the corner for 6 s: drag it into any app, or Edit, Copy, Pin, Show in folder. Settings chooses thumbnail, open SnapForge or copy only.
+- [AVAILABLE] Pin to screen (2.11.0): keep a capture above other windows; mouse wheel changes its opacity.
 - [PLANNED] Send captures to supported applications or destinations.
 
 Example workflow (once presets exist):
@@ -73,7 +75,8 @@ SnapForge is SnapMark's editor: the workspace for annotating, editing, enhancing
 
 SNAPFORGE AT A GLANCE (version 2.4.0)
 Open it: Capture + edit (PrintScreen), the widget's SnapForge button, the tray menu (Open last capture / Open image in SnapForge), the recent-captures strip, SnapMark.exe --edit <image>, or drop an image file on the picture (opens in a new SnapForge window).
-Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, ellipse, line, solid fill), Stamp (K), Highlight (H), Blur (B), Step (S), Pen (P), Magnify (M), Spotlight (L), Crop (X), Grab text (G).
+Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, ellipse, line, solid fill), Stamp (K), Highlight (H), Redact (B), Step (S), Pen (P), Magnify (M), Spotlight (L), Crop (X), Grab text (G), Color picker (I), Measure (U).
+Saving (2.11.0): edits to a capture save by themselves and stay editable when you reopen it; other files use Save (Ctrl+S, over the file) and Save as (Ctrl+Shift+S); closing with unsaved changes asks Save / Don't save / Cancel. Header: Pin to screen, Drag (into a chat, mail or folder), Copy image.
 Objects: click to select, drag to move, Delete to remove, double-click text or a callout to edit it, restyle from the properties panel.
 Properties panel: quick styles as picture tiles (Shape: boxes, rounded boxes, ellipses, solid black/white; Text: colours with white outline and shadow, small and large; Callout: solid or white bubbles, with or without shadow; other tools: 12 colour presets), 10 colours plus a colour picker, size 1-30, opacity 10-100%, shape type (box, rounded box, ellipse, line) and fill, line style (solid, dashed, dotted), arrowheads (one end or both), step numbering (1 2 3, A B C, a b c, I II III), stamp symbol, magnification. Tool settings are remembered between sessions.
 Keys: Ctrl+Z undo, Ctrl+Y redo, Ctrl+C copy (the selected objects, or the whole image), Ctrl+S save as PNG/JPG/WebP/.snapforge, Ctrl+V pastes a picture copied in another app (Ctrl+Z undoes it), Ctrl+wheel or Ctrl+plus/minus zoom, Ctrl+0 fit, Ctrl+1 actual size, Esc deselect.
@@ -83,7 +86,7 @@ New tools: Magnify (M), Spotlight (L), Grab text (G, OCR copied to the clipboard
 Image panel: rotate 90, flip, resize, brightness and contrast (live preview, Apply), border, drop shadow, grab text from the whole image (these merge annotations into the image).
 Crop tool (X): crop to an area, or Cut out a vertical or horizontal strip (the two sides join up).
 Files: save as .snapforge to keep annotations editable; open it from the tray menu, the recent strip or SnapMark.exe --edit.
-Next on the roadmap: grouping, align tools, custom quick styles, edge effects and torn edges, eraser, Smart Redact, combine images, library.
+Next on the roadmap: scrolling capture, grouping, align tools, custom quick styles, edge effects and torn edges, eraser, combine images, library.
 
 2.1 Annotation and markup tools
 
@@ -130,7 +133,7 @@ MAGNIFY
 
 OTHER ANNOTATION CAPABILITIES
 - [AVAILABLE] Text boxes (typed in place).
-- [AVAILABLE] Blur annotations (pixelate).
+- [AVAILABLE] Redact annotations (2.11.0): Solid box (safe for text), Pixelate (blocks grow with the area) or Blur.
 - [AVAILABLE] Spotlight effects (Spotlight tool).
 - [AVAILABLE] Custom colors (swatches and color picker) and transparency (Opacity).
 - [AVAILABLE] Line thickness (size 1-30) and line styles (solid, dashed, dotted).
@@ -163,12 +166,12 @@ EDIT TEXT
 - Results will depend on recognition quality, background complexity, and formatting.
 
 SMART REDACT
-- [PLANNED] Identify potentially sensitive information and help conceal it.
-- [PLANNED] Apply redaction to detected text or selected areas.
-- [PLANNED] Review, select, or remove individual redactions.
+- [AVAILABLE] Identify potentially sensitive information and help conceal it (2.11.0): Redact private details finds emails, phone numbers, IP addresses, card numbers and keys with OCR.
+- [AVAILABLE] Apply redaction to detected text or selected areas (2.11.0): Redact tool with Solid (default), Pixelate or Blur.
+- [AVAILABLE] Review, select, or remove individual redactions: each is an object you can select, move or delete (Undo in the toast).
 - [PLANNED] Redact matching information.
 - Useful for hiding account details, names, identifiers, and confidential information.
-- Always inspect the final image to confirm that sensitive information is actually concealed. (Today: use the Blur tool and check the result.)
+- Always inspect the final image to confirm that sensitive information is actually concealed. (Use the Redact tool with Solid, or Redact private details, and check the result.)
 
 EDIT CURSOR
 - [PLANNED] Modify, remove, move or resize a captured cursor (needs Cursor Capture first).
@@ -192,7 +195,10 @@ Smart Move, Simplify, OCR, and Edit Text are intelligent image-processing featur
 - [PLANNED] Canvas Snapping: align objects and annotations to the canvas.
 
 2.4 Image effects and visual enhancement
-- [AVAILABLE] Blur: blur (pixelate) selected areas to hide or de-emphasize information.
+- [AVAILABLE] Redact: hide selected areas with a solid box, pixelation or a real blur.
+- [AVAILABLE] Color picker (I, 2.11.0): copies a pixel's colour as #RRGGBB and uses it for drawing.
+- [AVAILABLE] Measure (U, 2.11.0): pixel distance and width x height, Shift keeps it straight.
+- [AVAILABLE] Beautify (2.11.0): padding, gradient or solid background, rounded corners, shadow, Auto/16:9/1:1.
 - [AVAILABLE] Spotlight: emphasize a selected region while dimming surrounding content.
 - [AVAILABLE] Magnification: enlarge a specific image section.
 - [AVAILABLE] Borders: add a solid border in any colour and size.
@@ -352,7 +358,7 @@ Suggested development priorities for production engineering, manufacturing, test
 VERY HIGH PRIORITY
 - Step Capture: document test procedures and production workflows. [PLANNED]
 - Arrows and Callouts: identify components, connectors, and test points. [Arrows AVAILABLE, Callouts PLANNED]
-- Smart Redact: hide serial numbers, customer data, and confidential information. [PLANNED; Blur AVAILABLE meanwhile]
+- Smart Redact: hide serial numbers, customer data, and confidential information. [AVAILABLE 2.11.0: Redact private details]
 - Combine Images: compare test results, PCB revisions, and product versions. [PLANNED]
 - Templates: create standardized work instructions. [PLANNED]
 

@@ -1,75 +1,76 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import type { WidgetStyle } from '../../../shared/keys'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import Logo from '../Logo'
+import { Icon, ICONS, Switch } from '../ui'
 
-type Data = { version: string; edit: string; quick: string; widget: boolean; style: WidgetStyle; login: boolean }
+type Data = { version: string; edit: string; quick: string; full: string; widget: boolean; paused: boolean; recent: { path: string; thumb: string }[] }
 
-const ITEM = 'flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left hover:bg-[#eef1f5] focus-visible:bg-[#eef1f5] focus-visible:outline-none'
-const KBD = "font-['Cascadia_Mono',Consolas,monospace] text-[12px] text-[#57606a]"
-const Sep = () => <div className="mx-1 my-1 h-px bg-[#eceef1]" />
-const short = (k: string) => k.replace('PrintScreen', 'PrtSc')
+const ITEM = 'flex h-9 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-fg hover:bg-hover focus-visible:bg-hover focus-visible:outline-none'
+const KBD = 'font-mono text-xs text-fg-2'
+const Sep = () => <div role="separator" className="mx-1 my-1 h-px bg-line" />
 
-function Icon({ d, color = '#57606a' }: { d: ReactNode; color?: string }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="h-4 w-4 shrink-0" fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-      {d}
-    </svg>
-  )
-}
-
-function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={() => onChange(!on)}
-      className={`flex h-5 w-9 shrink-0 cursor-pointer rounded-full p-0.5 ${on ? 'justify-end bg-[#1f6feb]' : 'justify-start bg-[#8b949e]'}`}
-    >
-      <span className="h-4 w-4 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,.3)]" />
-    </button>
-  )
-}
-
-/** The tray icon's right-click menu (its own window; main closes it when it loses focus). */
+/** The tray icon's right-click menu (its own window; main closes it when it loses focus). ↑/↓ move, Enter picks, Esc closes. */
 export default function TrayMenu() {
   const [d, setD] = useState<Data>()
   const [upd, setUpd] = useState<{ text: string; newer?: boolean; busy?: boolean }>()
+  const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     window.snap.init().then(setD)
     window.snap.onTrayData((nd) => (setD(nd as Data), setUpd(undefined))) // the window is reused: fresh data on every open
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && window.snap.trayMenu('close')
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
+  }, [])
+  // main sizes the window to the menu
+  useLayoutEffect(() => {
+    if (box.current) window.snap.traySize(box.current.getBoundingClientRect().height + 16)
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return window.snap.trayMenu('close')
+      const items = [...(box.current?.querySelectorAll<HTMLElement>('[data-item]') ?? [])]
+      const i = items.indexOf(document.activeElement as HTMLElement)
+      const go = (n: number) => (e.preventDefault(), items[(n + items.length) % items.length]?.focus())
+      if (e.key === 'ArrowDown') go(i + 1)
+      else if (e.key === 'ArrowUp') go(i < 0 ? items.length - 1 : i - 1)
+      else if (e.key === 'Home') go(0)
+      else if (e.key === 'End') go(items.length - 1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [])
   if (!d) return null
   const send = window.snap.trayMenu
 
   const check = async () => {
-    setUpd({ text: 'Checking…', busy: true })
+    setUpd({ text: 'Checking for updates…', busy: true })
     const r = await window.snap.checkUpdate()
-    setUpd(r.error ? { text: r.error } : r.newer ? { text: `${r.latest} is available`, newer: true } : { text: `Up to date (${d.version})` })
+    setUpd(r.error ? { text: "Couldn't check for updates" } : r.newer ? { text: `Version ${r.latest} is available`, newer: true } : { text: 'SnapMark is up to date' })
   }
   const install = async () => {
     setUpd({ text: 'Downloading…', newer: true, busy: true })
-    window.snap.onUpdateProgress((pct) => setUpd({ text: pct < 100 ? `Downloading ${pct}%…` : 'Installing…', newer: true, busy: true }))
+    window.snap.onUpdateProgress((pct) => setUpd({ text: pct < 100 ? `Downloading… ${pct}%` : 'Installing – SnapMark will restart', newer: true, busy: true }))
     const err = await window.snap.installUpdate()
     if (err) setUpd({ text: err, newer: true })
   }
+  const item = (label: ReactNode, icon: ReactNode, onClick: () => void, key?: string, strong = false) => (
+    <button data-item role="menuitem" className={ITEM} onClick={onClick}>
+      <span className={strong ? 'text-accent-fg' : 'text-fg-2'}><Icon d={icon} /></span>
+      <span className={`flex-1 ${strong ? 'font-semibold' : ''}`}>{label}</span>
+      {key && key !== 'Not set' && <kbd className={KBD}>{key}</kbd>}
+    </button>
+  )
 
   return (
     // bottom-aligned: the window opens above the tray icon; p-2 leaves room for the shadow
-    <div className="flex h-full flex-col justify-end p-2 font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13.5px] text-[#1b1f24] select-none">
-      <div className="flex w-[300px] flex-col rounded-[10px] border border-[#d0d4da] bg-white p-1.5 shadow-[0_6px_16px_rgba(16,24,40,.22)]">
-        <div className="flex items-center gap-2.5 px-2.5 pt-2 pb-2.5">
+    <div className="flex h-full flex-col justify-end p-2 text-sm text-fg select-none">
+      <div ref={box} role="menu" aria-label="SnapMark" className="flex w-[300px] flex-col rounded-xl border border-line-strong bg-surface p-1 shadow-[0_8px_24px_rgba(0,0,0,.24)]">
+        <div className="flex items-center gap-3 px-3 pt-2 pb-2">
           <Logo className="h-7 w-7 shrink-0" />
-          <div className="flex flex-1 flex-col">
+          <div className="flex min-w-0 flex-1 flex-col">
             <span className="font-semibold">SnapMark</span>
-            <span className="text-[12px] text-[#57606a]">{upd?.text ?? `Version ${d.version}`}</span>
+            <span className="truncate text-xs text-fg-2" role="status">{upd?.text ?? `Version ${d.version}`}</span>
           </div>
           {/* the install runs in the main process, so it carries on if the menu closes */}
           <button
-            className="cursor-pointer whitespace-nowrap rounded px-1.5 py-1 text-[12px] font-semibold text-[#1f6feb] hover:bg-[#eef4ff] disabled:cursor-default disabled:text-[#8c959f] disabled:hover:bg-transparent"
+            data-item
+            className="h-8 cursor-pointer rounded-lg px-2 text-xs font-semibold whitespace-nowrap text-accent-fg hover:bg-hover disabled:cursor-default disabled:text-fg-3 disabled:hover:bg-transparent"
             disabled={upd?.busy}
             onClick={upd?.newer ? install : check}
           >
@@ -77,76 +78,39 @@ export default function TrayMenu() {
           </button>
         </div>
         <Sep />
-
-        <button className={ITEM} onClick={() => send('edit')}>
-          <Icon color="#1f6feb" d={<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" />} />
-          <span className="flex-1 font-semibold">Capture + edit in SnapForge</span>
-          <kbd className={KBD}>{short(d.edit)}</kbd>
-        </button>
-        <button className={ITEM} onClick={() => send('quick')}>
-          <Icon d={<><rect x="4" y="3" width="9" height="11" rx="1.5" /><path d="M6 1.5h5" /></>} />
-          <span className="flex-1">Quick capture to clipboard</span>
-          <kbd className={KBD}>{short(d.quick)}</kbd>
-        </button>
-        <button className={ITEM} onClick={() => send('full')}>
-          <Icon d={<><rect x="1.5" y="2.5" width="13" height="9" rx="1" /><path d="M5.5 14h5M8 11.5V14" /></>} />
-          <span className="flex-1">Full screen</span>
-        </button>
+        {item('Capture & edit', ICONS.region, () => send('edit'), d.edit, true)}
+        {item('Capture & copy', ICONS.copy, () => send('quick'), d.quick)}
+        {item('Full screen', ICONS.full, () => send('full'), d.full)}
+        {item('Capture in 5 seconds', ICONS.timer, () => send('delay', 5))}
+        {d.recent.length > 0 && (
+          <>
+            <Sep />
+            <div className="px-3 pt-1 pb-1 text-xs text-fg-2">Recent captures</div>
+            <div className="flex gap-1.5 px-2 pb-1.5">
+              {d.recent.map((r) => (
+                <button key={r.path} data-item title={r.path.split(/[\\/]/).pop()} onClick={() => send('recent', r.path)}
+                  className="h-12 min-w-0 flex-1 cursor-pointer overflow-hidden rounded-lg border border-line hover:border-accent focus-visible:border-accent">
+                  <img src={r.thumb} alt="" className="h-full w-full object-cover" />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <Sep />
-
-        <button className={ITEM} onClick={() => send('editor-last')}>
-          <Icon d={<><path d="M10.5 2.5l3 3L6 13H3v-3z" /><path d="M9 4l3 3" /></>} />
-          <span className="flex-1">Open last capture in SnapForge</span>
-        </button>
-        <button className={ITEM} onClick={() => send('editor-open')}>
-          <Icon d={<><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><circle cx="5.5" cy="6" r="1.2" /><path d="M14.5 11l-4-4-6 6.5" /></>} />
-          <span className="flex-1">Open image in SnapForge…</span>
-        </button>
+        {item('Open image in SnapForge…', ICONS.image, () => send('editor-open'))}
+        {item('Open captures folder', ICONS.folder, () => send('library'))}
+        {item('Settings…', ICONS.settings, () => send('settings'))}
         <Sep />
-
-        <div className="flex h-9 items-center gap-2.5 px-2.5">
+        <div className="flex h-9 items-center gap-3 px-3">
           <span className="flex-1">Floating widget</span>
-          <Switch on={d.widget} label="Show floating widget" onChange={(v) => (setD({ ...d, widget: v }), send('widget', v))} />
+          <Switch size="sm" on={d.widget} label="Show the floating widget" onChange={(v) => (setD({ ...d, widget: v }), send('widget', v))} />
         </div>
-        <div role="group" aria-label="Widget style" className="mx-2.5 mt-0.5 mb-1.5 grid grid-cols-3 gap-1 rounded-lg bg-[#f0f2f5] p-[3px]">
-          {([['bar', 'Bar'], ['round', 'Round'], ['edge', 'Auto-hide']] as const).map(([id, label]) => {
-            const on = d.style === id
-            return (
-              <button
-                key={id}
-                aria-pressed={on}
-                onClick={() => (setD({ ...d, style: id, widget: true }), send('style', id))}
-                className={`h-[30px] cursor-pointer rounded-md text-[12.5px] ${on ? 'bg-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,.15)]' : 'hover:bg-[#e3e7ed]'}`}
-              >
-                {label}
-              </button>
-            )
-          })}
-        </div>
-        <button className={ITEM} onClick={() => send('reset')}>
-          <Icon d={<><circle cx="8" cy="8" r="2.5" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" /></>} />
-          <span className="flex-1">Bring widget back to screen</span>
-        </button>
-        <Sep />
-
-        <button className={ITEM} onClick={() => send('library')}>
-          <Icon d={<path d="M1.5 4.5v8h13v-7H8L6.5 3.5h-5z" />} />
-          <span className="flex-1">Open captures folder</span>
-        </button>
-        <button className={ITEM} onClick={() => send('settings')}>
-          <Icon d={<><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></>} />
-          <span className="flex-1">Settings…</span>
-        </button>
-        <div className="flex h-9 items-center gap-2.5 px-2.5">
-          <span className="flex-1">Start at sign-in</span>
-          <Switch on={d.login} label="Start SnapMark at sign-in" onChange={(v) => (setD({ ...d, login: v }), send('login', v))} />
+        <div className="flex h-9 items-center gap-3 px-3">
+          <span className="flex-1">Pause hotkeys</span>
+          <Switch size="sm" on={d.paused} label="Pause hotkeys" onChange={(v) => (setD({ ...d, paused: v }), send('pause', v))} />
         </div>
         <Sep />
-
-        <button className={`${ITEM} text-[#b42318]`} onClick={() => send('quit')}>
-          <Icon color="currentColor" d={<><path d="M8 1.5v6" /><path d="M4.5 3.8a5.5 5.5 0 1 0 7 0" /></>} />
-          <span className="flex-1">Quit SnapMark</span>
-        </button>
+        {item('Quit SnapMark', ICONS.quit, () => send('quit'))}
       </div>
     </div>
   )

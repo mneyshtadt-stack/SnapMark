@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  arrange, box, canRotate, CSHAPES, dashable, drawOp, FONTS, frame, ink, moveOp, nextStep, opFont, render, resizeBy, sanitizeOps, shadowable, sized, textSize, topHit,
-  type Align, type Box, type CShape, type Dash, type Fx, type Kind, type Op, type Seq
+  arrange, box, canRotate, CSHAPES, dashable, drawOp, FONTS, frame, ink, moveOp, nextStep, opFont, REDACTS, render, resizeBy, sanitizeOps, shadowable, sized, textSize, topHit,
+  type Align, type Box, type CShape, type Dash, type Fx, type Kind, type Op, type Redact, type Seq
 } from './render'
 import Logo from '../Logo'
-import { adjust, adjustFilter, border, crop, cutOut, flatten, flip, resize, rotate90, shadow } from './image'
+import { adjust, adjustFilter, BACKDROPS, beautify, border, crop, cutOut, flatten, flip, resize, rotate90, shadow, type Beautify } from './image'
 
 // SnapForge: SnapMark's editor. Annotations stay editable objects until an image operation merges them in;
 // a .snapforge project keeps them editable on disk.
 type Tool =
   | 'select' | 'arrow' | 'text' | 'callout' | 'shape' | 'stamp' | 'highlight' | 'blur' | 'step' | 'pen'
-  | 'magnify' | 'spotlight' | 'crop' | 'ocr'
+  | 'magnify' | 'spotlight' | 'crop' | 'ocr' | 'pick' | 'measure'
 type Shape = 'rect' | 'round' | 'ellipse' | 'line'
 type Style = {
   color: string; width: number; opacity: number; fill: boolean; dash: Dash; heads: 'end' | 'both'; seq: Seq; fx: Fx; hollow: boolean
@@ -18,13 +18,14 @@ type Style = {
   shadow: boolean; s0: number; s1: number; curve: boolean
   font: string; bold: boolean; italic: boolean; under: boolean; align: Align | ''; bg: string; line: string; tc: string; pad: number // pad < 0: default
   cshape: CShape // callout bubble shape
+  redact: Redact // Redact tool: solid box (default, safe), pixelate or blur
 }
 type Cut = 'crop' | 'cols' | 'rows' // crop tool: keep an area, or cut out a vertical / horizontal strip
 type Snapshot = { base: HTMLCanvasElement; ops: Op[] }
 type TextEdit = { x: number; y: number; value: string; tip?: number[]; replace?: number }
 type Recent = { path: string; thumb: string }
 type MenuItem = [label: string, run: () => void, disabled?: boolean, keys?: string] | null // null = separator
-type Start = { dataUrl: string; path: string; ops?: unknown }
+type Start = { dataUrl: string; path: string; ops?: unknown; auto?: boolean }
 type Drag =
   | { mode: 'move'; x0: number; y0: number; start: Snapshot; moved: boolean }
   | { mode: 'resize'; handle: string; x0: number; y0: number; start: Snapshot; orig: Op; frame: Box; moved: boolean }
@@ -45,16 +46,18 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'step', label: 'Step', key: 'S', icon: I(<><circle cx="10" cy="10" r="7" /><path d="M9 7.5l1.5-1v7" /></>) },
   { id: 'pen', label: 'Pen', key: 'P', icon: I(<path d="M3 15c3-1 3-6 6-6s2 5 5 5 3-4 3-4" />) },
   { id: 'highlight', label: 'Highlight', key: 'H', icon: I(<><path d="M12.5 3l4.5 4.5-6.5 6.5-4.5-4.5z" /><path d="M6 9.5L3 16.5h5l2-2" /></>) },
-  { id: 'blur', label: 'Blur', key: 'B', icon: I(<><rect x="3" y="3" width="14" height="14" rx="1.5" /><path d="M3 8h14M3 12.5h14M8 3v14M12.5 3v14" /></>) },
+  { id: 'blur', label: 'Redact', key: 'B', icon: I(<><rect x="3" y="5" width="14" height="10" rx="1.5" /><path d="M6 8.5h8M6 11.5h5" strokeWidth="2.6" /></>) },
   { id: 'magnify', label: 'Magnify', key: 'M', icon: I(<><circle cx="8.5" cy="8.5" r="5.5" /><path d="M12.5 12.5L17 17M6.5 8.5h4M8.5 6.5v4" /></>) },
   { id: 'spotlight', label: 'Spotlight', key: 'L', icon: I(<><rect x="2.5" y="2.5" width="15" height="15" rx="1.5" strokeDasharray="2 2" /><rect x="6.5" y="6.5" width="7" height="7" rx="1" /></>) },
   { id: 'crop', label: 'Crop', key: 'X', icon: I(<path d="M5.5 2v12.5H18M2 5.5h12.5V18" />) },
-  { id: 'ocr', label: 'Grab text', key: 'G', icon: I(<><path d="M2.5 6V3.5H5M15 3.5h2.5V6M17.5 14v2.5H15M5 16.5H2.5V14" /><path d="M7 7h6M10 7v6.5" /></>) }
+  { id: 'ocr', label: 'Grab text', key: 'G', icon: I(<><path d="M2.5 6V3.5H5M15 3.5h2.5V6M17.5 14v2.5H15M5 16.5H2.5V14" /><path d="M7 7h6M10 7v6.5" /></>) },
+  { id: 'pick', label: 'Color picker', key: 'I', icon: I(<><path d="M12.5 3.5l4 4-1.5 1.5-4-4z" /><path d="M11.5 6.5l-7 7-1 3 3-1 7-7" /></>) },
+  { id: 'measure', label: 'Measure', key: 'U', icon: I(<><path d="M3 13.5L13.5 3l3.5 3.5L6.5 17z" /><path d="M6 10.5l1.5 1.5M8.5 8l1.5 1.5M11 5.5l1.5 1.5" /></>) }
 ]
 // rail groups: pick | draw | hide or emphasize | edit (a line between groups)
 const GROUP: Record<Tool, number> = {
   select: 0, arrow: 1, text: 1, callout: 1, shape: 1, stamp: 1, step: 1, pen: 1,
-  highlight: 2, blur: 2, magnify: 2, spotlight: 2, crop: 3, ocr: 3
+  highlight: 2, blur: 2, magnify: 2, spotlight: 2, crop: 3, ocr: 3, pick: 3, measure: 3
 }
 // one line under the tool name in the panel
 const TIPS: Record<Tool, string> = {
@@ -67,24 +70,26 @@ const TIPS: Record<Tool, string> = {
   step: 'Click to number the steps 1, 2, 3…',
   pen: 'Draw freehand.',
   highlight: 'Drag over text to mark it.',
-  blur: 'Drag over private details to hide them.',
+  blur: 'Drag over private details to hide them. Solid is the safe choice for text.',
   magnify: 'Drag to enlarge an area.',
   spotlight: 'Drag to keep an area bright and dim the rest.',
   crop: 'Drag the area to keep.',
-  ocr: 'Drag around text to copy it as text. A click reads the whole image.'
+  ocr: 'Drag around text to copy it as text. A click reads the whole image.',
+  pick: 'Click a pixel to copy its colour and use it for drawing.',
+  measure: 'Drag to measure a distance in pixels. Nothing is drawn on the picture.'
 }
 // the toolbar order before 2.8.0: a saved copy of it is dropped, so the rail shows the new groups
 const OLD_ORDER = 'select,arrow,text,callout,shape,stamp,highlight,blur,step,pen,magnify,spotlight,crop,ocr'
-/** "16:02", "Yesterday" or "5.12" for capture_YYYYMMDD_HHMMSS.png, else the file name. */
+/** "16:02", "Yesterday" or "5.12" for a capture's file name (capture_YYYYMMDD_HHMMSS or SnapMark YYYY-MM-DD HH.MM.SS), else the file name. */
 export function captureLabel(path: string, now = new Date()) {
-  const m = /capture_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/.exec(path)
+  const m = /capture_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/.exec(path) ?? /SnapMark (\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})/.exec(path)
   if (!m) return basename(path)
   const d = new Date(+m[1], +m[2] - 1, +m[3])
   const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - d.getTime()) / 864e5)
   return days === 0 ? `${m[4]}:${m[5]}` : days === 1 ? 'Yesterday' : `${+m[3]}.${+m[2]}`
 }
 const SHAPES: [Shape, string][] = [['rect', 'Box'], ['round', 'Rounded'], ['ellipse', 'Ellipse'], ['line', 'Line']]
-/** The op fields a shape choice sets: a rounded box is a rect with round corners. */
+/** The op fields a shape choice sets: a rounded-sm box is a rect with round corners. */
 const shapeOp = (s: Shape) => ({ kind: (s === 'round' ? 'rect' : s) as Kind, round: s === 'round' })
 // Text tool quick styles: [colour, effect], each in a small and a large size
 const TEXT_QUICK: [string, Fx][] = [['#e5322d', 'both'], ['#7048e8', 'both'], ['#2f9e44', 'both'], ['#f08c00', 'both'], ['#1b1f24', 'both'], ['#57606a', 'outline'], ['#1b1f24', 'none'], ['#868e96', 'shadow']]
@@ -124,7 +129,37 @@ const HEADS: [Style['heads'], string][] = [['end', 'One end'], ['both', 'Both en
 const SEQS: [Seq, string][] = [['num', '1 2 3'], ['upper', 'A B C'], ['lower', 'a b c'], ['roman', 'I II III']]
 const DEFAULT_STYLE: Style = {
   color: '#e5322d', width: 4, opacity: 1, fill: false, dash: 'solid', heads: 'end', seq: 'num', fx: 'none', hollow: false,
-  shadow: false, s0: 1, s1: 1, curve: false, font: 'Arial', bold: true, italic: false, under: false, align: '', bg: '', line: '', tc: '', pad: -1, cshape: 'round'
+  shadow: false, s0: 1, s1: 1, curve: false, font: 'Arial', bold: true, italic: false, under: false, align: '', bg: '', line: '', tc: '', pad: -1, cshape: 'round',
+  redact: 'solid'
+}
+const REDACT_NAMES: [Redact, string][] = [['solid', 'Solid'], ['pixel', 'Pixelate'], ['blur', 'Blur']]
+// Redact text: what OCR words to hide
+const SECRETS: [string, RegExp][] = [
+  ['email', /[\w.+-]+@[\w-]+(\.[\w-]+)+/g],
+  ['phone', /\+?\d[\d ().-]{6,}\d/g],
+  ['IP address', /\b\d{1,3}(\.\d{1,3}){3}\b/g],
+  ['card number', /\b(\d{4}[ -]?){3}\d{4}\b/g],
+  ['key or token', /\b[A-Za-z0-9_\-]{24,}\b/g]
+]
+/** Word boxes from OCR rows ("x y w h text", an empty row after each line) whose text matches SECRETS, merged per match. */
+export function secretBoxes(ocr: string): Box[] {
+  const out: Box[] = []
+  for (const block of ocr.split(/\n\s*\n/)) {
+    const words = block.split('\n').map((l) => /^(-?\d+) (-?\d+) (\d+) (\d+) (.*)$/.exec(l.trim())).filter((m): m is RegExpExecArray => !!m)
+      .map((m) => ({ x: +m[1], y: +m[2], w: +m[3], h: +m[4], text: m[5] }))
+    let line = ''
+    const at: number[] = []
+    for (const w of words) (at.push(line.length), (line += w.text + ' '))
+    for (const [, re] of SECRETS)
+      for (const m of line.matchAll(re)) {
+        const hit = words.filter((_, i) => at[i] < m.index! + m[0].length && at[i] + words[i].text.length > m.index!)
+        if (!hit.length) continue
+        const x0 = Math.min(...hit.map((w) => w.x)) - 2
+        const y0 = Math.min(...hit.map((w) => w.y)) - 2
+        out.push([x0, y0, Math.max(...hit.map((w) => w.x + w.w)) + 2 - x0, Math.max(...hit.map((w) => w.y + w.h)) + 2 - y0])
+      }
+  }
+  return out
 }
 // callout shape picker: id, name, a small picture of the bubble and its pointer
 const CALLOUT_SHAPES: [CShape, string, ReactNode][] = [
@@ -178,6 +213,7 @@ function savedSettings() {
   for (const c of ['bg', 'line', 'tc'] as const) if (style[c] && !HEX.test(style[c])) style[c] = ''
   style.pad = style.pad < 0 ? -1 : Math.min(1.5, style.pad)
   if (!CSHAPES.includes(style.cshape)) style.cshape = 'round'
+  if (!REDACTS.includes(style.redact)) style.redact = 'solid'
   const shape = SHAPES.find(([id]) => id === s.shape)?.[0] ?? 'rect'
   const stamp = STAMPS.find((x) => x === s.stamp) ?? '✔'
   // toolbar order the user dragged; unknown ids dropped, tools added later go at the end
@@ -189,7 +225,7 @@ function savedSettings() {
 
 const NAMES: Record<Kind, string> = {
   arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line', pen: 'Pen', text: 'Text', highlight: 'Highlight',
-  blur: 'Blur', step: 'Step', callout: 'Callout', stamp: 'Stamp', magnify: 'Magnify', spotlight: 'Spotlight'
+  blur: 'Redaction', step: 'Step', callout: 'Callout', stamp: 'Stamp', magnify: 'Magnify', spotlight: 'Spotlight'
 }
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 const CURSOR: Record<string, string> = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' }
@@ -197,6 +233,13 @@ const CLIP_KEY = 'snapforge-clipboard' // shared by every SnapForge window
 const isShape = (o: Op) => o.kind === 'rect' || o.kind === 'ellipse' || o.kind === 'line'
 
 const basename = (p: string) => p.split(/[\\/]/).pop() ?? p
+/** "Pictures\SnapMark" rather than the whole path. */
+const folderOf = (p: string) => {
+  const dir = p.replace(/[\\/][^\\/]*$/, '')
+  const m = /[\\/](Pictures|Desktop|Documents|Downloads|OneDrive[^\\/]*)([\\/].*)?$/i.exec(dir)
+  return m ? `${m[1]}${m[2] ?? ''}` : dir
+}
+const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 function toCanvas(src: CanvasImageSource, w: number, h: number) {
   const c = document.createElement('canvas')
@@ -216,13 +259,14 @@ function handleStyle(h: string): React.CSSProperties {
   }
 }
 
-const H3 = 'mb-2 text-[11.5px] font-semibold uppercase tracking-[.06em] text-[#57606a]'
-const LABEL = 'mb-1.5 text-[12.5px] text-[#57606a]'
-const ICON_BTN = 'grid h-9 w-9 place-items-center rounded-lg text-[#3d444d] hover:bg-[#eef1f5] disabled:text-[#a5adb6] disabled:hover:bg-transparent'
-const BTN = 'flex h-8 items-center justify-center gap-1.5 rounded-md border border-[#c4c9d0] bg-white px-3 text-[13px] hover:bg-[#f3f4f6] disabled:opacity-40 disabled:hover:bg-white'
-const SMALL = 'flex h-8 items-center justify-center rounded-md border border-[#c4c9d0] bg-white px-2 text-[12.5px] hover:bg-[#f3f4f6]'
-const NUM = 'h-8 w-full rounded-md border border-[#c4c9d0] px-2 text-[13px]'
-const SEG = (on: boolean) => `h-7 flex-1 rounded-md text-[12.5px] ${on ? 'bg-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,.15)]' : 'hover:bg-[#e3e7ed]'}`
+const H3 = 'mb-2 text-xs font-semibold uppercase tracking-[.06em] text-fg-2'
+const LABEL = 'mb-1.5 text-xs text-fg-2'
+const ICON_BTN = 'grid h-9 w-9 place-items-center rounded-lg text-fg-2 hover:bg-hover disabled:text-fg-3 disabled:hover:bg-transparent'
+const BTN = 'flex h-8 items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-sm hover:bg-hover disabled:opacity-40 disabled:hover:bg-surface'
+const SMALL = 'flex h-8 items-center justify-center rounded-lg border border-line-strong bg-surface px-2 text-xs hover:bg-hover'
+const NUM = 'h-8 w-full rounded-lg border border-line-strong px-2 text-sm'
+const SEG = (on: boolean) => `h-7 flex-1 rounded-lg text-xs ${on ? 'bg-surface font-semibold shadow-[0_1px_3px_rgba(0,0,0,.15)]' : 'hover:bg-hover'}`
+const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]
 
 export default function Editor() {
   const [base, setBase] = useState<HTMLCanvasElement | null>(null)
@@ -243,7 +287,18 @@ export default function Editor() {
   const [zoom, setZoom] = useState(1)
   const [recent, setRecent] = useState<Recent[]>([])
   const [showRecent, setShowRecent] = useState(true)
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState<{ text: string; undo?: boolean; error?: boolean } | null>(null)
+  const [rev, setRev] = useState(0) // bumps on every change of the picture or its objects
+  const [savedRev, setSavedRev] = useState(0)
+  const [auto, setAuto] = useState(false) // a capture: edits save themselves
+  const [savedAt, setSavedAt] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [measure, setMeasure] = useState<number[] | null>(null)
+  const [pretty, setPretty] = useState<Beautify>({ pad: 48, bg: 'ocean', radius: 12, shadow: true, aspect: null })
+  const [zoomMenu, setZoomMenu] = useState(false)
+  const [compact, setCompact] = useState(() => innerHeight < 760)
+  const loading = useRef(true)
+  const loadedBase = useRef<HTMLCanvasElement | null>(null)
   const [ocr, setOcr] = useState<{ busy: boolean; text: string; error?: string } | null>(null)
   const [size, setSize] = useState({ w: '', h: '', lock: true })
   const [borderPx, setBorderPx] = useState(8)
@@ -267,12 +322,20 @@ export default function Editor() {
     return Math.min((a.clientWidth - 64) / (w / dpr), (a.clientHeight - 64 - 64) / (h / dpr)) // 48 px padding + shadow room, and the 64 px pb-16 kept free for the zoom bar
   }
 
-  const load = ({ dataUrl, path, ops: saved }: Start) => {
+  const load = ({ dataUrl, path, ops: saved, auto: isCapture }: Start) => {
     const img = new Image()
+    loading.current = true
     img.onload = () => {
-      setBase(toCanvas(img, img.naturalWidth, img.naturalHeight))
+      const c = toCanvas(img, img.naturalWidth, img.naturalHeight)
+      loadedBase.current = c
+      setBase(c)
       setZoom(Math.min(1, fitZoom(img.naturalWidth, img.naturalHeight)))
     }
+    setAuto(!!isCapture)
+    setSavedAt('')
+    setMeasure(null)
+    setRev(0)
+    setSavedRev(0)
     img.src = dataUrl
     setOps(sanitizeOps(saved))
     setPast([])
@@ -282,16 +345,29 @@ export default function Editor() {
     setOcr(null)
     setPath(path)
     setAdj({ b: 0, c: 0 })
-    document.title = `SnapForge - ${basename(path)}`
   }
 
   const refreshRecent = () => window.snap.recent().then(setRecent)
   useEffect(() => {
-    window.snap.init().then(load)
+    window.snap.init().then((d?: Start) => d && load(d)) // a pre-loaded spare window gets its picture later, by onEditorOpen
+    window.snap.onEditorOpen((d) => (load(d), refreshRecent()))
     refreshRecent()
+    const onResize = () => setCompact(innerHeight < 760)
     window.addEventListener('focus', refreshRecent)
-    return () => window.removeEventListener('focus', refreshRecent)
+    window.addEventListener('resize', onResize)
+    return () => (window.removeEventListener('focus', refreshRecent), window.removeEventListener('resize', onResize))
   }, [])
+  // every change after the picture loaded counts as an edit
+  useEffect(() => {
+    // the picture and its saved objects arrive in separate renders: neither is an edit
+    if (!base || loading.current) return void (base && base === loadedBase.current && (loading.current = false))
+    setRev((r) => r + 1)
+  }, [base, ops])
+  const dirty = rev !== savedRev
+  useEffect(() => {
+    window.snap.editorState({ dirty, auto: auto && !!path })
+    document.title = `SnapForge – ${path ? basename(path) : 'Untitled'}${dirty && !auto ? ' •' : ''}`
+  }, [dirty, auto, path])
   useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify({ style, shape, stamp, order })), [style, shape, stamp, order])
   useEffect(() => {
     if (base) setSize((s) => ({ ...s, w: String(base.width), h: String(base.height) }))
@@ -405,14 +481,15 @@ export default function Editor() {
   }
 
   // ---------- clipboard ----------
-  const flash = (s: string) => {
-    setNote(s)
-    setTimeout(() => setNote((n) => (n === s ? '' : n)), 2000) // an older message's timer must not clear a newer one
+  const flash = (text: string, opt: { undo?: boolean; error?: boolean } = {}) => {
+    const n = { text, ...opt }
+    setNote(n)
+    setTimeout(() => setNote((x) => (x === n ? null : x)), opt.undo ? 5000 : 2500) // an older message's timer must not clear a newer one
   }
   const copyImage = async () => {
     if (!canvas.current) return
     await window.snap.copy(canvas.current.toDataURL('image/png'))
-    flash('Image copied - paste it with Ctrl+V in any document or email')
+    flash('Image copied – paste it anywhere with Ctrl+V')
   }
   // Windows (Paint) cut: the marked picture goes to the clipboard and the canvas is left blank; Ctrl+Z brings it back
   const cutImage = async () => {
@@ -424,7 +501,7 @@ export default function Editor() {
     g.fillRect(0, 0, blank.width, blank.height)
     commit(blank, [])
     select([])
-    flash('Picture cut and copied - paste it with Ctrl+V; Ctrl+Z brings it back')
+    flash('Picture cut and copied – paste it with Ctrl+V', { undo: true })
   }
   const copyObjects = async () => {
     localStorage.setItem(CLIP_KEY, JSON.stringify(sel.map((i) => ops[i])))
@@ -446,7 +523,7 @@ export default function Editor() {
         commit(toCanvas(img, img.naturalWidth, img.naturalHeight), [])
         select([])
         setZoom(Math.min(1, fitZoom(img.naturalWidth, img.naturalHeight)))
-        flash('Picture pasted from the clipboard - Ctrl+Z brings back the previous one')
+        flash('Picture pasted from the clipboard', { undo: true })
       }
       img.src = dataUrl
       return
@@ -463,36 +540,86 @@ export default function Editor() {
   }
 
   // ---------- files ----------
-  const saveAs = async () => {
-    if (!canvas.current || !base) return
-    const p = await window.snap.saveDialog(path)
-    if (!p) return
-    if (/\.snapforge$/i.test(p)) {
-      await window.snap.writeProject(p, JSON.stringify({ app: 'SnapForge', version: 1, image: base.toDataURL('image/png'), ops }))
-    } else {
-      const type = /\.jpe?g$/i.test(p) ? 'image/jpeg' : /\.webp$/i.test(p) ? 'image/webp' : 'image/png'
-      let out = canvas.current
-      if (type === 'image/jpeg') {
-        // JPEG has no alpha: transparent parts would turn black, so put the picture on white first
-        out = document.createElement('canvas')
-        out.width = canvas.current.width
-        out.height = canvas.current.height
-        const g = out.getContext('2d')!
-        g.fillStyle = '#fff'
-        g.fillRect(0, 0, out.width, out.height)
-        g.drawImage(canvas.current, 0, 0)
-      }
-      await window.snap.writeImage(p, out.toDataURL(type, 0.92))
+  /** The flattened picture in the file's own type (PNG, or JPEG on white). */
+  const encoded = (p: string) => {
+    const type = /\.jpe?g$/i.test(p) ? 'image/jpeg' : /\.webp$/i.test(p) ? 'image/webp' : 'image/png'
+    let out = canvas.current!
+    if (type === 'image/jpeg') {
+      // JPEG has no alpha: transparent parts would turn black, so put the picture on white first
+      out = document.createElement('canvas')
+      out.width = canvas.current!.width
+      out.height = canvas.current!.height
+      const g = out.getContext('2d')!
+      g.fillStyle = '#fff'
+      g.fillRect(0, 0, out.width, out.height)
+      g.drawImage(canvas.current!, 0, 0)
     }
+    return out.toDataURL(type, 0.92)
+  }
+  const projectJson = () => JSON.stringify({ app: 'SnapForge', version: 1, image: base!.toDataURL('image/png'), ops })
+  /** Ctrl+S: save over the file (a capture also keeps its annotations editable); Untitled asks where. True when saved. */
+  const save = async (): Promise<boolean> => {
+    if (!canvas.current || !base) return false
+    if (!path || !/\.(png|jpe?g|webp|snapforge)$/i.test(path)) return saveAs()
+    const at = rev
+    setSaving(true)
+    try {
+      const snapforge = /\.snapforge$/i.test(path)
+      await window.snap.saveOver(snapforge ? '' : encoded(path), snapforge || auto ? projectJson() : null)
+      setSavedRev(at)
+      setSavedAt(time())
+      return true
+    } catch (err) {
+      flash(`Couldn't save: ${(err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`, { error: true })
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+  // a capture saves itself 1.5 s after the last change
+  useEffect(() => {
+    if (!auto || !path || !dirty || drag.current || text) return
+    const t = setTimeout(save, 1500)
+    return () => clearTimeout(t)
+  })
+  // closing with unsaved edits: a capture saves and then closes; anything else lets main ask Save / Don't save / Cancel
+  const state = useRef({ dirty, auto, save })
+  state.current = { dirty, auto: auto && !!path, save }
+  useEffect(() => {
+    const before = (e: BeforeUnloadEvent) => {
+      if (!state.current.dirty) return
+      e.preventDefault()
+      e.returnValue = ''
+      if (state.current.auto) state.current.save().then((ok) => ok && setTimeout(() => window.close(), 50))
+    }
+    window.addEventListener('beforeunload', before)
+    window.snap.onSaveAndClose(() => state.current.save().then((ok) => ok && setTimeout(() => window.close(), 50)))
+    window.snap.onSaveNow(() => state.current.save())
+    return () => window.removeEventListener('beforeunload', before)
+  }, [])
+  const saveAs = async (): Promise<boolean> => {
+    if (!canvas.current || !base) return false
+    const p = await window.snap.saveDialog(path)
+    if (!p) return false
+    if (/\.snapforge$/i.test(p)) await window.snap.writeProject(p, projectJson())
+    else await window.snap.writeImage(p, encoded(p))
     setPath(p)
-    document.title = `SnapForge - ${basename(p)}`
-    flash('Saved')
+    setAuto(false) // a file the user chose: Ctrl+S saves there, nothing saves by itself
+    setSavedRev(rev)
+    setSavedAt(time())
+    flash(`Saved as ${basename(p)}`)
+    return true
   }
   const openRecent = async (p: string) => {
     if (p === path) return
-    if (past.length && !confirm('Open another capture? Your changes to this one are not saved.')) return
+    if (dirty) {
+      if (auto) await save() // a capture keeps its edits
+      else if (!(await ask('Open another capture?', 'Your changes to this picture aren’t saved.', 'Discard changes'))) return
+    }
     load(await window.snap.openRecent(p))
   }
+  /** A Windows dialog with real verbs instead of OK / Cancel. */
+  const ask = (message: string, detail: string, ok: string) => window.snap.ask({ message, detail, ok })
 
   // ---------- image operations (they merge annotations into the image) ----------
   const applyImage = (fn: (flat: HTMLCanvasElement) => HTMLCanvasElement | null) => {
@@ -531,6 +658,32 @@ export default function Editor() {
       setOcr({ busy: false, text: '', error: (err as Error).message.replace(/^Error invoking remote method 'ocr': (Error: )?/, '') })
     }
   }
+  /** Finds emails, phone numbers, IP addresses, card numbers and keys with OCR and covers each with a solid box. */
+  const redactText = async () => {
+    if (!base) return
+    flash('Looking for private details…')
+    try {
+      const found = secretBoxes(await window.snap.ocr(flatten(base, ops).toDataURL('image/png'), true))
+      if (!found.length) return flash('No emails, phone numbers, IP addresses or keys found')
+      add(...found.map((b): Op => ({ kind: 'blur', color: '#1b1f24', width: 4, mode: 'solid', pts: [b[0], b[1], b[0] + b[2], b[1] + b[3]] })))
+      setTool('select')
+      flash(`${found.length} item${found.length > 1 ? 's' : ''} hidden – check the picture before you share it`, { undo: true })
+    } catch (err) {
+      flash(`Couldn't read the text: ${(err as Error).message.replace(/^Error invoking remote method 'ocr': (Error: )?/, '')}`, { error: true })
+    }
+  }
+  /** Colour picker: the pixel under the click, with annotations, copied as #RRGGBB and used for drawing. */
+  const pickColor = (x: number, y: number) => {
+    const d = canvas.current!.getContext('2d')!.getImageData(x, y, 1, 1).data
+    const hex = `#${[d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`
+    restyle({ color: hex })
+    navigator.clipboard.writeText(hex.toUpperCase())
+    flash(`${hex.toUpperCase()} copied and set as the colour`)
+  }
+  const dragOut = (e: React.DragEvent) => {
+    e.preventDefault()
+    if (canvas.current) window.snap.editorDrag(canvas.current.toDataURL('image/png'))
+  }
 
   const setZoomClamped = (z: number) => setZoom(Math.min(8, Math.max(0.1, z)))
   const fit = () => base && setZoom(fitZoom(base.width, base.height))
@@ -556,7 +709,8 @@ export default function Editor() {
         else if (k === 'v') paste()
         else if (k === 'd') duplicate()
         else if (k === 'a') selectAll()
-        else if (k === 's') saveAs()
+        else if (k === 's' && e.shiftKey) saveAs()
+        else if (k === 's') save()
         else if (k === '0') fit()
         else if (k === '1') setZoom(1)
         else if (k === '=' || k === '+') setZoomClamped(zoom * 1.25)
@@ -564,8 +718,8 @@ export default function Editor() {
         else if (k === ']' || k === '}') reorder(e.shiftKey ? 'front' : 'forward')
         else if (k === '[' || k === '{') reorder(e.shiftKey ? 'back' : 'backward')
         else return
-      } else if ((k === 'delete' || k === 'backspace') && sel.length) remove()
-      else if (k === 'escape') select([])
+      } else if ((k === 'delete' || k === 'backspace') && sel.length) (remove(), flash(`${sel.length > 1 ? `${sel.length} objects` : 'Object'} deleted`, { undo: true }))
+      else if (k === 'escape') (select([]), setMeasure(null), setZoomMenu(false))
       else if (k.startsWith('arrow') && sel.length) {
         const step = e.shiftKey ? 10 : 1
         const dx = k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0
@@ -603,7 +757,9 @@ export default function Editor() {
   // recent captures: the same actions from the menu and from the keyboard (on a focused thumbnail)
   const copyCapture = (r: Recent) => window.snap.captureAction(r.path, 'copy').then(() => flash('Image copied'))
   const deleteCaptures = async (paths: string[]) => {
-    if (!paths.length || !confirm(paths.length > 1 ? `Move ${paths.length} captures to the Recycle Bin?` : `Move ${basename(paths[0])} to the Recycle Bin?`)) return
+    if (!paths.length) return
+    const many = paths.length > 1
+    if (!(await ask(many ? `Move ${paths.length} captures to the Recycle Bin?` : `Move ${basename(paths[0])} to the Recycle Bin?`, 'You can restore them from the Recycle Bin.', 'Move to Recycle Bin'))) return
     for (const p of paths) await window.snap.captureAction(p, 'delete')
     setPicked([])
     flash('Moved to the Recycle Bin')
@@ -614,7 +770,7 @@ export default function Editor() {
   const onStripKey = (e: React.KeyboardEvent) => {
     const k = keyOf(e)
     const cur = recent.find((x) => x.path === (document.activeElement as HTMLElement | null)?.dataset.path)
-    if (e.ctrlKey && k === 'a') (setPicked(recent.map((x) => x.path)), flash(`${recent.length} captures selected - Del moves them to the Recycle Bin`))
+    if (e.ctrlKey && k === 'a') (setPicked(recent.map((x) => x.path)), flash(`${recent.length} captures selected – Del moves them to the Recycle Bin`))
     else if (k === 'delete') deleteCaptures(picked.length ? picked : cur ? [cur.path] : [])
     else if (k === 'escape') setPicked([])
     else if (cur && e.ctrlKey && k === 'c') copyCapture(cur)
@@ -624,7 +780,7 @@ export default function Editor() {
     e.preventDefault()
     e.stopPropagation()
   }
-  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash('Picture selected - Ctrl+C copies it, Ctrl+X cuts it'))
+  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash('Picture selected – Ctrl+C copies it, Ctrl+X cuts it'))
   // built at render time, so the actions see the selection the right-click made
   const menuItems: MenuItem[] = !menu
     ? []
@@ -646,7 +802,8 @@ export default function Editor() {
           ]
         : [
             ['Cut', cutImage, false, 'Ctrl+X'], ['Copy image', copyImage, false, 'Ctrl+C'], ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
-            ['Save as…', saveAs, false, 'Ctrl+S'], ['Grab text from image', () => grabText(null)]
+            ['Save', save, false, 'Ctrl+S'], ['Save as…', saveAs, false, 'Ctrl+Shift+S'], ['Pin to screen', () => window.snap.pinImage(canvas.current!.toDataURL('image/png'))], null,
+            ['Grab text from image', () => grabText(null)], ['Redact private details', redactText]
           ]
   useEffect(() => {
     if (!menu) return
@@ -694,12 +851,15 @@ export default function Editor() {
       e.preventDefault() // otherwise the click's focus change blurs (and closes) the new text box
       return setText({ x, y, value: '' })
     }
+    if (tool === 'pick') return pickColor(x, y)
     if (tool === 'step') return add({ kind: 'step', ...s, pts: [x, y], n: nextStep(ops), ...(style.seq !== 'num' && { seq: style.seq }) })
     if (tool === 'stamp') return add({ kind: 'stamp', ...s, pts: [x, y], text: stamp })
     e.currentTarget.setPointerCapture(e.pointerId)
+    if (tool === 'measure') return setMeasure([x, y, x, y])
     const kind: Kind = tool === 'crop' || tool === 'ocr' ? 'rect' : tool === 'shape' ? shapeOp(shape).kind : tool
     setDraft({
       kind, ...s, fill: tool === 'shape' && shape !== 'line' && style.fill, pts: [x, y, x, y],
+      ...(kind === 'blur' && { mode: style.redact, color: '#1b1f24' }),
       ...(tool === 'shape' && shape === 'round' && { round: true }),
       ...(tool !== 'crop' && tool !== 'ocr' && dashable(kind) && style.dash !== 'solid' && { dash: style.dash }),
       ...(kind === 'arrow' && style.heads === 'both' && { heads: 'both' as const }),
@@ -748,6 +908,16 @@ export default function Editor() {
       d.moved = true
       setOps(d.start.ops.map((o, i) => (i === sel[0] ? { ...d.orig, rot: a } : o)))
     } else if (d?.mode === 'marquee') setMarquee(box([d.x0, d.y0, x, y]))
+    else if (tool === 'measure' && measure && e.buttons === 1) {
+      const [mx, my] = pos(e)
+      // Shift: straight across, down or at 45°
+      if (e.shiftKey) {
+        const dx = mx - measure[0], dy = my - measure[1]
+        const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4)
+        const l = Math.hypot(dx, dy)
+        setMeasure([measure[0], measure[1], Math.round(measure[0] + l * Math.cos(a)), Math.round(measure[1] + l * Math.sin(a))])
+      } else setMeasure([measure[0], measure[1], mx, my])
+    }
     else if (draft) setDraft({ ...draft, pts: draft.kind === 'pen' ? [...draft.pts, x, y] : [draft.pts[0], draft.pts[1], x, y] })
   }
 
@@ -815,6 +985,7 @@ export default function Editor() {
 
   // ---------- view ----------
   const k = zoom / dpr // image px -> CSS px
+  const status = !path ? 'Not saved yet' : saving ? 'Saving…' : dirty ? (auto ? 'Saving…' : '● Unsaved changes') : savedAt ? (auto ? `Edits saved ${savedAt}` : `Saved ${savedAt}`) : auto ? `Original saved in ${folderOf(path)}` : folderOf(path)
   const c2 = canvas.current?.getContext('2d')
   const selOps = sel.map((i) => ops[i]).filter(Boolean)
   const one = selOps.length === 1 ? selOps[0] : undefined
@@ -836,11 +1007,13 @@ export default function Editor() {
     : selOps.length && selOps.every((o) => o.kind === selOps[0].kind) ? (['blur', 'spotlight'].includes(selOps[0].kind) ? 'none' : selOps[0].kind) : selOps.length ? 'rect' : 'none'
   // controls a tool ignores: blur, crop and grab text use no colour, size or opacity; spotlight only opacity
   const panelKinds: string[] = tool === 'select' ? [...new Set(selOps.map((o) => o.kind))] : [tool]
-  const noColor = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'spotlight', 'crop', 'ocr'].includes(k))
-  const noOpacity = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'crop', 'ocr'].includes(k))
+  const noColor = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'spotlight', 'crop', 'ocr', 'pick', 'measure'].includes(k))
+  const noOpacity = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'crop', 'ocr', 'pick', 'measure'].includes(k))
+  const showRedact = (tool === 'blur' && !selOps.length) || selOps.some((o) => o.kind === 'blur')
+  const redactOf = selOps.find((o) => o.kind === 'blur')?.mode ?? (selOps.some((o) => o.kind === 'blur') ? 'pixel' : style.redact)
   const showSeq = (tool === 'step' && !selOps.length) || selOps.some((o) => o.kind === 'step')
   const seg = <T extends string>(items: [T, string][], on: T, pick: (v: T) => void) => (
-    <div className="flex gap-1 rounded-lg bg-[#f0f2f5] p-[3px]">
+    <div className="flex gap-1 rounded-lg bg-sunken p-1">
       {items.map(([id, label]) => (
         <button key={id} aria-pressed={on === id} className={SEG(on === id)} onClick={() => pick(id)}>{label}</button>
       ))}
@@ -881,15 +1054,15 @@ export default function Editor() {
       <div className={LABEL}>{label}</div>
       <div className="flex flex-wrap items-center gap-1.5">
         <button aria-label={`${label}: ${none}`} aria-pressed={!value} onClick={() => pick('')}
-          className={`h-6 rounded-full border px-2 text-[11.5px] ${!value ? 'border-[#1f6feb] bg-[#e7f0fe] text-[#1f6feb]' : 'border-[#c4c9d0] hover:bg-[#f3f4f6]'}`}>
+          className={`h-6 rounded-full border px-2 text-xs ${!value ? 'border-accent bg-accent-soft text-accent' : 'border-line-strong hover:bg-hover'}`}>
           {none}
         </button>
         {['#ffffff', '#1b1f24', '#e5322d', '#f08c00', '#f5c400', '#2f9e44', '#1f6feb'].map((c) => (
           <button key={c} aria-label={`${label}: ${c}`} aria-pressed={value === c} onClick={() => pick(c)}
-            className={`h-6 w-6 rounded-full border ${value === c ? 'ring-2 ring-[#1f6feb] ring-offset-1' : ''} ${c === '#ffffff' ? 'border-[#c4c9d0]' : 'border-transparent'}`}
+            className={`h-6 w-6 rounded-full border ${value === c ? 'ring-2 ring-accent ring-offset-1' : ''} ${c === '#ffffff' ? 'border-line-strong' : 'border-transparent'}`}
             style={{ background: c }} />
         ))}
-        <label title={`${label}: custom`} className="relative h-6 w-6 cursor-pointer rounded-full border border-[#c4c9d0] bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]">
+        <label title={`${label}: custom`} className="relative h-6 w-6 cursor-pointer rounded-full border border-line-strong bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]">
           <input type="color" aria-label={`${label}: custom`} value={value || '#ffffff'} onChange={(e) => pick(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
         </label>
       </div>
@@ -897,27 +1070,42 @@ export default function Editor() {
   )
 
   return (
-    <div className="flex h-full flex-col bg-[#f6f7f9] font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-[#1b1f24] select-none">
-      {/* header: file, undo/redo, save and copy */}
-      <div className="flex shrink-0 items-center gap-3 border-b border-[#e4e7eb] bg-white px-3 py-2">
+    <div className="flex h-full flex-col bg-surface-2/85 text-sm text-fg select-none">
+      {/* header: file and its save state, undo/redo, save, drag out, pin and copy */}
+      <div className="flex shrink-0 items-center gap-3 border-b border-line bg-surface/80 px-3 py-2">
         <Logo className="h-8 w-8 shrink-0" />
         <div className="flex min-w-0 flex-col">
-          <span className="truncate text-[14px] font-semibold">{path ? basename(path) : 'Untitled'}</span>
-          {path && <span className="truncate text-[12px] text-[#57606a]" title={path}>Saved in {path.replace(/[\\/][^\\/]*$/, '')}</span>}
+          <span className="truncate text-sm font-semibold">{path ? basename(path) : 'Untitled'}</span>
+          <span className={`truncate text-xs ${dirty && !auto ? 'text-accent-fg' : 'text-fg-2'}`} title={path} aria-live="polite">{status}</span>
         </div>
-        <div className="ml-2 flex gap-0.5">
-          <button aria-label="Undo" title="Undo (Ctrl+Z)" className={ICON_BTN} onClick={undo} disabled={!past.length}>
+        <div className="ml-2 flex gap-1">
+          <button aria-label="Undo" title="Undo · Ctrl+Z" className={ICON_BTN} onClick={undo} disabled={!past.length}>
             {I(<path d="M7.5 5.5L3.5 9.5l4 4M3.5 9.5h9a4 4 0 0 1 0 8h-2" />)}
           </button>
-          <button aria-label="Redo" title="Redo (Ctrl+Y)" className={ICON_BTN} onClick={redo} disabled={!future.length}>
+          <button aria-label="Redo" title="Redo · Ctrl+Y" className={ICON_BTN} onClick={redo} disabled={!future.length}>
             {I(<path d="M12.5 5.5l4 4-4 4M16.5 9.5h-9a4 4 0 0 0 0 8h2" />)}
           </button>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <button className={`${BTN} !h-9 !rounded-lg !px-4`} onClick={saveAs} title="Save as PNG, JPG or SnapForge project (Ctrl+S)">Save as…</button>
-          <button className={`${BTN} !h-9 !rounded-lg !border-[#1f6feb] !bg-[#1f6feb] !px-4 font-semibold text-white hover:!bg-[#1a5fd0]`} onClick={copyImage} title="Copy the whole image">
+          {!auto && (
+            <button className={`${BTN} !h-9 !px-4`} onClick={save} disabled={!!path && !dirty} title={path ? 'Save over the file · Ctrl+S' : 'Save · Ctrl+S'}>Save</button>
+          )}
+          <button className={`${BTN} !h-9 !px-4`} onClick={saveAs} title="Save as PNG, JPG, WebP or SnapForge project · Ctrl+Shift+S">Save as…</button>
+          <button aria-label="Pin to screen" title="Pin to screen – keeps the picture above other windows" className={ICON_BTN}
+            onClick={() => canvas.current && window.snap.pinImage(canvas.current.toDataURL('image/png'))}>
+            {I(<><path d="M12 3l5 5-2.5 1.2-3 3 .6 3.6-1.8 1.2-7.3-7.3 1.2-1.8 3.6.6 3-3z" /><path d="M6.5 13.5L3 17" /></>)}
+          </button>
+          <span
+            draggable onDragStart={dragOut} role="button" tabIndex={-1} aria-label="Drag the picture into another app"
+            title="Drag the picture into a chat, mail or folder"
+            className="flex h-9 cursor-grab items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-sm hover:bg-hover active:cursor-grabbing"
+          >
+            {I(<path d="M7 4.5h.01M7 10h.01M7 15.5h.01M13 4.5h.01M13 10h.01M13 15.5h.01" strokeWidth="2.6" />)}
+            Drag
+          </span>
+          <button className={`${BTN} !h-9 !border-accent !bg-accent !px-4 font-semibold text-white hover:!bg-accent-hover`} onClick={copyImage} title="Copy image · Ctrl+C">
             {I(<><rect x="7" y="7" width="10" height="10" rx="1.5" /><path d="M13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7" /></>)}
-            Copy all
+            Copy image
           </button>
         </div>
       </div>
@@ -926,14 +1114,15 @@ export default function Editor() {
         {/* tool rail */}
         <nav
           aria-label="Tools"
-          className="flex w-[84px] shrink-0 flex-col items-center overflow-y-auto [scrollbar-width:thin] border-r border-[#e4e7eb] bg-white py-2"
+          className={`flex ${compact ? 'w-14' : 'w-[84px]'} shrink-0 flex-col items-center gap-0.5 overflow-y-auto [scrollbar-width:thin] border-r border-line bg-surface/80 py-2`}
           onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, bar: true }))}
         >
           {order.map((id) => TOOLS.find((t) => t.id === id)!).map((t, i, all) => (
             <span key={t.id} className="contents">
-              {i > 0 && GROUP[all[i - 1].id] !== GROUP[t.id] && <span className="my-1 h-px w-10 shrink-0 bg-[#e4e7eb]" />}
+              {i > 0 && GROUP[all[i - 1].id] !== GROUP[t.id] && <span className="my-1 h-px w-10 shrink-0 bg-line" />}
               <button
-                title={`${t.label} (${t.key}) - drag to reorder`}
+                title={`${t.label} · ${t.key}\nDrag to reorder (right-click to reset)`}
+                aria-label={`${t.label} (${t.key})`}
                 aria-pressed={tool === t.id}
                 onClick={() => (setTool(t.id), t.id !== 'select' && select([]))}
                 draggable
@@ -954,12 +1143,12 @@ export default function Editor() {
                   }
                 }}
                 onDragEnd={() => ((dragTool.current = null), setDropAt(null))}
-                className={`flex h-[48px] w-[68px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-[10px] text-[11.5px] whitespace-nowrap ${
-                  tool === t.id ? 'bg-[#e7f0fe] font-semibold text-[#1f6feb]' : 'text-[#3d444d] hover:bg-[#eef1f5]'
-                } ${dropAt?.id === t.id && dragTool.current !== t.id ? (dropAt.after ? 'shadow-[inset_0_-3px_0_#1f6feb]' : 'shadow-[inset_0_3px_0_#1f6feb]') : ''}`}
+                className={`flex ${compact ? 'h-10 w-10' : 'h-12 w-[68px]'} shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg text-xs whitespace-nowrap ${
+                  tool === t.id ? 'bg-accent-soft font-semibold text-accent-fg' : 'text-fg-2 hover:bg-hover hover:text-fg'
+                } ${dropAt?.id === t.id && dragTool.current !== t.id ? (dropAt.after ? 'shadow-[inset_0_-3px_0_var(--color-accent)]' : 'shadow-[inset_0_3px_0_var(--color-accent)]') : ''}`}
               >
                 {t.icon}
-                {t.label}
+                {!compact && t.label}
               </button>
             </span>
           ))}
@@ -969,13 +1158,13 @@ export default function Editor() {
         <div className="relative flex min-w-0 flex-1">
         <div
           ref={area}
-          className="flex min-w-0 flex-1 overflow-auto bg-[#eceff3] pb-16"
+          className="flex min-w-0 flex-1 overflow-auto bg-canvas/90 pb-16"
           onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
           onDrop={(e) => {
             const f = e.dataTransfer.files[0]
             if (!f) return
             e.preventDefault()
-            window.snap.openFile(f).catch(() => flash(`SnapForge can't open ${f.name}`))
+            window.snap.openFile(f).catch(() => flash(`SnapForge can’t open ${f.name}. Try a PNG, JPG, BMP, GIF, WebP or .snapforge file.`, { error: true }))
           }}
           onWheel={(e) => e.ctrlKey && setZoomClamped(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))}
         >
@@ -987,8 +1176,20 @@ export default function Editor() {
                 style={base ? { width: base.width * k, height: base.height * k, filter: adj.b || adj.c ? adjustFilter(adj.b, adj.c) : undefined } : undefined}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} onContextMenu={onContext}
               />
-              {whole && <div className="pointer-events-none absolute inset-0 bg-[#1f6feb]/10 outline-2 outline-offset-2 outline-dashed outline-[#1f6feb]" />}
-              {/copied/i.test(note) && <div aria-hidden="true" className="pointer-events-none fixed left-1/2 top-24 z-50 -translate-x-1/2 rounded-lg bg-[#1b1f24]/90 px-4 py-2 text-[13px] text-white shadow-lg">{note}</div>}
+              {whole && <div className="pointer-events-none absolute inset-0 bg-accent/10 outline-2 outline-offset-2 outline-dashed outline-accent" />}
+              {measure && (
+                <svg className="pointer-events-none absolute inset-0 overflow-visible" width="100%" height="100%" aria-hidden="true">
+                  <line x1={measure[0] * k} y1={measure[1] * k} x2={measure[2] * k} y2={measure[3] * k} stroke="#fff" strokeWidth="3" />
+                  <line x1={measure[0] * k} y1={measure[1] * k} x2={measure[2] * k} y2={measure[3] * k} stroke="var(--color-accent)" strokeWidth="1.5" strokeDasharray="6 3" />
+                  {[0, 2].map((i) => <circle key={i} cx={measure[i] * k} cy={measure[i + 1] * k} r="3.5" fill="var(--color-accent)" stroke="#fff" strokeWidth="1.5" />)}
+                </svg>
+              )}
+              {measure && (
+                <span className="pointer-events-none absolute rounded-sm bg-black/80 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-white tabular-nums"
+                  style={{ left: ((measure[0] + measure[2]) / 2) * k + 8, top: ((measure[1] + measure[3]) / 2) * k + 8 }}>
+                  {Math.round(Math.hypot(measure[2] - measure[0], measure[3] - measure[1]))} px · {Math.abs(measure[2] - measure[0])} × {Math.abs(measure[3] - measure[1])}
+                </span>
+              )}
               {c2 && !text && sel.map((i) => {
                 const o = ops[i]
                 if (!o) return null
@@ -997,7 +1198,7 @@ export default function Editor() {
                 return (
                   <div
                     key={i}
-                    className="pointer-events-none absolute border border-dashed border-[#1f6feb]"
+                    className="pointer-events-none absolute border border-dashed border-accent"
                     style={{
                       left: f[0] * k - 6, top: f[1] * k - 6, width: f[2] * k + 12, height: f[3] * k + 12,
                       transform: o.rot && canRotate(o.kind) ? `rotate(${o.rot}rad)` : undefined
@@ -1006,7 +1207,7 @@ export default function Editor() {
                     {handles && (sized(o.kind) ? ['nw', 'ne', 'se', 'sw'] : HANDLES).map((h) => (
                       <span
                         key={h}
-                        className="pointer-events-auto absolute h-2.5 w-2.5 rounded-[2px] border border-[#1f6feb] bg-white"
+                        className="pointer-events-auto absolute h-2.5 w-2.5 rounded-[2px] border border-accent bg-surface"
                         style={handleStyle(h)}
                         onPointerDown={(e) => startHandle(e, h)} onPointerMove={onMove} onPointerUp={onUp}
                       />
@@ -1015,17 +1216,17 @@ export default function Editor() {
                       <span
                         title="Drag to bend the arrow"
                         aria-label="Curve handle"
-                        className="pointer-events-auto absolute h-3 w-3 cursor-move rounded-full border-2 border-[#1f6feb] bg-white"
+                        className="pointer-events-auto absolute h-3 w-3 cursor-move rounded-full border-2 border-accent bg-surface"
                         style={{ left: (o.pts[4] - f[0]) * k + 6 - 6, top: (o.pts[5] - f[1]) * k + 6 - 6 }}
                         onPointerDown={(e) => startHandle(e, 'bend')} onPointerMove={onMove} onPointerUp={onUp}
                       />
                     )}
                     {handles && canRotate(o.kind) && (
                       <>
-                        <span className="absolute left-1/2 h-5 w-px bg-[#1f6feb]" style={{ top: -20 }} />
+                        <span className="absolute left-1/2 h-5 w-px bg-accent" style={{ top: -20 }} />
                         <span
                           title="Rotate (Shift: 15° steps)"
-                          className="pointer-events-auto absolute left-1/2 h-3 w-3 -translate-x-1/2 cursor-grab rounded-full border border-[#1f6feb] bg-white"
+                          className="pointer-events-auto absolute left-1/2 h-3 w-3 -translate-x-1/2 cursor-grab rounded-full border border-accent bg-surface"
                           style={{ top: -26 }}
                           onPointerDown={(e) => startHandle(e, 'rotate')} onPointerMove={onMove} onPointerUp={onUp}
                         />
@@ -1036,7 +1237,7 @@ export default function Editor() {
               })}
               {marquee && (
                 <div
-                  className="pointer-events-none absolute border border-[#1f6feb] bg-[#1f6feb]/10"
+                  className="pointer-events-none absolute border border-accent bg-accent/10"
                   style={{ left: marquee[0] * k, top: marquee[1] * k, width: marquee[2] * k, height: marquee[3] * k }}
                 />
               )}
@@ -1044,15 +1245,15 @@ export default function Editor() {
                 <textarea
                   autoFocus value={text.value}
                   rows={Math.max(1, text.value.split('\n').length)}
-                  title="Enter: done - Shift+Enter: new line - Esc: cancel"
-                  placeholder={text.tip || (text.replace !== undefined && ops[text.replace]?.kind === 'callout') ? 'Callout text' : 'Type text'}
+                  title="Enter to finish · Shift+Enter for a new line · Esc to cancel"
+                  placeholder="Type your text"
                   onChange={(e) => setText({ ...text, value: e.target.value })}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), commitText())
                     if (e.key === 'Escape') setText(null)
                   }}
                   onBlur={commitText}
-                  className="absolute resize-none overflow-hidden rounded border border-dashed border-[#1f6feb] bg-white/70 px-1 whitespace-pre outline-none"
+                  className="absolute resize-none overflow-hidden rounded-sm border border-dashed border-accent bg-surface/70 px-1 whitespace-pre outline-none"
                   style={{
                     left: text.x * k, top: text.y * k, color: style.color, font: opFont({ ...DEFAULT_OP, ...textFields(style, 'text') }, textSize(style.width) * k),
                     lineHeight: 1.2, textAlign: style.align || 'left', textDecoration: style.under ? 'underline' : undefined, minWidth: 160
@@ -1062,54 +1263,82 @@ export default function Editor() {
             </div>
           </div>
         </div>
+          {/* one place for every message: above the zoom bar, with Undo after something was removed */}
+          {note && (
+            <div role="status" className="pop-in absolute bottom-[72px] left-1/2 z-40 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-3 rounded-lg bg-[#1b1f24]/95 py-2 pr-2 pl-4 text-sm text-white shadow-lg">
+              <span className={`truncate ${note.error ? 'text-[#ffb4ab]' : ''}`}>{note.text}</span>
+              {note.undo && (
+                <button className="h-7 shrink-0 rounded-lg px-2.5 font-semibold text-[#9cc2ff] hover:bg-white/10" onClick={() => (undo(), setNote(null))}>Undo</button>
+              )}
+              {!note.undo && <span className="w-2" />}
+            </div>
+          )}
           {/* floating zoom bar */}
-          <div className="absolute bottom-4 left-1/2 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-1 rounded-xl bg-white px-1.5 py-1 text-[12.5px] text-[#3d444d] shadow-[0_4px_14px_rgba(16,24,40,.16)]">
-            <button className="h-8 rounded-lg px-2.5 whitespace-nowrap hover:bg-[#eef1f5]" onClick={() => setShowRecent(!showRecent)}>
-              {showRecent ? 'Hide recent' : 'Show recent'}
+          <div className="absolute bottom-4 left-1/2 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-1 rounded-xl border border-line bg-surface px-1 py-1 text-xs text-fg-2 shadow-[0_4px_14px_rgba(16,24,40,.16)]">
+            <button aria-label="Recent captures" aria-pressed={showRecent} title={showRecent ? 'Hide recent captures' : 'Show recent captures'}
+              className={`grid h-8 w-8 place-items-center rounded-lg ${showRecent ? 'bg-accent-soft text-accent-fg' : 'hover:bg-hover'}`} onClick={() => setShowRecent(!showRecent)}>
+              {I(<><rect x="2.5" y="12" width="4" height="4.5" rx="1" /><rect x="8" y="12" width="4" height="4.5" rx="1" /><rect x="13.5" y="12" width="4" height="4.5" rx="1" /><rect x="2.5" y="3.5" width="15" height="6" rx="1.2" /></>)}
             </button>
-            <span className="mx-1 h-[18px] w-px bg-[#e4e7eb]" />
-            <button aria-label="Zoom out" className="h-8 w-8 rounded-lg hover:bg-[#eef1f5]" onClick={() => setZoomClamped(zoom / 1.25)}>−</button>
-            <button title="Actual size (Ctrl+1)" className="h-8 w-12 rounded-lg font-semibold hover:bg-[#eef1f5]" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
-            <button aria-label="Zoom in" className="h-8 w-8 rounded-lg hover:bg-[#eef1f5]" onClick={() => setZoomClamped(zoom * 1.25)}>+</button>
-            <button title="Fit (Ctrl+0)" className="h-8 rounded-lg px-2.5 hover:bg-[#eef1f5]" onClick={fit}>Fit</button>
-            <span className="mx-1 h-[18px] w-px bg-[#e4e7eb]" />
-            <span className="px-1.5 whitespace-nowrap text-[#57606a]">{base ? `${base.width} × ${base.height} px` : ''}</span>
-            <span className="max-w-[320px] truncate px-1.5 text-[#1f6feb] empty:hidden" role="status">{note}</span>
+            <span className="mx-1 h-4 w-px bg-line" />
+            <button aria-label="Zoom out" title="Zoom out · Ctrl+−" className="grid h-8 w-8 place-items-center rounded-lg hover:bg-hover" onClick={() => setZoomClamped(zoom / 1.25)}>
+              {I(<path d="M5 10h10" />)}
+            </button>
+            <div className="relative">
+              <button aria-haspopup="menu" aria-expanded={zoomMenu} title="Zoom presets · Ctrl+1 actual size" className="h-8 w-14 rounded-lg font-semibold tabular-nums hover:bg-hover" onClick={() => setZoomMenu(!zoomMenu)}>
+                {Math.round(zoom * 100)}%
+              </button>
+              {zoomMenu && (
+                <div role="menu" className="absolute bottom-10 left-1/2 z-50 flex w-28 -translate-x-1/2 flex-col rounded-lg border border-line-strong bg-surface py-1 text-sm text-fg shadow-lg">
+                  {ZOOMS.map((z) => (
+                    <button key={z} role="menuitem" className={`px-3 py-1 text-left hover:bg-hover ${Math.abs(zoom - z) < 0.01 ? 'font-semibold text-accent-fg' : ''}`} onClick={() => (setZoom(z), setZoomMenu(false))}>
+                      {z * 100}%
+                    </button>
+                  ))}
+                  <button role="menuitem" className="px-3 py-1 text-left hover:bg-hover" onClick={() => (fit(), setZoomMenu(false))}>Fit · Ctrl+0</button>
+                </div>
+              )}
+            </div>
+            <button aria-label="Zoom in" title="Zoom in · Ctrl+=" className="grid h-8 w-8 place-items-center rounded-lg hover:bg-hover" onClick={() => setZoomClamped(zoom * 1.25)}>
+              {I(<path d="M5 10h10M10 5v10" />)}
+            </button>
+            <button title="Fit to window · Ctrl+0" className="h-8 rounded-lg px-2.5 hover:bg-hover" onClick={fit}>Fit</button>
+            <span className="mx-1 h-4 w-px bg-line" />
+            <span className="px-1.5 whitespace-nowrap tabular-nums text-fg-2">{base ? `${base.width} × ${base.height} px` : ''}</span>
           </div>
         </div>
 
         {/* properties */}
-        <aside className="flex w-[300px] shrink-0 flex-col gap-5 overflow-y-auto border-l border-[#e4e7eb] bg-white p-5">
+        <aside className="flex w-[300px] shrink-0 flex-col gap-6 overflow-y-auto border-l border-line bg-surface/80 p-5">
           <div>
-            <h2 className="m-0 text-[18px] font-semibold">{TOOLS.find((t) => t.id === tool)!.label}</h2>
-            <p className="mt-1 mb-0 text-[12.5px] leading-snug text-[#57606a]">
+            <h2 className="m-0 text-xl font-semibold">{TOOLS.find((t) => t.id === tool)!.label}</h2>
+            <p className="mt-1 mb-0 text-xs leading-snug text-fg-2">
               {tool === 'crop' && cut !== 'crop' ? 'Drag across the strip to remove; the two sides join up.' : TIPS[tool]}
             </p>
           </div>
           {ocr && (
-            <section className="rounded-lg border border-[#d0d4da] bg-[#f6f8fb] p-3">
+            <section className="rounded-lg border border-line-strong bg-surface-2 p-3">
               <div className="mb-2 flex items-center justify-between">
                 <h3 className={`${H3} !mb-0`}>Grabbed text</h3>
-                <button aria-label="Close grabbed text" className="h-6 w-6 rounded hover:bg-[#e3e7ed]" onClick={() => setOcr(null)}>✕</button>
+                <button aria-label="Close grabbed text" className="grid h-6 w-6 place-items-center rounded-sm hover:bg-hover" onClick={() => setOcr(null)}>{I(<path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />)}</button>
               </div>
               {ocr.busy ? (
-                <p className="m-0 text-[12.5px] text-[#57606a]">Reading text…</p>
+                <p className="m-0 text-xs text-fg-2">Reading text…</p>
               ) : ocr.error ? (
-                <p className="m-0 text-[12.5px] text-[#b42318]">Couldn't read text: {ocr.error}</p>
+                <p className="m-0 text-xs text-danger">Couldn't read text: {ocr.error}</p>
               ) : ocr.text ? (
                 <>
                   <textarea
                     aria-label="Grabbed text"
                     value={ocr.text}
                     onChange={(e) => setOcr({ ...ocr, text: e.target.value })}
-                    className="h-32 w-full resize-y rounded-md border border-[#c4c9d0] bg-white p-2 text-[12.5px] select-text"
+                    className="h-32 w-full resize-y rounded-lg border border-line-strong bg-surface p-2 text-xs select-text"
                   />
                   <button className={`${SMALL} mt-2 w-full`} onClick={() => navigator.clipboard.writeText(ocr.text).then(() => flash('Text copied'))}>
                     Copy text
                   </button>
                 </>
               ) : (
-                <p className="m-0 text-[12.5px] text-[#57606a]">No text found in that area.</p>
+                <p className="m-0 text-xs text-fg-2">No text found in that area.</p>
               )}
             </section>
           )}
@@ -1133,7 +1362,7 @@ export default function Editor() {
                       aria-pressed={on}
                       title={`Arrow, ${q.color}, ${q.width === 8 ? 'bold' : q.heads === 'both' ? 'two heads' : q.dash === 'dash' ? 'dashed' : 'standard'}`}
                       onClick={() => restyle(q, q, (o) => o.kind === 'arrow')}
-                      className={`grid h-12 place-items-center rounded-md border ${on ? 'border-[#1f6feb] bg-[#e7f0ff]' : 'border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]'}`}
+                      className={`grid h-12 place-items-center rounded-lg border ${on ? 'border-accent bg-accent-soft' : 'border-line hover:border-accent hover:bg-surface-2'}`}
                     >
                       <svg width="40" height="28" viewBox="0 0 40 28">
                         <path d="M7 23L31 8" stroke={q.color} strokeWidth={sw} strokeLinecap="round" strokeDasharray={q.dash === 'dash' ? '5 4' : undefined} />
@@ -1155,7 +1384,7 @@ export default function Editor() {
                       aria-pressed={on}
                       title={`Callout, ${q.color}, ${q.hollow ? 'white bubble' : 'solid'}${q.fx === 'shadow' ? ', shadow' : ''}`}
                       onClick={() => restyle({ ...q, bg: '', line: '', tc: '' }, { ...q, bg: undefined, line: undefined, tc: undefined }, (o) => o.kind === 'callout')}
-                      className={`grid h-12 place-items-center rounded-md border ${on ? 'border-[#1f6feb] bg-[#e7f0ff]' : 'border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]'}`}
+                      className={`grid h-12 place-items-center rounded-lg border ${on ? 'border-accent bg-accent-soft' : 'border-line hover:border-accent hover:bg-surface-2'}`}
                     >
                       <svg width="40" height="32" viewBox="0 0 40 32" style={q.fx === 'shadow' ? { filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.4))' } : undefined}>
                         <path d="M12 21 L7 30 L19 21Z" fill={f} stroke={q.color} strokeWidth={q.hollow ? 2 : 0} strokeLinejoin="round" />
@@ -1178,7 +1407,7 @@ export default function Editor() {
                       aria-pressed={on}
                       title={`Text, ${q.color}, ${q.fx === 'none' ? 'plain' : q.fx === 'both' ? 'outline and shadow' : q.fx}, ${q.width === 4 ? 'small' : 'large'}`}
                       onClick={() => restyle(q, q, (o) => o.kind === 'text')}
-                      className={`grid h-12 place-items-center rounded-md border ${on ? 'border-[#1f6feb] bg-[#dbe7fb]' : 'border-[#e1e4e8] bg-[#eceff3] hover:border-[#1f6feb]'}`}
+                      className={`grid h-12 place-items-center rounded-lg border ${on ? 'border-accent bg-accent-soft' : 'border-line bg-canvas hover:border-accent'}`}
                     >
                       <span style={{ color: q.color, font: `bold ${q.width === 4 ? 17 : 25}px Arial, sans-serif`, textShadow: [halo, drop].filter(Boolean).join(', ') || undefined }}>A</span>
                     </button>
@@ -1196,7 +1425,7 @@ export default function Editor() {
                       aria-pressed={on}
                       title={`${SHAPES.find(([id]) => id === sh)?.[1]}, ${color}, ${fill ? 'solid' : 'outline'}`}
                       onClick={() => (setShape(sh), restyle({ color, fill, width: 4 }, { ...shapeOp(sh), color, fill, width: 4 }, isShape))}
-                      className={`grid h-12 place-items-center rounded-md border ${on ? 'border-[#1f6feb] bg-[#e7f0ff]' : 'border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]'} ${color === '#ffffff' ? 'bg-[#d8dce1]' : ''}`}
+                      className={`grid h-12 place-items-center rounded-lg border ${on ? 'border-accent bg-accent-soft' : 'border-line hover:border-accent hover:bg-surface-2'} ${color === '#ffffff' ? 'bg-canvas' : ''}`}
                     >
                       <svg width="38" height="26" viewBox="0 0 38 26">
                         {sh === 'ellipse' ? <ellipse cx="19" cy="13" rx="15" ry="10" {...paint} /> : <rect x="3" y="4" width="32" height="18" rx={sh === 'round' ? 5 : 0} {...paint} />}
@@ -1212,7 +1441,7 @@ export default function Editor() {
                   key={i}
                   title={`${q.color}, ${q.fill ? 'bold' : 'outline'}`}
                   onClick={() => restyle(q)}
-                  className="grid h-12 place-items-center rounded-md border border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]"
+                  className="grid h-12 place-items-center rounded-lg border border-line hover:border-accent hover:bg-surface-2"
                 >
                   <svg width="38" height="26" viewBox="0 0 38 26">{glyph(quickKind, q.color!, !!q.fill, stamp)}</svg>
                 </button>
@@ -1235,11 +1464,11 @@ export default function Editor() {
                       aria-label={c}
                       aria-pressed={style.color === c}
                       onClick={() => restyle({ color: c })}
-                      className={`h-7 w-7 rounded-full border ${style.color === c ? 'ring-2 ring-[#1f6feb] ring-offset-2' : ''} ${c === '#ffffff' ? 'border-[#c4c9d0]' : 'border-transparent'}`}
+                      className={`h-7 w-7 rounded-full border ${style.color === c ? 'ring-2 ring-accent ring-offset-2' : ''} ${c === '#ffffff' ? 'border-line-strong' : 'border-transparent'}`}
                       style={{ background: c }}
                     />
                   ))}
-                  <label title="Custom color" className="relative grid h-7 w-7 cursor-pointer place-items-center rounded-full border border-[#c4c9d0] bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]">
+                  <label title="Custom color" className="relative grid h-7 w-7 cursor-pointer place-items-center rounded-full border border-line-strong bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]">
                     <input type="color" value={style.color} onChange={(e) => restyle({ color: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" />
                   </label>
                 </div>
@@ -1249,21 +1478,21 @@ export default function Editor() {
               {!noColor && (
               <label className="block">
                 <div className={`${LABEL} flex justify-between`}><span>Size</span><span>{style.width}</span></div>
-                <input type="range" aria-label="Size" min={1} max={30} value={style.width} onChange={(e) => restyle({ width: Number(e.target.value) })} className="w-full accent-[#1f6feb]" />
+                <input type="range" aria-label="Size" min={1} max={30} value={style.width} onChange={(e) => restyle({ width: Number(e.target.value) })} className="w-full accent-accent" />
               </label>
               )}
 
               {!noOpacity && (
               <label className="block">
                 <div className={`${LABEL} flex justify-between`}><span>Opacity</span><span>{Math.round(style.opacity * 100)}%</span></div>
-                <input type="range" aria-label="Opacity" min={10} max={100} step={5} value={Math.round(style.opacity * 100)} onChange={(e) => restyle({ opacity: Number(e.target.value) / 100 })} className="w-full accent-[#1f6feb]" />
+                <input type="range" aria-label="Opacity" min={10} max={100} step={5} value={Math.round(style.opacity * 100)} onChange={(e) => restyle({ opacity: Number(e.target.value) / 100 })} className="w-full accent-accent" />
               </label>
               )}
 
               {showShape && (
                 <div>
                   <div className={LABEL}>Shape</div>
-                  <div className="flex gap-1 rounded-lg bg-[#f0f2f5] p-[3px]">
+                  <div className="flex gap-1 rounded-lg bg-sunken p-1">
                     {SHAPES.map(([id, label]) => (
                       <button key={id} aria-pressed={shape === id} className={SEG(shape === id)} onClick={() => (setShape(id), restyle({}, shapeOp(id), isShape))}>
                         {label}
@@ -1272,7 +1501,7 @@ export default function Editor() {
                   </div>
                   {shape !== 'line' && (
                     <label className="mt-2.5 flex cursor-pointer items-center gap-2">
-                      <input type="checkbox" checked={style.fill} onChange={(e) => restyle({ fill: e.target.checked }, { fill: e.target.checked }, isShape)} className="h-4 w-4 accent-[#1f6feb]" />
+                      <input type="checkbox" checked={style.fill} onChange={(e) => restyle({ fill: e.target.checked }, { fill: e.target.checked }, isShape)} className="h-4 w-4 accent-accent" />
                       Solid fill
                     </label>
                   )}
@@ -1299,16 +1528,16 @@ export default function Editor() {
                     <label className="block">
                       <div className={`${LABEL} flex justify-between`}><span>Start size</span><span>{Math.round(style.s0 * 100)}%</span></div>
                       <input type="range" aria-label="Start size" min={0} max={300} step={10} value={Math.round(style.s0 * 100)}
-                        onChange={(e) => restyle({ s0: Number(e.target.value) / 100 }, { s0: Number(e.target.value) / 100 }, (o) => o.kind === 'arrow')} className="w-full accent-[#1f6feb]" />
+                        onChange={(e) => restyle({ s0: Number(e.target.value) / 100 }, { s0: Number(e.target.value) / 100 }, (o) => o.kind === 'arrow')} className="w-full accent-accent" />
                     </label>
                   )}
                   <label className="block">
                     <div className={`${LABEL} flex justify-between`}><span>End size</span><span>{Math.round(style.s1 * 100)}%</span></div>
                     <input type="range" aria-label="End size" min={0} max={300} step={10} value={Math.round(style.s1 * 100)}
-                      onChange={(e) => restyle({ s1: Number(e.target.value) / 100 }, { s1: Number(e.target.value) / 100 }, (o) => o.kind === 'arrow')} className="w-full accent-[#1f6feb]" />
+                      onChange={(e) => restyle({ s1: Number(e.target.value) / 100 }, { s1: Number(e.target.value) / 100 }, (o) => o.kind === 'arrow')} className="w-full accent-accent" />
                   </label>
                   <label className="flex cursor-pointer items-center gap-2">
-                    <input type="checkbox" aria-label="Bezier curve" checked={style.curve} onChange={(e) => setCurve(e.target.checked)} className="h-4 w-4 accent-[#1f6feb]" />
+                    <input type="checkbox" aria-label="Bezier curve" checked={style.curve} onChange={(e) => setCurve(e.target.checked)} className="h-4 w-4 accent-accent" />
                     Bezier curve
                   </label>
                 </>
@@ -1316,7 +1545,7 @@ export default function Editor() {
 
               {showShadow && (
                 <label className="flex cursor-pointer items-center gap-2">
-                  <input type="checkbox" aria-label="Shadow" checked={shadowOn} onChange={(e) => setShadow(e.target.checked)} className="h-4 w-4 accent-[#1f6feb]" />
+                  <input type="checkbox" aria-label="Shadow" checked={shadowOn} onChange={(e) => setShadow(e.target.checked)} className="h-4 w-4 accent-accent" />
                   Shadow
                 </label>
               )}
@@ -1330,7 +1559,7 @@ export default function Editor() {
                         {CALLOUT_SHAPES.map(([id, name, icon]) => (
                           <button key={id} aria-label={`Callout shape: ${name}`} title={name} aria-pressed={style.cshape === id}
                             onClick={() => restyle({ cshape: id }, { shape: id === 'round' ? undefined : id }, (o) => o.kind === 'callout')}
-                            className={`grid h-9 place-items-center rounded-md border ${style.cshape === id ? 'border-[#1f6feb] bg-[#e7f0fe] text-[#1f6feb]' : 'border-[#e1e4e8] text-[#3d444d] hover:border-[#1f6feb]'}`}>
+                            className={`grid h-9 place-items-center rounded-lg border ${style.cshape === id ? 'border-accent bg-accent-soft text-accent' : 'border-line text-fg-2 hover:border-accent'}`}>
                             <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">{icon}</svg>
                           </button>
                         ))}
@@ -1340,7 +1569,7 @@ export default function Editor() {
                   <label className="block">
                     <div className={LABEL}>Font</div>
                     <select aria-label="Font" value={style.font} onChange={(e) => restyleText({ font: e.target.value }, { font: e.target.value === 'Arial' ? undefined : e.target.value })}
-                      className="h-8 w-full rounded-md border border-[#c4c9d0] bg-white px-2 text-[13px]" style={{ fontFamily: style.font }}>
+                      className="h-8 w-full rounded-lg border border-line-strong bg-surface px-2 text-sm" style={{ fontFamily: style.font }}>
                       {FONTS.map((f) => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}
                     </select>
                   </label>
@@ -1348,7 +1577,7 @@ export default function Editor() {
                     {([['bold', 'B', 'Bold', 'font-bold'], ['italic', 'I', 'Italic', 'italic'], ['under', 'U', 'Underline', 'underline']] as const).map(([key, l, name, cls]) => (
                       <button key={key} aria-label={name} title={name} aria-pressed={style[key]}
                         onClick={() => restyleText({ [key]: !style[key] }, { [key]: key === 'bold' ? (style.bold ? false : undefined) : !style[key] || undefined })}
-                        className={`h-8 w-9 rounded-md border text-[14px] ${cls} ${style[key] ? 'border-[#1f6feb] bg-[#e7f0fe] text-[#1f6feb]' : 'border-[#c4c9d0] hover:bg-[#f3f4f6]'}`}>
+                        className={`h-8 w-9 rounded-lg border text-sm ${cls} ${style[key] ? 'border-accent bg-accent-soft text-accent' : 'border-line-strong hover:bg-hover'}`}>
                         {l}
                       </button>
                     ))}
@@ -1364,10 +1593,28 @@ export default function Editor() {
                     <label className="block">
                       <div className={`${LABEL} flex justify-between`}><span>Padding</span><span>{style.pad < 0 ? 'Auto' : `${Math.round(style.pad * 100)}%`}</span></div>
                       <input type="range" aria-label="Padding" min={0} max={150} step={5} value={style.pad < 0 ? (fontCallout ? 55 : 30) : Math.round(style.pad * 100)}
-                        onChange={(e) => restyleText({ pad: Number(e.target.value) / 100 }, { pad: Number(e.target.value) / 100 })} className="w-full accent-[#1f6feb]" />
+                        onChange={(e) => restyleText({ pad: Number(e.target.value) / 100 }, { pad: Number(e.target.value) / 100 })} className="w-full accent-accent" />
                     </label>
                   )}
                 </div>
+              )}
+
+              {showRedact && (
+                <div className="flex flex-col gap-2">
+                  <div className={LABEL}>Hide with</div>
+                  {seg(REDACT_NAMES, redactOf, (mode) => restyle({ redact: mode }, { mode }, (o) => o.kind === 'blur'))}
+                  {redactOf !== 'solid' && <p className="m-0 text-xs text-fg-2">Large pixelated or blurred text can sometimes be read back. Use Solid for passwords and personal details.</p>}
+                  <button className={`${SMALL} w-full`} onClick={redactText} title="Finds emails, phone numbers, IP addresses, card numbers and keys with OCR and covers them">
+                    Redact private details automatically
+                  </button>
+                </div>
+              )}
+
+              {tool === 'pick' && <p className="m-0 text-xs text-fg-2">Current colour: <span className="font-mono">{style.color.toUpperCase()}</span></p>}
+              {tool === 'measure' && measure && (
+                <p className="m-0 font-mono text-xs text-fg-2">
+                  {Math.round(Math.hypot(measure[2] - measure[0], measure[3] - measure[1]))} px long, {Math.abs(measure[2] - measure[0])} × {Math.abs(measure[3] - measure[1])} px. Shift keeps it straight.
+                </p>
               )}
 
               {showSeq && (
@@ -1394,7 +1641,7 @@ export default function Editor() {
                         key={s}
                         aria-pressed={stamp === s}
                         onClick={() => (setStamp(s), restyle({}, { text: s }, (o) => o.kind === 'stamp'))}
-                        className={`grid h-8 place-items-center rounded-md font-['Segoe_UI_Symbol'] text-[17px] ${stamp === s ? 'bg-[#e7f0fe] text-[#1f6feb]' : 'hover:bg-[#f0f2f5]'}`}
+                        className={`grid h-8 place-items-center rounded-lg font-['Segoe_UI_Symbol'] text-[17px] ${stamp === s ? 'bg-accent-soft text-accent' : 'hover:bg-sunken'}`}
                       >
                         {s}
                       </button>
@@ -1406,7 +1653,7 @@ export default function Editor() {
               {showZoom && selOps.length > 0 && (
                 <div>
                   <div className={LABEL}>Magnification</div>
-                  <div className="flex gap-1 rounded-lg bg-[#f0f2f5] p-[3px]">
+                  <div className="flex gap-1 rounded-lg bg-sunken p-1">
                     {[1.5, 2, 3].map((z) => (
                       <button key={z} aria-pressed={magZoom === z} className={SEG(magZoom === z)} onClick={() => restyle({}, { zoom: z }, (o) => o.kind === 'magnify')}>
                         {z}×
@@ -1426,7 +1673,7 @@ export default function Editor() {
                     <button className={SMALL} title="Send to back (Ctrl+Shift+[)" onClick={() => reorder('back')}>Back</button>
                   </div>
                   {one && canRotate(one.kind) && !!one.rot && (
-                    <div className="flex items-center justify-between text-[12.5px] text-[#57606a]">
+                    <div className="flex items-center justify-between text-xs text-fg-2">
                       <span>Rotation {Math.round((((one.rot * 180) / Math.PI) % 360 + 360) % 360)}°</span>
                       <button className={SMALL} onClick={() => restyle({}, { rot: 0 })}>Straighten</button>
                     </div>
@@ -1434,7 +1681,7 @@ export default function Editor() {
                   <div className="grid grid-cols-3 gap-1">
                     <button className={SMALL} title="Copy (Ctrl+C), paste with Ctrl+V" onClick={copyObjects}>Copy</button>
                     <button className={SMALL} title="Duplicate (Ctrl+D)" onClick={duplicate}>Duplicate</button>
-                    <button className={`${SMALL} text-[#b42318]`} title="Delete" onClick={remove}>Delete</button>
+                    <button className={`${SMALL} text-danger`} title="Delete" onClick={remove}>Delete</button>
                   </div>
                 </div>
               )}
@@ -1445,21 +1692,21 @@ export default function Editor() {
             <h3 className={H3}>Image</h3>
             <div className="flex flex-col gap-3">
               <div className="grid grid-cols-4 gap-1">
-                <button className={SMALL} title="Rotate left" aria-label="Rotate left" onClick={() => applyImage((c) => rotate90(c, false))}>⟲</button>
-                <button className={SMALL} title="Rotate right" aria-label="Rotate right" onClick={() => applyImage((c) => rotate90(c, true))}>⟳</button>
-                <button className={SMALL} title="Flip horizontally" onClick={() => applyImage((c) => flip(c, true))}>Flip ↔</button>
-                <button className={SMALL} title="Flip vertically" onClick={() => applyImage((c) => flip(c, false))}>Flip ↕</button>
+                <button className={SMALL} title="Rotate left" aria-label="Rotate left" onClick={() => applyImage((c) => rotate90(c, false))}>{I(<><path d="M4 8.5A6.5 6.5 0 1 1 6 14" /><path d="M4 4v4.5h4.5" /></>)}</button>
+                <button className={SMALL} title="Rotate right" aria-label="Rotate right" onClick={() => applyImage((c) => rotate90(c, true))}>{I(<><path d="M16 8.5A6.5 6.5 0 1 0 14 14" /><path d="M16 4v4.5h-4.5" /></>)}</button>
+                <button className={SMALL} title="Flip horizontally" aria-label="Flip horizontally" onClick={() => applyImage((c) => flip(c, true))}>{I(<><path d="M10 3v14" strokeDasharray="2 2" /><path d="M7.5 6L3 10l4.5 4zM12.5 6l4.5 4-4.5 4z" /></>)}</button>
+                <button className={SMALL} title="Flip vertically" aria-label="Flip vertically" onClick={() => applyImage((c) => flip(c, false))}>{I(<><path d="M3 10h14" strokeDasharray="2 2" /><path d="M6 7.5L10 3l4 4.5zM6 12.5l4 4.5 4-4.5z" /></>)}</button>
               </div>
               <div>
                 <div className={LABEL}>Resize (px)</div>
                 <div className="flex items-center gap-1.5">
                   <input aria-label="Width" className={NUM} inputMode="numeric" value={size.w} onChange={(e) => setSizeField('w', e.target.value)} />
-                  <span className="text-[#57606a]">×</span>
+                  <span className="text-fg-2">×</span>
                   <input aria-label="Height" className={NUM} inputMode="numeric" value={size.h} onChange={(e) => setSizeField('h', e.target.value)} />
                 </div>
                 <div className="mt-1.5 flex items-center justify-between">
-                  <label className="flex cursor-pointer items-center gap-2 text-[12.5px]">
-                    <input type="checkbox" checked={size.lock} onChange={(e) => setSize({ ...size, lock: e.target.checked })} className="h-4 w-4 accent-[#1f6feb]" />
+                  <label className="flex cursor-pointer items-center gap-2 text-xs">
+                    <input type="checkbox" checked={size.lock} onChange={(e) => setSize({ ...size, lock: e.target.checked })} className="h-4 w-4 accent-accent" />
                     Keep proportions
                   </label>
                   <button className={SMALL} onClick={applyResize}>Resize</button>
@@ -1469,13 +1716,13 @@ export default function Editor() {
                 <div className={LABEL}>Adjust</div>
                 {([['b', 'Brightness'], ['c', 'Contrast']] as const).map(([f, label]) => (
                   <label key={f} className="block">
-                    <div className="flex justify-between text-[12.5px] text-[#57606a]"><span>{label}</span><span>{adj[f] > 0 ? '+' : ''}{adj[f]}</span></div>
-                    <input type="range" aria-label={label} min={-100} max={100} step={1} value={adj[f]} onChange={(e) => setAdj({ ...adj, [f]: Number(e.target.value) })} onDoubleClick={() => setAdj({ ...adj, [f]: 0 })} className="w-full accent-[#1f6feb]" />
+                    <div className="flex justify-between text-xs text-fg-2"><span>{label}</span><span>{adj[f] > 0 ? '+' : ''}{adj[f]}</span></div>
+                    <input type="range" aria-label={label} min={-100} max={100} step={1} value={adj[f]} onChange={(e) => setAdj({ ...adj, [f]: Number(e.target.value) })} onDoubleClick={() => setAdj({ ...adj, [f]: 0 })} className="w-full accent-accent" />
                   </label>
                 ))}
                 {(adj.b !== 0 || adj.c !== 0) && (
                   <div className="mt-1.5 flex items-center gap-1.5">
-                    <span className="flex-1 text-[12px] text-[#57606a]">Preview</span>
+                    <span className="flex-1 text-xs text-fg-2">Preview</span>
                     <button className={SMALL} onClick={() => setAdj({ b: 0, c: 0 })}>Reset</button>
                     <button className={SMALL} onClick={() => (applyImage((c) => adjust(c, adj.b, adj.c)), setAdj({ b: 0, c: 0 }))}>Apply</button>
                   </div>
@@ -1491,19 +1738,51 @@ export default function Editor() {
                 </div>
                 <button className={`${SMALL} mt-1.5 w-full`} onClick={() => applyImage((c) => shadow(c))}>Add shadow</button>
               </div>
+              <div>
+                <div className={LABEL}>Beautify</div>
+                <div className="flex flex-col gap-2 rounded-lg border border-line p-2.5">
+                  <div className="grid grid-cols-8 gap-1">
+                    {BACKDROPS.map((b) => (
+                      <button key={b.id} aria-label={`Background: ${b.name}`} aria-pressed={pretty.bg === b.id} title={b.name} onClick={() => setPretty({ ...pretty, bg: b.id })}
+                        className={`h-6 rounded-sm border ${pretty.bg === b.id ? 'ring-2 ring-accent ring-offset-1 ring-offset-surface' : ''} border-line-strong`}
+                        style={{ background: b.colors.length === 2 ? `linear-gradient(135deg, ${b.colors[0]}, ${b.colors[1]})` : b.colors[0] ?? 'repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 8px 8px' }} />
+                    ))}
+                  </div>
+                  {([['pad', 'Padding', 0, 128], ['radius', 'Corners', 0, 32]] as const).map(([f, label, min, max]) => (
+                    <label key={f} className="block">
+                      <div className="flex justify-between text-xs text-fg-2"><span>{label}</span><span>{pretty[f]} px</span></div>
+                      <input type="range" aria-label={label} min={min} max={max} step={4} value={pretty[f]} onChange={(e) => setPretty({ ...pretty, [f]: Number(e.target.value) })} className="w-full accent-[var(--color-accent)]" />
+                    </label>
+                  ))}
+                  <div className="flex items-center gap-2">
+                    <label className="flex flex-1 cursor-pointer items-center gap-2 text-xs">
+                      <input type="checkbox" checked={pretty.shadow} onChange={(e) => setPretty({ ...pretty, shadow: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent)]" />
+                      Picture shadow
+                    </label>
+                    <div className="flex gap-1 rounded-lg bg-sunken p-1">
+                      {([[null, 'Auto'], [16 / 9, '16:9'], [1, '1:1']] as const).map(([r, label]) => (
+                        <button key={label} aria-pressed={pretty.aspect === r} className={`h-6 rounded-sm px-1.5 text-xs ${pretty.aspect === r ? 'bg-surface font-semibold shadow-sm' : 'hover:bg-hover'}`} onClick={() => setPretty({ ...pretty, aspect: r })}>{label}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <button className={`${SMALL} w-full border-accent bg-accent font-semibold text-white hover:bg-accent-hover`} onClick={() => applyImage((c) => beautify(c, pretty))}>Apply background</button>
+                </div>
+              </div>
               <button className={`${SMALL} w-full`} onClick={() => grabText(null)}>Grab text from the whole image</button>
-              <p className="m-0 text-[12px] text-[#57606a]">Image changes merge annotations into the picture (Undo brings them back).</p>
+              <p className="m-0 text-xs text-fg-2">Image changes merge annotations into the picture (Undo brings them back).</p>
             </div>
           </section>
 
-          <p className="mt-auto text-[12px] leading-relaxed text-[#8b949e]">Ctrl+wheel zooms. Save as .snapforge to keep annotations editable.</p>
+          <p className="mt-auto text-xs leading-relaxed text-fg-3">
+            {auto ? 'Edits to a capture save by themselves and stay editable.' : 'Save as .snapforge to keep annotations editable.'} Ctrl+wheel zooms.
+          </p>
         </aside>
       </div>
 
       {menu && (
         <div
           role="menu"
-          className="fixed z-50 min-w-[220px] rounded-lg border border-[#d0d4da] bg-white py-1 text-[13px] shadow-[0_6px_20px_rgba(16,24,40,.18)]"
+          className="fixed z-50 min-w-[220px] rounded-lg border border-line-strong bg-surface py-1 text-sm shadow-[0_6px_20px_rgba(16,24,40,.18)]"
           style={{ left: Math.min(menu.x, innerWidth - 230), top: Math.min(menu.y, innerHeight - 24 - menuItems.length * 30) }}
           onPointerDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
@@ -1513,13 +1792,13 @@ export default function Editor() {
               <button
                 key={i} role="menuitem" disabled={m[2]}
                 onClick={() => (setMenu(null), m[1]())}
-                className="flex w-full justify-between gap-6 px-3.5 py-1.5 text-left hover:bg-[#eef3fd] disabled:text-[#a0a7b0] disabled:hover:bg-transparent"
+                className="flex w-full justify-between gap-6 px-3.5 py-1.5 text-left hover:bg-accent-soft disabled:text-fg-3 disabled:hover:bg-transparent"
               >
                 <span>{m[0]}</span>
-                {m[3] && <span className="text-[#8b949e]">{m[3]}</span>}
+                {m[3] && <span className="text-fg-3">{m[3]}</span>}
               </button>
             ) : (
-              <div key={i} className="my-1 h-px bg-[#e1e4e8]" />
+              <div key={i} className="my-1 h-px bg-line" />
             )
           )}
         </div>
@@ -1530,9 +1809,9 @@ export default function Editor() {
         <div
           tabIndex={-1} onKeyDown={onStripKey}
           onPointerDown={(e) => e.target === e.currentTarget && e.currentTarget.focus()}
-          className="flex h-[104px] shrink-0 items-center gap-3 overflow-x-auto border-t border-[#e4e7eb] bg-white px-4 outline-none"
+          className="flex h-[104px] shrink-0 items-center gap-3 overflow-x-auto border-t border-line bg-surface px-4 outline-none"
         >
-          {recent.length === 0 && <span className="text-[12.5px] text-[#57606a]">Your captures will show here.</span>}
+          {recent.length === 0 && <span className="text-xs text-fg-2">Your captures will show here.</span>}
           {recent.map((r) => (
             <button
               key={r.path}
@@ -1543,10 +1822,10 @@ export default function Editor() {
               onContextMenu={(e) => onRecentContext(e, r)}
               className="flex shrink-0 flex-col items-start gap-1"
             >
-              <span className={`block h-[64px] overflow-hidden rounded-md border-2 ${picked.length > 1 && picked.includes(r.path) ? 'border-[#1f6feb] opacity-80 ring-2 ring-[#1f6feb]/40' : r.path === path ? 'border-[#1f6feb]' : 'border-transparent hover:border-[#c4c9d0]'}`}>
+              <span className={`block h-[64px] overflow-hidden rounded-lg border-2 ${picked.length > 1 && picked.includes(r.path) ? 'border-accent opacity-80 ring-2 ring-accent/40' : r.path === path ? 'border-accent' : 'border-transparent hover:border-line-strong'}`}>
                 <img src={r.thumb} alt="" className="h-full w-auto" />
               </span>
-              <span className={`text-[11.5px] ${r.path === path ? 'font-semibold text-[#1f6feb]' : 'text-[#57606a]'}`}>{captureLabel(r.path)}</span>
+              <span className={`text-xs ${r.path === path ? 'font-semibold text-accent' : 'text-fg-2'}`}>{captureLabel(r.path)}</span>
             </button>
           ))}
         </div>

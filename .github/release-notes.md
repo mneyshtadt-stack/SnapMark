@@ -1,6 +1,15 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.10.0:** choose the widget's default. Drag the widget's capture buttons into the order you like: the leftmost one is the default, shown as a wide blue button with its name, and a click on the round button does the same. For example, drag Quick capture to the left to send captures straight to the clipboard. The order is remembered. (This replaces 2.9.1's fixed clipboard buttons: Region, Full screen and Quick capture work as before 2.9.1.)
+**New in 2.11.0:** a big polish release.
+- **Never lose work.** Edits to a capture save by themselves and stay editable when you reopen it. Other pictures ask Save, Don't save or Cancel when you close them. Updates wait until your edits are saved. Two captures in the same second no longer overwrite each other: files are named like `SnapMark 2026-12-07 16.02.56 – Chrome.png`.
+- **Safer hotkeys.** A shortcut must use Ctrl, Alt, Shift or Win (PrintScreen, Pause, Scroll Lock and F1–F24 may stand alone), so a stray key can't take over typing. New third hotkey: Full screen (Shift+PrintScreen).
+- **Better capture screen.** A magnifier with the pixel position and colour (Alt hides it). While dragging: Shift for a square, Alt from the centre, Space to move, 1–4 for 16:9, 4:3, 1:1 or free. R repeats the last region, D captures in 3 seconds. Regions can span monitors.
+- **Share faster.** After Capture & copy a thumbnail appears in the corner: drag it into a chat or mail, or Edit, Copy, Pin or Show in folder. Pin any picture above other windows. SnapForge has Save, Drag and Pin buttons.
+- **SnapForge.** Redact (was Blur) hides with a solid box by default, or Pixelate or Blur, and Redact private details finds emails, phone numbers, IP addresses and keys for you. New Color picker (I), Measure (U) and Beautify (background, padding, rounded corners, shadow). Messages appear in one place, with Undo.
+- **Looks at home on Windows 11.** Dark mode, your Windows accent colour, Mica in Settings and SnapForge, a shorter tray menu with recent captures and arrow keys.
+- **Settings apply right away**, with new Capture options: what Capture & copy does next, save on or off, PNG or JPG, magnifier, mouse pointer, sound. Help links: What's new, Report a problem, Suggest a feature, SnapMark on GitHub.
+
+**2.10.0:** choose the widget's default. Drag the widget's capture buttons into the order you like: the leftmost one is the default, shown as a wide blue button with its name, and a click on the round button does the same. For example, drag Quick capture to the left to send captures straight to the clipboard. The order is remembered. (This replaces 2.9.1's fixed clipboard buttons: Region, Full screen and Quick capture work as before 2.9.1.)
 
 **2.9.1:** the floating widget captures straight to the clipboard. Region (or a click on the round button) and Full screen copy the capture and save it to your captures folder, without opening SnapForge. To edit, use the widget's Capture and edit button or the hotkey.
 

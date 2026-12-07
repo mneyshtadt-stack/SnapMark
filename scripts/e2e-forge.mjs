@@ -3,7 +3,7 @@
 setTimeout(() => { console.log('TIMEOUT'); process.exit(2) }, 280000)
 const [port, only] = process.argv.slice(2)
 const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json()
-const page = pages.find((p) => p.url.includes('view=editor'))
+const page = pages.find((p) => p.url.includes('view=editor') && !p.title.endsWith('Untitled')) ?? pages.find((p) => p.url.includes('view=editor')) // skip the pre-loaded spare editor
 if (!page) throw new Error('no editor page')
 const ws = new WebSocket(page.webSocketDebuggerUrl)
 await new Promise((r) => ws.addEventListener('open', r))
@@ -39,7 +39,7 @@ window.__st = () => {
   while (stack.length) { const x = stack.pop(); if (x.type === T) { f = x; break } if (x.sibling) stack.push(x.sibling); if (x.child) stack.push(x.child) }
   const v = []
   for (let h = f.memoizedState; h; h = h.next) v.push(h.memoizedState)
-  return { base: v[0], ops: v[1], past: v[2], future: v[3], tool: v[4], shape: v[6], stamp: v[7], style: v[8], cut: v[9], sel: v[10], text: v[14], zoom: v[15], ocr: v[19] }
+  return { base: v[0], ops: v[1], past: v[2], future: v[3], tool: v[4], shape: v[6], stamp: v[7], style: v[8], cut: v[9], sel: v[10], text: v[14], zoom: v[15], ocr: v[30] }
 }
 window.__s = () => { const s = __st(); return { w: s.base?.width, h: s.base?.height, ops: s.ops, past: s.past.length, future: s.future.length, tool: s.tool, style: s.style, sel: s.sel, cut: s.cut, zoom: s.zoom, ocr: s.ocr, shape: s.shape, stamp: s.stamp, text: s.text } }
 window.__pt = (ix, iy) => { const c = document.querySelector('canvas'); const r = c.getBoundingClientRect(); return [r.left + ix * r.width / c.width, r.top + iy * r.height / c.height] }
@@ -509,7 +509,7 @@ await step('arrange clipboard undo', async () => {
   await key('[', CTRL)
   s = await S()
   check('arrange: Ctrl+[ sends it back one', s.ops[0].pts[0] === 100, s.ops)
-  await key('c', CTRL); await key('v', CTRL)
+  await key('c', CTRL); await key('v', CTRL); await sleep(300) // paste asks main for the clipboard first
   s = await S()
   check('clipboard: Ctrl+C, Ctrl+V pastes a copy offset by 20', s.ops.length === 3 && s.ops[2].pts[0] === 120, s.ops)
   await key('d', CTRL)
@@ -615,10 +615,10 @@ await step('image panel', async () => {
   s = await S()
   check('image: rotate left', s.w === 800 && s.h === 500)
   const px0 = await ev('__px(50, 150)')
-  await press('Flip ↔')
+  await press('Flip horizontally')
   const px1 = await ev('__px(749, 150)')
   check('image: flip horizontally mirrors pixels', px0.join() === px1.join(), [px0, px1])
-  await press('Flip ↕')
+  await press('Flip vertically')
   check('image: flip vertically keeps size', (await S()).h === 500)
   await ev(`(() => { const i = document.querySelector('input[aria-label=Width]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, '400'); i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
   const hv = await ev(`document.querySelector('input[aria-label=Height]').value`)
@@ -655,8 +655,8 @@ await step('ocr', async () => {
 })
 
 await step('toolbar order and tool tiles', async () => {
-  const btn = (label) => ev(`(() => { const r = [...document.querySelectorAll('button[draggable]')].find((b) => b.title.startsWith(${JSON.stringify(label)} + ' (')).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.height] })()`)
-  const names = () => ev(`[...document.querySelectorAll('button[draggable]')].map((b) => b.title.split(' (')[0])`)
+  const btn = (label) => ev(`(() => { const r = [...document.querySelectorAll('button[draggable]')].find((b) => b.getAttribute('aria-label').startsWith(${JSON.stringify(label)} + ' (')).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.height] })()`)
+  const names = () => ev(`[...document.querySelectorAll('button[draggable]')].map((b) => b.getAttribute('aria-label').split(' (')[0])`)
   const a = await btn('Text'), t = await btn('Select')
   await mouse('mouseMoved', a[0], a[1]); await mouse('mousePressed', a[0], a[1])
   // the rail is vertical: drop on the top half of Select
@@ -704,9 +704,9 @@ await step('right-click menu', async () => {
 await step('recent', async () => {
   const n = await ev(`document.querySelectorAll('img').length`)
   check('recent strip shows captures', n > 0, n)
-  await press('Hide recent')
+  await press('Recent captures')
   check('recent: Hide recent hides the strip', (await ev(`document.querySelectorAll('img').length`)) === 0)
-  await press('Show recent')
+  await press('Recent captures')
 })
 
 console.log(`\n${results.filter((r) => r[0] === 'PASS').length} passed, ${results.filter((r) => r[0] === 'FAIL').length} failed`)
