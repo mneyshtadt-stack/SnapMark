@@ -43,7 +43,7 @@ function Edge() {
         <Bar onAct={() => set(false, 0)} />
       ) : (
         // the window pokes above the screen; only its bottom 14 px (this tab, = TAB.height in main) are on screen
-        <div className="grid h-[14px] place-items-center rounded-b-lg bg-[#1f6feb] shadow-[0_1px_4px_rgba(0,0,0,.45)]" title="SnapMark: point here">
+        <div className="grid h-[14px] place-items-center rounded-b-lg bg-[#1f6feb] shadow-[0_1px_4px_rgba(0,0,0,.45)]">
           <div className="h-[3px] w-8 rounded-full bg-white/70" />
         </div>
       )}
@@ -98,7 +98,6 @@ function Bar({ onAct }: { onAct?: () => void }) {
           {'sep' in i && <span className="mx-0.5 h-5 w-px bg-[#30363d]" />}
           <button
             aria-label={i.label}
-            title={i.hint}
             onClick={() => (onAct?.(), window.snap.widget(i.action))}
             className={`grid h-8 w-8 place-items-center rounded-2xl ${
               i.action === 'edit' ? 'bg-[#1f6feb] text-white hover:bg-[#3b82f6]' : 'hover:bg-[#30363d] active:bg-[#3d444d]'
@@ -147,7 +146,7 @@ function Round() {
 
   const button = (
     <button
-      title="SnapMark: click to capture, drag to move"
+      aria-label="SnapMark: click to capture, drag to move"
       className="grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full bg-[#1f6feb] shadow-[0_2px_8px_rgba(0,0,0,.45)] ring-2 ring-white/80 transition-transform hover:scale-105 active:scale-95"
       onPointerDown={(e) => {
         if (e.button !== 0) return
@@ -193,7 +192,6 @@ function Round() {
       {ITEMS.map((i) => (
         <button
           key={i.action}
-          title={i.hint}
           onClick={() => act(i.action)}
           className="h-8 rounded-md px-2.5 text-left text-[13px] text-white hover:bg-white/15"
         >

@@ -13,6 +13,7 @@ const api = {
   writeProject: (path: string, json: string) => ipcRenderer.invoke('write-project', path, json),
   ocr: (dataUrl: string): Promise<string> => ipcRenderer.invoke('ocr', dataUrl),
   recent: (): Promise<{ path: string; thumb: string }[]> => ipcRenderer.invoke('recent'),
+  captureAction: (path: string, action: 'folder' | 'copy' | 'window' | 'delete') => ipcRenderer.invoke('capture-action', path, action),
   openRecent: (path: string): Promise<{ dataUrl: string; path: string }> => ipcRenderer.invoke('open-recent', path),
   saveSettings: (s: { edit: [number, number]; quick: [number, number]; login: boolean; widgetStyle: 'round' | 'bar' | 'edge' }) => ipcRenderer.invoke('save-settings', s),
   trayMenu: (action: string, value?: unknown) => ipcRenderer.send('tray-menu', action, value),

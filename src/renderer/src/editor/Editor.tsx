@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  arrange, box, canRotate, dashable, drawOp, frame, moveOp, nextStep, render, resizeBy, sanitizeOps, sized, textSize, topHit,
-  type Box, type Dash, type Kind, type Op, type Seq
+  arrange, box, canRotate, dashable, drawOp, frame, ink, moveOp, nextStep, render, resizeBy, sanitizeOps, sized, textSize, topHit,
+  type Box, type Dash, type Fx, type Kind, type Op, type Seq
 } from './render'
 import { border, crop, cutOut, flatten, flip, resize, rotate90, shadow } from './image'
 
@@ -10,12 +10,13 @@ import { border, crop, cutOut, flatten, flip, resize, rotate90, shadow } from '.
 type Tool =
   | 'select' | 'arrow' | 'text' | 'callout' | 'shape' | 'stamp' | 'highlight' | 'blur' | 'step' | 'pen'
   | 'magnify' | 'spotlight' | 'crop' | 'ocr'
-type Shape = 'rect' | 'ellipse' | 'line'
-type Style = { color: string; width: number; opacity: number; fill: boolean; dash: Dash; heads: 'end' | 'both'; seq: Seq }
+type Shape = 'rect' | 'round' | 'ellipse' | 'line'
+type Style = { color: string; width: number; opacity: number; fill: boolean; dash: Dash; heads: 'end' | 'both'; seq: Seq; fx: Fx; hollow: boolean }
 type Cut = 'crop' | 'cols' | 'rows' // crop tool: keep an area, or cut out a vertical / horizontal strip
 type Snapshot = { base: HTMLCanvasElement; ops: Op[] }
 type TextEdit = { x: number; y: number; value: string; tip?: number[]; replace?: number }
 type Recent = { path: string; thumb: string }
+type MenuItem = [label: string, run: () => void, disabled?: boolean, keys?: string] | null // null = separator
 type Start = { dataUrl: string; path: string; ops?: unknown }
 type Drag =
   | { mode: 'move'; x0: number; y0: number; start: Snapshot; moved: boolean }
@@ -42,7 +43,35 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'crop', label: 'Crop', key: 'X', icon: I(<path d="M5.5 2v12.5H18M2 5.5h12.5V18" />) },
   { id: 'ocr', label: 'Grab text', key: 'G', icon: I(<><path d="M2.5 6V3.5H5M15 3.5h2.5V6M17.5 14v2.5H15M5 16.5H2.5V14" /><path d="M7 7h6M10 7v6.5" /></>) }
 ]
-const SHAPES: [Shape, string][] = [['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line']]
+const SHAPES: [Shape, string][] = [['rect', 'Box'], ['round', 'Rounded'], ['ellipse', 'Ellipse'], ['line', 'Line']]
+/** The op fields a shape choice sets: a rounded box is a rect with round corners. */
+const shapeOp = (s: Shape) => ({ kind: (s === 'round' ? 'rect' : s) as Kind, round: s === 'round' })
+// Text tool quick styles: [colour, effect], each in a small and a large size
+const TEXT_QUICK: [string, Fx][] = [['#e5322d', 'both'], ['#7048e8', 'both'], ['#2f9e44', 'both'], ['#f08c00', 'both'], ['#1b1f24', 'both'], ['#57606a', 'outline'], ['#1b1f24', 'none'], ['#868e96', 'shadow']]
+const TEXT_QUICK_ALL = [4, 8].flatMap((width) => TEXT_QUICK.map(([color, fx]) => ({ color, fx, width })))
+// Callout tool quick styles: solid and white bubbles, with and without a shadow
+const CALLOUT_QUICK = (['shadow', 'none'] as Fx[]).flatMap((fx) => [false, true].flatMap((hollow) =>
+  ['#e5322d', '#7048e8', '#2f9e44', '#f08c00'].map((color) => ({ color, hollow, fx, width: 4 }))))
+// Arrow tool quick styles: rows of standard, bold, two-headed and dashed arrows
+const ARROW_QUICK = ([[4, 'end', 'solid'], [8, 'end', 'solid'], [4, 'both', 'solid'], [4, 'end', 'dash']] as [number, Style['heads'], Dash][]).flatMap(([width, heads, dash]) =>
+  ['#e5322d', '#f08c00', '#2f9e44', '#1f6feb'].map((color) => ({ color, width, heads, dash })))
+/** A small picture of what the tool draws, for the generic quick-style tiles. */
+function glyph(k: Kind | Tool, color: string, bold: boolean, stamp: string) {
+  const w = bold ? 5 : 2.5
+  if (k === 'pen') return <path d="M4 18c5-10 9-10 12-3s7 7 12-4 4-4 6-2" fill="none" stroke={color} strokeWidth={w} strokeLinecap="round" />
+  if (k === 'highlight') return <rect x="3" y={bold ? 7 : 9} width="32" height={bold ? 12 : 8} rx="2" fill={color} opacity=".45" />
+  if (k === 'step') return <><circle cx="19" cy="13" r={bold ? 11 : 9} fill={color} /><text x="19" y="17.5" textAnchor="middle" fontSize="12" fontWeight="bold" fontFamily="Arial" fill={ink(color)}>1</text></>
+  if (k === 'stamp') return <text x="19" y={bold ? 22 : 20} textAnchor="middle" fontSize={bold ? 24 : 18} fill={color}>{stamp}</text>
+  if (k === 'magnify') return <><circle cx="19" cy="13" r="10" fill="none" stroke={color} strokeWidth={bold ? 4 : 2.5} /><path d="M15 13h8M19 9v8" stroke={color} strokeWidth="2" /></>
+  if (k === 'line') return <path d="M4 20L34 6" stroke={color} strokeWidth={w} strokeLinecap="round" />
+  return <rect x="5" y="5" width="28" height="16" rx="2" fill={bold ? color : 'none'} stroke={color} strokeWidth={bold ? 0 : 3} />
+}
+// Shape tool quick styles: [shape, colour, solid]
+const SHAPE_QUICK: [Shape, string, boolean][] = [
+  ['rect', '#e5322d', false], ['rect', '#2f9e44', false], ['rect', '#7048e8', false], ['rect', '#f08c00', false],
+  ['ellipse', '#e5322d', false], ['ellipse', '#7048e8', false], ['round', '#2f9e44', false], ['round', '#f08c00', false],
+  ['rect', '#1b1f24', true], ['rect', '#ffffff', true], ['rect', '#1b1f24', false], ['rect', '#ffffff', false]
+]
 const COLORS = ['#e5322d', '#f08c00', '#f5c400', '#2f9e44', '#1f6feb', '#7048e8', '#d6336c', '#1b1f24', '#868e96', '#ffffff']
 const STAMPS = ['✔', '✖', '★', '!', '?', '♥', '⚠', '➜', '☺', '✎', '☐', '☑']
 // quick styles: each colour as an outline and as a bold/solid version
@@ -53,7 +82,7 @@ const QUICK: Partial<Style>[] = ['#e5322d', '#f08c00', '#f5c400', '#2f9e44', '#1
 const DASHES: [Dash, string][] = [['solid', 'Solid'], ['dash', 'Dashed'], ['dot', 'Dotted']]
 const HEADS: [Style['heads'], string][] = [['end', 'One end'], ['both', 'Both ends']]
 const SEQS: [Seq, string][] = [['num', '1 2 3'], ['upper', 'A B C'], ['lower', 'a b c'], ['roman', 'I II III']]
-const DEFAULT_STYLE: Style = { color: '#e5322d', width: 4, opacity: 1, fill: false, dash: 'solid', heads: 'end', seq: 'num' }
+const DEFAULT_STYLE: Style = { color: '#e5322d', width: 4, opacity: 1, fill: false, dash: 'solid', heads: 'end', seq: 'num', fx: 'none', hollow: false }
 const SETTINGS_KEY = 'snapforge-settings' // tool settings, kept between sessions
 
 /** Tool settings from the last session; anything missing or invalid falls back to the default. */
@@ -72,9 +101,14 @@ function savedSettings() {
   if (!DASHES.some(([d]) => d === style.dash)) style.dash = 'solid'
   if (!HEADS.some(([d]) => d === style.heads)) style.heads = 'end'
   if (!SEQS.some(([d]) => d === style.seq)) style.seq = 'num'
+  if (!['none', 'outline', 'shadow', 'both'].includes(style.fx)) style.fx = 'none'
   const shape = SHAPES.find(([id]) => id === s.shape)?.[0] ?? 'rect'
   const stamp = STAMPS.find((x) => x === s.stamp) ?? '✔'
-  return { style, shape, stamp }
+  // toolbar order the user dragged; unknown ids dropped, tools added later go at the end
+  const ids = TOOLS.map((t) => t.id)
+  const saved = Array.isArray(s.order) ? (s.order as unknown[]).filter((id): id is Tool => ids.includes(id as Tool)) : []
+  const order = [...new Set(saved), ...ids.filter((id) => !saved.includes(id))]
+  return { style, shape, stamp, order }
 }
 
 const NAMES: Record<Kind, string> = {
@@ -136,6 +170,10 @@ export default function Editor() {
   const [ocr, setOcr] = useState<{ busy: boolean; text: string; error?: string } | null>(null)
   const [size, setSize] = useState({ w: '', h: '', lock: true })
   const [borderPx, setBorderPx] = useState(8)
+  const [menu, setMenu] = useState<{ x: number; y: number; obj?: boolean; recent?: Recent; bar?: boolean } | null>(null) // right-click menu
+  const [order, setOrder] = useState<Tool[]>(init.order) // toolbar order, drag to change
+  const [dropAt, setDropAt] = useState<{ id: Tool; after: boolean } | null>(null)
+  const dragTool = useRef<Tool | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const area = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -173,7 +211,7 @@ export default function Editor() {
     window.addEventListener('focus', refreshRecent)
     return () => window.removeEventListener('focus', refreshRecent)
   }, [])
-  useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify({ style, shape, stamp })), [style, shape, stamp])
+  useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify({ style, shape, stamp, order })), [style, shape, stamp, order])
   useEffect(() => {
     if (base) setSize((s) => ({ ...s, w: String(base.width), h: String(base.height) }))
   }, [base])
@@ -249,9 +287,9 @@ export default function Editor() {
     setStyle((st) => ({
       ...st, color: o.color, width: o.width, opacity: o.opacity ?? 1, fill: !!o.fill,
       ...(dashable(o.kind) && { dash: o.dash ?? 'solid' }), ...(o.kind === 'arrow' && { heads: o.heads ?? 'end' }),
-      ...(o.kind === 'step' && { seq: o.seq ?? 'num' })
+      ...(o.kind === 'step' && { seq: o.seq ?? 'num' }), ...((o.kind === 'text' || o.kind === 'callout') && { fx: o.fx ?? 'none' }), ...(o.kind === 'callout' && { hollow: !!o.hollow })
     }))
-    if (isShape(o)) setShape(o.kind as Shape)
+    if (isShape(o)) setShape(o.kind === 'rect' && o.round ? 'round' : (o.kind as Shape))
     if (o.kind === 'stamp' && o.text) setStamp(o.text)
   }
   const add = (...added: Op[]) => {
@@ -287,10 +325,17 @@ export default function Editor() {
     await window.snap.copy(canvas.current.toDataURL('image/png'))
     flash('Image copied')
   }
-  const copyObjects = () => {
+  const copyObjects = async () => {
     localStorage.setItem(CLIP_KEY, JSON.stringify(sel.map((i) => ops[i])))
     pasteCount.current = 0
-    flash(`${sel.length} object${sel.length > 1 ? 's' : ''} copied`)
+    // the annotated image goes to the Windows clipboard too, so Ctrl+V works in other apps
+    if (canvas.current) await window.snap.copy(canvas.current.toDataURL('image/png'))
+    flash(`${sel.length} object${sel.length > 1 ? 's' : ''} copied (image on clipboard)`)
+  }
+  const cutObjects = async () => {
+    if (!sel.length) return
+    await copyObjects()
+    remove()
   }
   const paste = () => {
     const items = sanitizeOps(JSON.parse(localStorage.getItem(CLIP_KEY) ?? '[]'))
@@ -370,13 +415,17 @@ export default function Editor() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (text || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return
+      // only text fields keep their own keys; sliders, colour picker and checkboxes must not swallow the editor's shortcuts
+      const typing = el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && !['range', 'color', 'checkbox'].includes((el as HTMLInputElement).type))
+      if (text || typing) return
+      if (el.tagName === 'INPUT') el.blur()
       const k = e.key.toLowerCase()
       if (e.ctrlKey) {
         if (k === 'z' && e.shiftKey) redo()
         else if (k === 'z') undo()
         else if (k === 'y') redo()
         else if (k === 'c') sel.length ? copyObjects() : copyImage()
+        else if (k === 'x') cutObjects()
         else if (k === 'v') paste()
         else if (k === 'd') duplicate()
         else if (k === 'a') (setTool('select'), select(ops.map((_, i) => i)))
@@ -405,6 +454,75 @@ export default function Editor() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+
+  // ---------- right-click menus ----------
+  const hasClip = () => !!JSON.parse(localStorage.getItem(CLIP_KEY) ?? '[]').length
+  const onContext = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    e.preventDefault()
+    if (!base || text) return
+    const [x, y] = pos(e)
+    const i = topHit(ctx(), ops, x, y)
+    const on = i >= 0 ? [i] : []
+    if (i >= 0 && !sel.includes(i)) (setTool('select'), select([i]))
+    if (i < 0 && sel.length) select([])
+    setMenu({ x: e.clientX, y: e.clientY, obj: on.length > 0 })
+  }
+  const onRecentContext = (e: React.MouseEvent<HTMLButtonElement>, r: Recent) => {
+    e.preventDefault()
+    e.currentTarget.focus() // so its keyboard shortcuts work too
+    setMenu({ x: e.clientX, y: e.clientY, recent: r })
+  }
+  // recent captures: the same actions from the menu and from the keyboard (on a focused thumbnail)
+  const copyCapture = (r: Recent) => window.snap.captureAction(r.path, 'copy').then(() => flash('Image copied'))
+  const deleteCapture = async (r: Recent) => {
+    if (!confirm(`Move ${basename(r.path)} to the Recycle Bin?`)) return
+    await window.snap.captureAction(r.path, 'delete')
+    flash('Moved to the Recycle Bin')
+    refreshRecent()
+  }
+  const onRecentKey = (e: React.KeyboardEvent, r: Recent) => {
+    const k = e.key.toLowerCase()
+    if (k === 'delete') deleteCapture(r)
+    else if (e.ctrlKey && k === 'c') copyCapture(r)
+    else if (e.ctrlKey && k === 'o') window.snap.captureAction(r.path, 'window')
+    else if (e.ctrlKey && k === 'e') window.snap.captureAction(r.path, 'folder')
+    else return
+    e.preventDefault()
+    e.stopPropagation() // not the editor's own Delete / Ctrl+C
+  }
+  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)))
+  // built at render time, so the actions see the selection the right-click made
+  const menuItems: MenuItem[] = !menu
+    ? []
+    : menu.bar
+      ? [['Reset toolbar order', () => setOrder(TOOLS.map((t) => t.id)), order.every((id, i) => id === TOOLS[i].id)]]
+    : menu.recent
+      ? [
+          ['Open here', () => openRecent(menu.recent!.path), menu.recent.path === path, 'Enter'],
+          ['Open in new window', () => window.snap.captureAction(menu.recent!.path, 'window'), false, 'Ctrl+O'], null,
+          ['Copy image', () => copyCapture(menu.recent!), false, 'Ctrl+C'],
+          ['Show in folder', () => window.snap.captureAction(menu.recent!.path, 'folder'), false, 'Ctrl+E'], null,
+          ['Delete', () => deleteCapture(menu.recent!), false, 'Del']
+        ]
+      : menu.obj
+        ? [
+            ['Cut', cutObjects, false, 'Ctrl+X'], ['Copy', copyObjects, false, 'Ctrl+C'], ['Duplicate', duplicate, false, 'Ctrl+D'], ['Delete', remove, false, 'Del'], null,
+            ['Bring to front', () => reorder('front'), false, 'Ctrl+Shift+]'], ['Send to back', () => reorder('back'), false, 'Ctrl+Shift+['], null,
+            ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A']
+          ]
+        : [
+            ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, !ops.length, 'Ctrl+A'], null,
+            ['Copy image', copyImage, false, 'Ctrl+C'], ['Save as…', saveAs, false, 'Ctrl+S'], ['Grab text from image', () => grabText(null)]
+          ]
+  useEffect(() => {
+    if (!menu) return
+    const close = () => setMenu(null)
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('blur', close)
+    window.addEventListener('keydown', key)
+    return () => (window.removeEventListener('pointerdown', close), window.removeEventListener('blur', close), window.removeEventListener('keydown', key))
+  }, [menu])
 
   // ---------- pointer ----------
   // Canvas pixels are image pixels; convert from CSS px.
@@ -442,9 +560,10 @@ export default function Editor() {
     if (tool === 'step') return add({ kind: 'step', ...s, pts: [x, y], n: nextStep(ops), ...(style.seq !== 'num' && { seq: style.seq }) })
     if (tool === 'stamp') return add({ kind: 'stamp', ...s, pts: [x, y], text: stamp })
     e.currentTarget.setPointerCapture(e.pointerId)
-    const kind: Kind = tool === 'crop' || tool === 'ocr' ? 'rect' : tool === 'shape' ? shape : tool
+    const kind: Kind = tool === 'crop' || tool === 'ocr' ? 'rect' : tool === 'shape' ? shapeOp(shape).kind : tool
     setDraft({
       kind, ...s, fill: tool === 'shape' && shape !== 'line' && style.fill, pts: [x, y, x, y],
+      ...(tool === 'shape' && shape === 'round' && { round: true }),
       ...(tool !== 'crop' && tool !== 'ocr' && dashable(kind) && style.dash !== 'solid' && { dash: style.dash }),
       ...(kind === 'arrow' && style.heads === 'both' && { heads: 'both' as const })
     })
@@ -546,7 +665,7 @@ export default function Editor() {
       const i = text.replace
       commit(base, value ? ops.map((o, j) => (j === i ? { ...o, text: value } : o)) : ops.filter((_, j) => j !== i))
       setSel(value ? [i] : [])
-    } else if (value) add({ kind, ...s, pts: [text.x, text.y, ...(text.tip ?? [])], text: value })
+    } else if (value) add({ kind, ...s, pts: [text.x, text.y, ...(text.tip ?? [])], text: value, ...(style.fx !== 'none' && { fx: kind === 'callout' && style.fx === 'outline' ? 'none' : style.fx }), ...(kind === 'callout' && style.hollow && { hollow: true }) })
     setText(null)
   }
 
@@ -561,6 +680,20 @@ export default function Editor() {
   const heading = selOps.length > 1 ? `${selOps.length} objects selected` : one ? `Selected: ${NAMES[one.kind]}` : TOOLS.find((t) => t.id === tool)!.label
   const showDash = (['arrow', 'shape', 'pen'].includes(tool) && !selOps.length) || selOps.some((o) => dashable(o.kind))
   const showHeads = (tool === 'arrow' && !selOps.length) || selOps.some((o) => o.kind === 'arrow')
+  // quick-style tiles follow the tool; with the Select tool, the selection
+  const quickFor = (k: Tool, is: (o: Op) => boolean) => tool === k || (tool === 'select' && selOps.length > 0 && selOps.every(is))
+  const showCallout = quickFor('callout', (o) => o.kind === 'callout')
+  const showText = quickFor('text', (o) => o.kind === 'text')
+  const quickShape = quickFor('shape', isShape)
+  const quickArrow = quickFor('arrow', (o) => o.kind === 'arrow')
+  // what the generic tiles picture: the tool, or under Select the selection's kind; none for tools without colour
+  const quickKind: Kind | Tool | 'none' =
+    tool !== 'select' ? (['blur', 'crop', 'ocr', 'spotlight'].includes(tool) ? 'none' : tool)
+    : selOps.length && selOps.every((o) => o.kind === selOps[0].kind) ? (['blur', 'spotlight'].includes(selOps[0].kind) ? 'none' : selOps[0].kind) : selOps.length ? 'rect' : 'none'
+  // controls a tool ignores: blur, crop and grab text use no colour, size or opacity; spotlight only opacity
+  const panelKinds: string[] = tool === 'select' ? [...new Set(selOps.map((o) => o.kind))] : [tool]
+  const noColor = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'spotlight', 'crop', 'ocr'].includes(k))
+  const noOpacity = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'crop', 'ocr'].includes(k))
   const showSeq = (tool === 'step' && !selOps.length) || selOps.some((o) => o.kind === 'step')
   const seg = <T extends string>(items: [T, string][], on: T, pick: (v: T) => void) => (
     <div className="flex gap-1 rounded-lg bg-[#f0f2f5] p-[3px]">
@@ -574,16 +707,37 @@ export default function Editor() {
   return (
     <div className="flex h-full flex-col bg-[#f6f7f9] font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-[#1b1f24] select-none">
       {/* toolbar */}
-      <div className="flex items-center gap-0.5 border-b border-[#d8dce1] bg-white px-2 py-1.5">
-        {TOOLS.map((t) => (
+      <div
+        className="flex items-center gap-0.5 border-b border-[#d8dce1] bg-white px-2 py-1.5"
+        onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, bar: true }))}
+      >
+        {order.map((id) => TOOLS.find((t) => t.id === id)!).map((t) => (
           <button
             key={t.id}
-            title={`${t.label} (${t.key})`}
+            title={`${t.label} (${t.key}) - drag to reorder`}
             aria-pressed={tool === t.id}
             onClick={() => (setTool(t.id), t.id !== 'select' && select([]))}
+            draggable
+            onDragStart={(e) => ((dragTool.current = t.id), (e.dataTransfer.effectAllowed = 'move'))}
+            onDragOver={(e) => {
+              if (!dragTool.current) return
+              e.preventDefault()
+              const r = e.currentTarget.getBoundingClientRect()
+              setDropAt({ id: t.id, after: e.clientX > r.left + r.width / 2 })
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              const from = dragTool.current
+              if (from && dropAt && from !== dropAt.id) {
+                const rest = order.filter((x) => x !== from)
+                const i = rest.indexOf(dropAt.id) + (dropAt.after ? 1 : 0)
+                setOrder([...rest.slice(0, i), from, ...rest.slice(i)])
+              }
+            }}
+            onDragEnd={() => ((dragTool.current = null), setDropAt(null))}
             className={`flex h-[50px] w-[58px] flex-col items-center justify-center gap-1 rounded-md text-[11px] whitespace-nowrap ${
               tool === t.id ? 'bg-[#e7f0fe] font-semibold text-[#1f6feb]' : 'text-[#3d444d] hover:bg-[#f0f2f5]'
-            }`}
+            } ${dropAt?.id === t.id && dragTool.current !== t.id ? (dropAt.after ? 'shadow-[inset_-3px_0_0_#1f6feb]' : 'shadow-[inset_3px_0_0_#1f6feb]') : ''}`}
           >
             {t.icon}
             {t.label}
@@ -612,7 +766,7 @@ export default function Editor() {
                 ref={canvas}
                 className={`block ${tool === 'select' ? 'cursor-default' : 'cursor-crosshair'}`}
                 style={base ? { width: base.width * k, height: base.height * k } : undefined}
-                onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble}
+                onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} onContextMenu={onContext}
               />
               {c2 && !text && sel.map((i) => {
                 const o = ops[i]
@@ -704,28 +858,118 @@ export default function Editor() {
             </section>
           )}
 
+          {quickKind !== 'none' && (
           <section>
             <h3 className={H3}>Quick styles</h3>
+            {quickArrow ? (
+              <div className="grid grid-cols-4 gap-1.5">
+                {ARROW_QUICK.map((q, i) => {
+                  const on = style.color === q.color && style.width === q.width && style.heads === q.heads && style.dash === q.dash
+                  const sw = q.width === 8 ? 4 : 2.5
+                  const head = (x: number, y: number, a: number) => {
+                    const l = q.width === 8 ? 10 : 8
+                    return <path d={`M${x} ${y}L${x - l * Math.cos(a - 0.5)} ${y - l * Math.sin(a - 0.5)}L${x - l * Math.cos(a + 0.5)} ${y - l * Math.sin(a + 0.5)}Z`} fill={q.color} />
+                  }
+                  const a = Math.atan2(-16, 26)
+                  return (
+                    <button
+                      key={i}
+                      aria-pressed={on}
+                      title={`Arrow, ${q.color}, ${q.width === 8 ? 'bold' : q.heads === 'both' ? 'two heads' : q.dash === 'dash' ? 'dashed' : 'standard'}`}
+                      onClick={() => restyle(q, q, (o) => o.kind === 'arrow')}
+                      className={`grid h-12 place-items-center rounded-md border ${on ? 'border-[#1f6feb] bg-[#e7f0ff]' : 'border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]'}`}
+                    >
+                      <svg width="40" height="28" viewBox="0 0 40 28">
+                        <path d="M7 23L31 8" stroke={q.color} strokeWidth={sw} strokeLinecap="round" strokeDasharray={q.dash === 'dash' ? '5 4' : undefined} />
+                        {head(35, 6, a)}
+                        {q.heads === 'both' && head(5, 24, a + Math.PI)}
+                      </svg>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : showCallout ? (
+              <div className="grid grid-cols-4 gap-1.5">
+                {CALLOUT_QUICK.map((q, i) => {
+                  const on = style.color === q.color && style.hollow === q.hollow && style.fx === q.fx
+                  const f = q.hollow ? '#ffffff' : q.color
+                  return (
+                    <button
+                      key={i}
+                      aria-pressed={on}
+                      title={`Callout, ${q.color}, ${q.hollow ? 'white bubble' : 'solid'}${q.fx === 'shadow' ? ', shadow' : ''}`}
+                      onClick={() => restyle(q, q, (o) => o.kind === 'callout')}
+                      className={`grid h-12 place-items-center rounded-md border ${on ? 'border-[#1f6feb] bg-[#e7f0ff]' : 'border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]'}`}
+                    >
+                      <svg width="40" height="32" viewBox="0 0 40 32" style={q.fx === 'shadow' ? { filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.4))' } : undefined}>
+                        <path d="M12 21 L7 30 L19 21Z" fill={f} stroke={q.color} strokeWidth={q.hollow ? 2 : 0} strokeLinejoin="round" />
+                        <rect x="4" y="3" width="32" height="19" rx="4" fill={f} stroke={q.color} strokeWidth={q.hollow ? 2.5 : 0} />
+                        <text x="20" y="17" textAnchor="middle" fontSize="11" fontWeight="bold" fontFamily="Arial" fill={q.hollow ? '#1b1f24' : '#ffffff'}>A</text>
+                      </svg>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : showText ? (
+              <div className="grid grid-cols-4 gap-1.5">
+                {TEXT_QUICK_ALL.map((q, i) => {
+                  const on = style.color === q.color && style.fx === q.fx && style.width === q.width
+                  const halo = q.fx === 'outline' || q.fx === 'both' ? '-1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff' : ''
+                  const drop = q.fx === 'shadow' || q.fx === 'both' ? '0 2px 4px rgba(0,0,0,.5)' : ''
+                  return (
+                    <button
+                      key={i}
+                      aria-pressed={on}
+                      title={`Text, ${q.color}, ${q.fx === 'none' ? 'plain' : q.fx === 'both' ? 'outline and shadow' : q.fx}, ${q.width === 4 ? 'small' : 'large'}`}
+                      onClick={() => restyle(q, q, (o) => o.kind === 'text')}
+                      className={`grid h-12 place-items-center rounded-md border ${on ? 'border-[#1f6feb] bg-[#dbe7fb]' : 'border-[#e1e4e8] bg-[#eceff3] hover:border-[#1f6feb]'}`}
+                    >
+                      <span style={{ color: q.color, font: `bold ${q.width === 4 ? 17 : 25}px Arial, sans-serif`, textShadow: [halo, drop].filter(Boolean).join(', ') || undefined }}>A</span>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : quickShape ? (
+              <div className="grid grid-cols-4 gap-1.5">
+                {SHAPE_QUICK.map(([sh, color, fill], i) => {
+                  const on = shape === sh && style.color === color && style.fill === fill
+                  const paint = fill ? { fill: color, stroke: color === '#ffffff' ? '#c4c9d0' : color, strokeWidth: 1 } : { fill: 'none', stroke: color, strokeWidth: 3 }
+                  return (
+                    <button
+                      key={i}
+                      aria-pressed={on}
+                      title={`${SHAPES.find(([id]) => id === sh)?.[1]}, ${color}, ${fill ? 'solid' : 'outline'}`}
+                      onClick={() => (setShape(sh), restyle({ color, fill, width: 4 }, { ...shapeOp(sh), color, fill, width: 4 }, isShape))}
+                      className={`grid h-12 place-items-center rounded-md border ${on ? 'border-[#1f6feb] bg-[#e7f0ff]' : 'border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]'} ${color === '#ffffff' ? 'bg-[#d8dce1]' : ''}`}
+                    >
+                      <svg width="38" height="26" viewBox="0 0 38 26">
+                        {sh === 'ellipse' ? <ellipse cx="19" cy="13" rx="15" ry="10" {...paint} /> : <rect x="3" y="4" width="32" height="18" rx={sh === 'round' ? 5 : 0} {...paint} />}
+                      </svg>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : (
             <div className="grid grid-cols-4 gap-1.5">
               {QUICK.map((q, i) => (
                 <button
                   key={i}
                   title={`${q.color}, ${q.fill ? 'bold' : 'outline'}`}
                   onClick={() => restyle(q)}
-                  className="grid h-11 place-items-center rounded-md border border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]"
+                  className="grid h-12 place-items-center rounded-md border border-[#e1e4e8] hover:border-[#1f6feb] hover:bg-[#f6f8fb]"
                 >
-                  <span
-                    className="block h-6 w-8 rounded"
-                    style={q.fill ? { background: q.color } : { border: `3px solid ${q.color}` }}
-                  />
+                  <svg width="38" height="26" viewBox="0 0 38 26">{glyph(quickKind, q.color!, !!q.fill, stamp)}</svg>
                 </button>
               ))}
             </div>
+            )}
           </section>
+          )}
 
           <section>
             <h3 className={H3}>{heading}</h3>
             <div className="flex flex-col gap-4">
+              {!noColor && (
               <div>
                 <div className={LABEL}>Color</div>
                 <div className="grid grid-cols-6 gap-1.5">
@@ -744,23 +988,28 @@ export default function Editor() {
                   </label>
                 </div>
               </div>
+              )}
 
+              {!noColor && (
               <label className="block">
                 <div className={`${LABEL} flex justify-between`}><span>Size</span><span>{style.width}</span></div>
                 <input type="range" min={1} max={30} value={style.width} onChange={(e) => restyle({ width: Number(e.target.value) })} className="w-full accent-[#1f6feb]" />
               </label>
+              )}
 
+              {!noOpacity && (
               <label className="block">
                 <div className={`${LABEL} flex justify-between`}><span>Opacity</span><span>{Math.round(style.opacity * 100)}%</span></div>
                 <input type="range" min={10} max={100} step={5} value={Math.round(style.opacity * 100)} onChange={(e) => restyle({ opacity: Number(e.target.value) / 100 })} className="w-full accent-[#1f6feb]" />
               </label>
+              )}
 
               {showShape && (
                 <div>
                   <div className={LABEL}>Shape</div>
                   <div className="flex gap-1 rounded-lg bg-[#f0f2f5] p-[3px]">
                     {SHAPES.map(([id, label]) => (
-                      <button key={id} aria-pressed={shape === id} className={SEG(shape === id)} onClick={() => (setShape(id), restyle({}, { kind: id }, isShape))}>
+                      <button key={id} aria-pressed={shape === id} className={SEG(shape === id)} onClick={() => (setShape(id), restyle({}, shapeOp(id), isShape))}>
                         {label}
                       </button>
                     ))}
@@ -900,7 +1149,7 @@ export default function Editor() {
 
           <p className="mt-auto text-[12px] leading-relaxed text-[#57606a]">
             {tool === 'select'
-              ? 'Click to select, Shift+click to add, drag an empty area to select several. Drag handles to resize, the round handle to rotate. Ctrl+C/V copy and paste objects.'
+              ? 'Click to select, Shift+click to add, drag an empty area to select several. Drag handles to resize, the round handle to rotate. Ctrl+C/X/V copy, cut and paste objects.'
               : tool === 'crop'
                 ? cut === 'crop' ? 'Drag the area to keep.' : 'Drag across the strip to remove; the two sides join up.'
               : tool === 'callout'
@@ -912,6 +1161,31 @@ export default function Editor() {
         </aside>
       </div>
 
+      {menu && (
+        <div
+          role="menu"
+          className="fixed z-50 min-w-[220px] rounded-lg border border-[#d0d4da] bg-white py-1 text-[13px] shadow-[0_6px_20px_rgba(16,24,40,.18)]"
+          style={{ left: Math.min(menu.x, innerWidth - 230), top: Math.min(menu.y, innerHeight - 24 - menuItems.length * 30) }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {menuItems.map((m, i) =>
+            m ? (
+              <button
+                key={i} role="menuitem" disabled={m[2]}
+                onClick={() => (setMenu(null), m[1]())}
+                className="flex w-full justify-between gap-6 px-3.5 py-1.5 text-left hover:bg-[#eef3fd] disabled:text-[#a0a7b0] disabled:hover:bg-transparent"
+              >
+                <span>{m[0]}</span>
+                {m[3] && <span className="text-[#8b949e]">{m[3]}</span>}
+              </button>
+            ) : (
+              <div key={i} className="my-1 h-px bg-[#e1e4e8]" />
+            )
+          )}
+        </div>
+      )}
+
       {/* recent captures */}
       {showRecent && (
         <div className="flex h-[92px] shrink-0 items-center gap-2 overflow-x-auto border-t border-[#d8dce1] bg-white px-3">
@@ -920,7 +1194,9 @@ export default function Editor() {
             <button
               key={r.path}
               title={basename(r.path)}
-              onClick={() => openRecent(r.path)}
+              onClick={(e) => (e.currentTarget.blur(), openRecent(r.path))} // keys go back to the editor; right-click selects a thumbnail for its shortcuts
+              onContextMenu={(e) => onRecentContext(e, r)}
+              onKeyDown={(e) => onRecentKey(e, r)}
               className={`h-[72px] shrink-0 overflow-hidden rounded-md border-2 ${r.path === path ? 'border-[#1f6feb]' : 'border-transparent hover:border-[#c4c9d0]'}`}
             >
               <img src={r.thumb} alt="" className="h-full w-auto" />

@@ -163,7 +163,7 @@ await step('callout', async () => {
 
 await step('shape', async () => {
   await key('r')
-  await press('Rectangle')
+  await press('Box')
   await drag(50, 250, 200, 350)
   let o = await last()
   check('shape: rectangle', o?.kind === 'rect', o)
@@ -182,7 +182,7 @@ await step('shape', async () => {
   await drag(50, 450, 300, 450)
   o = await last()
   check('shape: line', o?.kind === 'line', o)
-  await press('Rectangle')
+  await press('Box')
   await reset()
 })
 
@@ -348,7 +348,7 @@ await step('arrange clipboard undo', async () => {
 })
 
 await step('style controls', async () => {
-  await press('Rectangle').catch(() => {})
+  await press('Box').catch(() => {})
   await key('r'); await drag(100, 100, 200, 200)
   const setRange = (label, v) => ev(`(() => { const i = [...document.querySelectorAll('input[type=range]')][${label}]; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, '${v}'); i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
   await setRange(0, 12)
@@ -357,12 +357,20 @@ await step('style controls', async () => {
   await setRange(1, 50)
   o = await last()
   check('opacity slider restyles the selection', o.opacity === 0.5, o)
-  await press('#1f6feb, bold')
+  await ev(`document.querySelector('input[type=range]').focus()`)
+  await key('a', CTRL)
+  const s = await S()
+  check('Ctrl+A works while a slider has focus', s.sel.length === s.ops.length && s.ops.length > 0, { sel: s.sel, n: s.ops.length })
+  await key('Escape'); await clickImg(150, 150)
+  await press('Rounded, #2f9e44, outline')
   o = await last()
-  check('quick style applies colour, width and fill', o.color === '#1f6feb' && o.width === 8 && o.fill === true, o)
+  check('shape quick style makes a rounded box', o.kind === 'rect' && o.round === true && o.color === '#2f9e44', o)
+  await press('Box, #1b1f24, solid')
+  o = await last()
+  check('quick style applies colour, width and fill', o.color === '#1b1f24' && o.width === 4 && o.fill === true && !o.round, o)
   const saved = await ev(`JSON.parse(localStorage.getItem('snapforge-settings'))`)
-  check('settings are saved for next time', saved?.style?.color === '#1f6feb' && saved.style.width === 8, saved)
-  await press('#e5322d, outline')
+  check('settings are saved for next time', saved?.style?.color === '#1b1f24' && saved.style.fill === true, saved)
+  await press('Box, #e5322d, outline')
   await reset()
 })
 
@@ -450,6 +458,52 @@ await step('ocr', async () => {
   check('grab text: whole image', /Revenue/i.test(s.ocr?.text ?? ''), s.ocr)
   await press('Close grabbed text')
   check('grab text: panel closes', !(await S()).ocr)
+})
+
+await step('toolbar order and tool tiles', async () => {
+  const btn = (label) => ev(`(() => { const r = [...document.querySelectorAll('button[draggable]')].find((b) => b.title.startsWith(${JSON.stringify(label)} + ' (')).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width] })()`)
+  const names = () => ev(`[...document.querySelectorAll('button[draggable]')].map((b) => b.title.split(' (')[0])`)
+  const a = await btn('Text'), t = await btn('Select')
+  await mouse('mouseMoved', a[0], a[1]); await mouse('mousePressed', a[0], a[1])
+  for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', a[0] + (t[0] - t[2] / 4 - a[0]) * i / 12, a[1]); await sleep(30) }
+  await mouse('mouseReleased', t[0] - t[2] / 4, t[1]); await sleep(400)
+  check('dragging Text before Select reorders the toolbar', (await names())[0] === 'Text', await names())
+  await sleep(1200)
+  check('toolbar order is saved', JSON.parse(await ev(`localStorage.getItem('snapforge-settings')`)).order[0] === 'text')
+  await key('a')
+  check('Arrow quick styles are arrow tiles', await ev(`[...document.querySelectorAll('aside button')].some((b) => b.title === 'Arrow, #e5322d, two heads')`))
+  await press('Arrow, #e5322d, two heads'); await drag(100, 300, 300, 250)
+  const o = await last()
+  check('arrow tile draws a two-headed arrow', o.kind === 'arrow' && o.heads === 'both' && o.color === '#e5322d', o)
+  await key('Escape')
+  await key('b')
+  check('Blur shows no colour, size or opacity', !(await ev(`document.querySelector('aside').innerText`)).match(/Color|Opacity|QUICK STYLES/i))
+  // put the toolbar back
+  await ev(`(() => { const s = JSON.parse(localStorage.getItem('snapforge-settings')); delete s.order; localStorage.setItem('snapforge-settings', JSON.stringify(s)) })()`)
+  await key('a')
+})
+
+await step('right-click menu', async () => {
+  const rclick = async ([x, y]) => {
+    await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    for (const type of ['mousePressed', 'mouseReleased']) await call('Input.dispatchMouseEvent', { type, x, y, button: 'right', buttons: type === 'mousePressed' ? 2 : 0, clickCount: 1 })
+    await sleep(250)
+  }
+  const items = () => ev(`[...document.querySelectorAll('[role=menuitem]')].map((b) => b.firstChild.textContent)`)
+  const pick = async (label) => clickC(await ev(`(() => { const r = [...document.querySelectorAll('[role=menuitem]')].find((b) => b.firstChild.textContent === ${JSON.stringify(label)}).getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2] })()`))
+  await key('a'); await drag(60, 60, 220, 140); await key('Escape')
+  const n = (await S()).ops.length
+  await rclick(await at(140, 100))
+  check('right-click on an object selects it and shows object actions', (await items()).includes('Delete') && (await S()).sel.length === 1, await items())
+  await pick('Delete')
+  check('menu Delete removes the object and closes the menu', (await S()).ops.length === n - 1 && !(await items()).length)
+  await rclick(await at(700, 470))
+  check('right-click on empty image shows image actions', (await items()).includes('Copy image'), await items())
+  await key('Escape')
+  check('Escape closes the menu', !(await items()).length)
+  await rclick(await ev(`(() => { const r = document.querySelector('img').closest('button').getBoundingClientRect(); return [r.left + 20, r.top + 20] })()`))
+  check('right-click on a recent capture shows its actions', (await items()).includes('Show in folder'), await items())
+  await key('Escape')
 })
 
 await step('recent', async () => {

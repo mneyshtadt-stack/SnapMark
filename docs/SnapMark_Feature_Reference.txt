@@ -75,7 +75,7 @@ SNAPFORGE AT A GLANCE (version 2.4.0)
 Open it: Capture + edit (PrintScreen), the widget's SnapForge button, the tray menu (Open last capture / Open image in SnapForge), the recent-captures strip, or SnapMark.exe --edit <image>.
 Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, ellipse, line, solid fill), Stamp (K), Highlight (H), Blur (B), Step (S), Pen (P), Magnify (M), Spotlight (L), Crop (X), Grab text (G).
 Objects: click to select, drag to move, Delete to remove, double-click text or a callout to edit it, restyle from the properties panel.
-Properties panel: 12 quick styles, 10 colours plus a colour picker, size 1-30, opacity 10-100%, shape type and fill, line style (solid, dashed, dotted), arrowheads (one end or both), step numbering (1 2 3, A B C, a b c, I II III), stamp symbol, magnification. Tool settings are remembered between sessions.
+Properties panel: quick styles as picture tiles (Shape: boxes, rounded boxes, ellipses, solid black/white; Text: colours with white outline and shadow, small and large; Callout: solid or white bubbles, with or without shadow; other tools: 12 colour presets), 10 colours plus a colour picker, size 1-30, opacity 10-100%, shape type (box, rounded box, ellipse, line) and fill, line style (solid, dashed, dotted), arrowheads (one end or both), step numbering (1 2 3, A B C, a b c, I II III), stamp symbol, magnification. Tool settings are remembered between sessions.
 Keys: Ctrl+Z undo, Ctrl+Y redo, Ctrl+C copy (the selected objects, or the whole image), Ctrl+S save as PNG/JPG/.snapforge, Ctrl+wheel or Ctrl+plus/minus zoom, Ctrl+0 fit, Ctrl+1 actual size, Esc deselect.
 Bottom bar: recent captures (hide/show), zoom, image size in pixels.
 Objects: also resize (handles), rotate (round handle), multi-select (Shift+click, drag a box, Ctrl+A), arrange (Front/Up/Down/Back), copy/paste/duplicate (Ctrl+C/V/D), nudge with arrow keys.
@@ -134,7 +134,7 @@ OTHER ANNOTATION CAPABILITIES
 - [AVAILABLE] Custom colors (swatches and color picker) and transparency (Opacity).
 - [AVAILABLE] Line thickness (size 1-30) and line styles (solid, dashed, dotted).
 - [PLANNED] Reusable tool styles.
-- [PARTIAL] Quick styles (12 built-in colour/weight presets); custom themes are planned.
+- [PARTIAL] Quick styles: picture tiles per tool (Shape, Text, Callout) plus 12 colour presets; custom themes are planned.
 
 2.2 Smart editing and text recognition
 

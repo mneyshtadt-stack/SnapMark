@@ -142,6 +142,25 @@ describe('object editing', () => {
     expect([a.dash, a.heads]).toEqual(['dot', 'both'])
     expect([b.seq, b.dash]).toEqual([undefined, undefined])
   })
+  it('rounds box corners, outlines text and draws white callouts', () => {
+    const sq = blank()
+    drawOp(sq.ctx, op('rect', [20, 20, 120, 120], { fill: true }))
+    const rd = blank()
+    drawOp(rd.ctx, op('rect', [20, 20, 120, 120], { fill: true, round: true }))
+    expect(sq.ctx.getImageData(21, 21, 1, 1).data[1]).toBe(0)
+    expect(rd.ctx.getImageData(21, 21, 1, 1).data[1]).toBe(255) // the corner is cut off
+    const plain = blank()
+    drawOp(plain.ctx, op('text', [30, 30], { text: 'Hi', width: 8 }))
+    const fx = blank()
+    drawOp(fx.ctx, op('text', [30, 30], { text: 'Hi', width: 8, fx: 'both' }))
+    expect(fx.pixels().equals(plain.pixels())).toBe(false)
+    const hollow = blank()
+    drawOp(hollow.ctx, op('callout', [20, 20, 150, 150], { text: 'Note', hollow: true }))
+    const px = hollow.ctx.getImageData(25, 40, 1, 1).data // inside the bubble, left of the text
+    expect([px[0], px[1], px[2]]).toEqual([255, 255, 255])
+    const [r, t, c] = sanitizeOps([op('rect', [0, 0, 1, 1], { round: true }), op('text', [0, 0], { fx: 'both' }), { ...op('callout', [0, 0]), hollow: 'yes', fx: 'evil' }])
+    expect([r.round, t.fx, c.hollow, c.fx]).toEqual([true, 'both', undefined, undefined])
+  })
   it('magnify enlarges the middle', () => {
     const b = blank()
     drawOp(b.ctx, op('rect', [98, 98, 102, 102], { fill: true, color: '#000000' }))

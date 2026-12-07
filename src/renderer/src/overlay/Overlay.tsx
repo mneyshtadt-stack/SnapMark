@@ -54,9 +54,6 @@ export default function Overlay() {
       ) : (
         <div className="absolute inset-0 bg-black/35" />
       )}
-      <div className="absolute left-5 top-5 rounded bg-black/60 px-3 py-1.5 text-sm font-semibold text-white">
-        Drag to select a region - click to capture a window - F for full screen - Esc to cancel
-      </div>
     </div>
   )
 }

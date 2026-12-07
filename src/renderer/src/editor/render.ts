@@ -12,6 +12,9 @@ export interface Op {
   n?: number // step number
   opacity?: number // 0..1, default 1
   fill?: boolean // rect, ellipse: solid
+  round?: boolean // rect: rounded corners
+  fx?: Fx // text: white outline and/or soft shadow; callout: shadow or both; default none
+  hollow?: boolean // callout: white bubble with a coloured border
   rot?: number // radians, around the op's centre (kinds in canRotate)
   zoom?: number // magnify factor, default 2
   dash?: Dash // stroke style for kinds in dashable, default solid
@@ -19,6 +22,7 @@ export interface Op {
   seq?: Seq // step: how the number is written, default 1 2 3
 }
 export type Dash = 'solid' | 'dash' | 'dot'
+export type Fx = 'none' | 'outline' | 'shadow' | 'both'
 export type Seq = 'num' | 'upper' | 'lower' | 'roman'
 export const dashable = (k: Kind) => k === 'arrow' || k === 'rect' || k === 'ellipse' || k === 'line' || k === 'pen'
 
@@ -156,10 +160,14 @@ export function drawOp(ctx: Ctx, op: Op) {
   if (dashable(kind) && op.dash === 'dash') ctx.setLineDash([w * 3, w * 2.5])
   if (dashable(kind) && op.dash === 'dot') ctx.setLineDash([0.01, w * 2]) // round caps turn these into dots
   switch (kind) {
-    case 'rect':
-      if (op.fill) ctx.fillRect(...box(p))
-      else ctx.strokeRect(...box(p))
+    case 'rect': {
+      const [x, y, bw, bh] = box(p)
+      if (op.round) roundRect(ctx, x, y, bw, bh, Math.min(bw, bh) / 4)
+      else (ctx.beginPath(), ctx.rect(x, y, bw, bh))
+      if (op.fill) ctx.fill()
+      else ctx.stroke()
       break
+    }
     case 'ellipse': {
       const [x, y, bw, bh] = box(p)
       ctx.beginPath()
@@ -200,6 +208,17 @@ export function drawOp(ctx: Ctx, op: Op) {
     case 'text':
       ctx.font = font(textSize(w))
       ctx.textBaseline = 'top'
+      if (op.fx === 'shadow' || op.fx === 'both') {
+        ctx.shadowColor = 'rgba(0,0,0,.45)'
+        ctx.shadowBlur = textSize(w) / 6
+        ctx.shadowOffsetY = textSize(w) / 14
+      }
+      if (op.fx === 'outline' || op.fx === 'both') {
+        ctx.strokeStyle = '#ffffff'
+        ctx.lineWidth = Math.max(2, textSize(w) / 7)
+        ctx.strokeText(op.text ?? '', p[0], p[1])
+        ctx.shadowColor = 'transparent' // shadow once, under the outline
+      }
       ctx.fillText(op.text ?? '', p[0], p[1])
       break
     case 'callout': {
@@ -207,6 +226,16 @@ export function drawOp(ctx: Ctx, op: Op) {
       const [tx, ty] = [p[2] ?? x, p[3] ?? y]
       const cx = x + bw / 2
       const cy = y + bh / 2
+      if (op.hollow) {
+        ctx.strokeStyle = color
+        ctx.lineWidth = Math.max(2, textSize(w) / 8)
+        ctx.fillStyle = '#ffffff'
+      }
+      if (op.fx === 'shadow' || op.fx === 'both') {
+        ctx.shadowColor = 'rgba(0,0,0,.4)'
+        ctx.shadowBlur = textSize(w) / 4
+        ctx.shadowOffsetY = textSize(w) / 10
+      }
       // tail: a triangle from the bubble's centre to the tip, drawn first so the bubble covers its base
       if (tx < x || tx > x + bw || ty < y || ty > y + bh) {
         const a = Math.atan2(ty - cy, tx - cx)
@@ -216,11 +245,14 @@ export function drawOp(ctx: Ctx, op: Op) {
         ctx.lineTo(tx, ty)
         ctx.lineTo(cx - half * Math.sin(a), cy + half * Math.cos(a))
         ctx.closePath()
+        if (op.hollow) ctx.stroke()
         ctx.fill()
       }
       roundRect(ctx, x, y, bw, bh, Math.min(10, bh / 3))
       ctx.fill()
-      ctx.fillStyle = ink(color)
+      ctx.shadowColor = 'transparent'
+      if (op.hollow) ctx.stroke()
+      ctx.fillStyle = op.hollow ? '#1b1f24' : ink(color)
       ctx.font = font(textSize(w))
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
@@ -424,13 +456,13 @@ export function sanitizeOps(data: unknown): Op[] {
   if (!Array.isArray(data)) return []
   return data.flatMap((o): Op[] => {
     if (!o || typeof o !== 'object') return []
-    const { kind, color, width, pts, text, n, opacity, fill, rot, zoom, dash, heads, seq } = o as Record<string, unknown>
+    const { kind, color, width, pts, text, n, opacity, fill, round, fx, hollow, rot, zoom, dash, heads, seq } = o as Record<string, unknown>
     const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
     if (!KINDS.includes(kind as Kind) || typeof color !== 'string' || !num(width) || !Array.isArray(pts) || !pts.length || !pts.every(num)) return []
     return [{
       kind: kind as Kind, color: color.slice(0, 32), width: width as number, pts: pts as number[],
       ...(typeof text === 'string' && { text: text.slice(0, 2000) }), ...(num(n) && { n: n as number }),
-      ...(num(opacity) && { opacity: opacity as number }), ...(fill === true && { fill: true }),
+      ...(num(opacity) && { opacity: opacity as number }), ...(fill === true && { fill: true }), ...(round === true && { round: true }), ...(hollow === true && { hollow: true }), ...((fx === 'outline' || fx === 'shadow' || fx === 'both') && { fx }),
       ...(num(rot) && { rot: rot as number }), ...(num(zoom) && { zoom: zoom as number }),
       ...((dash === 'dash' || dash === 'dot') && { dash }), ...(heads === 'both' && { heads }),
       ...((seq === 'upper' || seq === 'lower' || seq === 'roman') && { seq })

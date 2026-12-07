@@ -1,5 +1,5 @@
 import {
-  app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, nativeImage, net, Notification, screen, shell, Tray,
+  app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, net, Notification, screen, shell, Tray,
   type Display, type NativeImage
 } from 'electron'
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process'
@@ -9,7 +9,7 @@ import { isNewer, isWidgetStyle, keyName, parseConfig, type Config, type WidgetS
 
 const RELEASES = 'https://github.com/mneyshtadt-stack/SnapMark/releases'
 
-app.setPath('userData', join(app.getPath('appData'), 'SnapMark')) // same folder as v1, so config.json carries over
+app.setPath('userData', process.env.SNAPMARK_DATA || join(app.getPath('appData'), 'SnapMark')) // same folder as v1, so config.json carries over; SNAPMARK_DATA lets a test copy run beside the installed app
 app.setAppUserModelId('com.snapmark.app')
 const CONFIG = join(app.getPath('userData'), 'config.json')
 const LIBRARY = join(app.getPath('pictures'), 'SnapMark')
@@ -607,9 +607,18 @@ ipcMain.handle('write-image', (e, path: string, dataUrl: string) => {
 ipcMain.handle('recent', () =>
   recentCaptures(15).map((file) => ({ path: file, thumb: nativeImage.createFromPath(file).resize({ height: 72, quality: 'good' }).toDataURL() }))
 )
+// only files from the captures folder (the renderer is not trusted with arbitrary paths)
+const isCapture = (file: unknown): file is string => typeof file === 'string' && dirname(resolve(file)) === resolve(LIBRARY) && /\.(png|jpe?g)$/i.test(file)
+// recent strip right-click menu
+ipcMain.handle('capture-action', async (_e, file: unknown, action: unknown) => {
+  if (!isCapture(file) || !fs.existsSync(file)) throw new Error('Not a capture')
+  if (action === 'folder') shell.showItemInFolder(file)
+  else if (action === 'copy') return copyPng(nativeImage.createFromPath(file).toPNG())
+  else if (action === 'window') openInEditor(file)
+  else if (action === 'delete') await shell.trashItem(file) // Recycle Bin, so it can be restored
+})
 ipcMain.handle('open-recent', (e, file: string) => {
-  // only files from the captures folder (the renderer is not trusted with arbitrary paths)
-  if (typeof file !== 'string' || dirname(resolve(file)) !== resolve(LIBRARY) || !/\.(png|jpe?g)$/i.test(file)) throw new Error('Not a capture')
+  if (!isCapture(file)) throw new Error('Not a capture')
   const image = nativeImage.createFromPath(file)
   if (image.isEmpty()) throw new Error('Unreadable image')
   const data = { dataUrl: image.toDataURL(), path: file }
@@ -670,6 +679,8 @@ else {
     helper?.stdin?.end()
   })
   app.whenReady().then(() => {
+    // no app menu: its hidden Edit accelerators (Ctrl+Z/C/V/A) took the keys before SnapForge saw them; text fields still get them natively
+    Menu.setApplicationMenu(null)
     tray = new Tray(resource('icon.ico'))
     tray.setToolTip('SnapMark')
     tray.on('click', () => capture('edit'))
