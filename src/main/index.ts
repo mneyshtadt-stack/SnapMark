@@ -655,12 +655,31 @@ ipcMain.handle('choose-library', async () => {
   saveConfig()
   return LIBRARY
 })
-ipcMain.handle('copy', (_e, dataUrl: string) => copyPng(nativeImage.createFromDataURL(dataUrl).toPNG()))
+let editorClip: Electron.NativeImage | null = null // what an editor last copied: Ctrl+V then pastes its objects, not that picture
+ipcMain.handle('copy', (_e, dataUrl: string) => {
+  editorClip = nativeImage.createFromDataURL(dataUrl)
+  return copyPng(editorClip.toPNG())
+})
+/** The clipboard's picture as a data URL, or null when there is none or an editor copied it itself. */
+ipcMain.handle('clipboard-image', async () => {
+  const item = (await clipboard.read())[0]
+  const type = item?.types.find((t) => t.startsWith('image/'))
+  if (!type) return null
+  const image = nativeImage.createFromBuffer(Buffer.from(await ((await item.getType(type)) as Blob).arrayBuffer()))
+  if (image.isEmpty()) return null
+  const own = editorClip && image.getSize().width === editorClip.getSize().width && image.getSize().height === editorClip.getSize().height && image.toBitmap().equals(editorClip.toBitmap())
+  return own ? null : image.toDataURL()
+})
+// a file dropped on an editor opens in a new editor window (the open dialog's file types)
+ipcMain.handle('open-file', (_e, file: unknown) => {
+  if (typeof file !== 'string' || !/\.(png|jpe?g|bmp|gif|webp|snapforge)$/i.test(file) || !fs.existsSync(file)) throw new Error('Not an image')
+  openInEditor(file)
+})
 ipcMain.handle('save-dialog', async (e, defaultPath: string) => {
   const win = BrowserWindow.fromWebContents(e.sender)!
   const r = await dialog.showSaveDialog(win, {
     defaultPath,
-    filters: [{ name: 'PNG', extensions: ['png'] }, { name: 'JPEG', extensions: ['jpg', 'jpeg'] }, { name: 'SnapForge project (keeps annotations editable)', extensions: ['snapforge'] }]
+    filters: [{ name: 'PNG', extensions: ['png'] }, { name: 'JPEG', extensions: ['jpg', 'jpeg'] }, { name: 'WebP', extensions: ['webp'] }, { name: 'SnapForge project (keeps annotations editable)', extensions: ['snapforge'] }]
   })
   if (r.canceled || !r.filePath) return null
   allowedSavePath.set(e.sender.id, r.filePath)
@@ -674,7 +693,7 @@ ipcMain.handle('write-project', (e, path: string, json: string) => {
 ipcMain.handle('ocr', (_e, dataUrl: string) => grabText(dataUrl))
 ipcMain.handle('write-image', (e, path: string, dataUrl: string) => {
   if (allowedSavePath.get(e.sender.id) !== path) throw new Error('Path was not chosen in the save dialog')
-  const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(dataUrl)
+  const m = /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(dataUrl)
   if (!m) throw new Error('Not an image')
   fs.writeFileSync(path, Buffer.from(m[2], 'base64'))
 })

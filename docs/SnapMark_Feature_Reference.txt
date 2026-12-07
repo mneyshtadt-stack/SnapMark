@@ -72,11 +72,11 @@ Create a preset for a fixed 1200 x 800 pixel region, configure cursor inclusion 
 SnapForge is SnapMark's editor: the workspace for annotating, editing, enhancing, combining, organizing, and exporting screenshots and other images. Below, "SnapMark Editor" means SnapForge.
 
 SNAPFORGE AT A GLANCE (version 2.4.0)
-Open it: Capture + edit (PrintScreen), the widget's SnapForge button, the tray menu (Open last capture / Open image in SnapForge), the recent-captures strip, or SnapMark.exe --edit <image>.
+Open it: Capture + edit (PrintScreen), the widget's SnapForge button, the tray menu (Open last capture / Open image in SnapForge), the recent-captures strip, SnapMark.exe --edit <image>, or drop an image file on the picture (opens in a new SnapForge window).
 Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, ellipse, line, solid fill), Stamp (K), Highlight (H), Blur (B), Step (S), Pen (P), Magnify (M), Spotlight (L), Crop (X), Grab text (G).
 Objects: click to select, drag to move, Delete to remove, double-click text or a callout to edit it, restyle from the properties panel.
 Properties panel: quick styles as picture tiles (Shape: boxes, rounded boxes, ellipses, solid black/white; Text: colours with white outline and shadow, small and large; Callout: solid or white bubbles, with or without shadow; other tools: 12 colour presets), 10 colours plus a colour picker, size 1-30, opacity 10-100%, shape type (box, rounded box, ellipse, line) and fill, line style (solid, dashed, dotted), arrowheads (one end or both), step numbering (1 2 3, A B C, a b c, I II III), stamp symbol, magnification. Tool settings are remembered between sessions.
-Keys: Ctrl+Z undo, Ctrl+Y redo, Ctrl+C copy (the selected objects, or the whole image), Ctrl+S save as PNG/JPG/.snapforge, Ctrl+wheel or Ctrl+plus/minus zoom, Ctrl+0 fit, Ctrl+1 actual size, Esc deselect.
+Keys: Ctrl+Z undo, Ctrl+Y redo, Ctrl+C copy (the selected objects, or the whole image), Ctrl+S save as PNG/JPG/WebP/.snapforge, Ctrl+V pastes a picture copied in another app (Ctrl+Z undoes it), Ctrl+wheel or Ctrl+plus/minus zoom, Ctrl+0 fit, Ctrl+1 actual size, Esc deselect.
 Bottom bar: recent captures (hide/show), zoom, image size in pixels.
 Objects: also resize (handles), rotate (round handle), multi-select (Shift+click, drag a box, Ctrl+A), arrange (Front/Up/Down/Back), copy/paste/duplicate (Ctrl+C/V/D), nudge with arrow keys. Ctrl+A then Ctrl+X or Ctrl+C copies the whole annotated picture for pasting into other apps. Shortcuts follow the physical key, so they work with a Hebrew layout too.
 New tools: Magnify (M), Spotlight (L), Grab text (G, OCR copied to the clipboard).
@@ -215,6 +215,7 @@ Today every annotation is drawn onto the image in order and can only be undone; 
 - [PARTIAL] Manipulate multiple selections (move, restyle, arrange, copy, delete together); grouping is planned.
 - [PLANNED] Reuse styles and annotations.
 - [AVAILABLE] Copy and paste annotations (Ctrl+C, Ctrl+V, Ctrl+D duplicate; also between SnapForge windows).
+- [AVAILABLE] Paste a picture from another app (Ctrl+V replaces the picture, one undo step).
 - [AVAILABLE] Undo and redo (Ctrl+Z, Ctrl+Y).
 
 Editor model limitation:
@@ -264,7 +265,7 @@ SnapMark is not a full Photoshop-style layered image editor. The screenshot is a
 - [PLANNED] GIF.
 - [PLANNED] TIFF.
 - [PLANNED] BMP.
-- [PLANNED] WEBP.
+- [AVAILABLE] WEBP (keeps transparency).
 - [PLANNED] PDF.
 
 Other export functions:
@@ -335,7 +336,7 @@ Other export functions:
    Planned: batch processing, presets, repeatable workflows.
 
 9. Export:
-   Available: PNG, JPG, clipboard.
+   Available: PNG, JPG, WebP, clipboard.
    Planned: native project format, GIF, TIFF, BMP, WEBP, PDF, print, destinations.
 
 10. Collaboration:

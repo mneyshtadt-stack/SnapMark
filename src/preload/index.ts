@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 const api = {
   /** View-specific start data that main prepared for this window. */
@@ -12,6 +12,10 @@ const api = {
   onShot: (cb: (s: { dataUrl: string; scale: number }) => void) => ipcRenderer.on('overlay-shot', (_e, s) => cb(s)),
   overlayReady: () => ipcRenderer.send('overlay-ready'),
   copy: (dataUrl: string) => ipcRenderer.invoke('copy', dataUrl),
+  /** A picture on the clipboard that did not come from an editor, as a data URL. */
+  clipboardImage: (): Promise<string | null> => ipcRenderer.invoke('clipboard-image'),
+  /** Opens a dropped file in a new editor window. */
+  openFile: (file: File) => ipcRenderer.invoke('open-file', webUtils.getPathForFile(file)),
   saveDialog: (defaultPath: string): Promise<string | null> => ipcRenderer.invoke('save-dialog', defaultPath),
   writeImage: (path: string, dataUrl: string) => ipcRenderer.invoke('write-image', path, dataUrl),
   writeProject: (path: string, json: string) => ipcRenderer.invoke('write-project', path, json),

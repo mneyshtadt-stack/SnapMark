@@ -263,7 +263,7 @@ export default function Editor() {
   const fitZoom = (w: number, h: number) => {
     const a = area.current
     if (!a) return 1
-    return Math.min((a.clientWidth - 64) / (w / dpr), (a.clientHeight - 64) / (h / dpr)) // 48 px padding + room for the shadow
+    return Math.min((a.clientWidth - 64) / (w / dpr), (a.clientHeight - 64 - 64) / (h / dpr)) // 48 px padding + shadow room, and the 64 px pb-16 kept free for the zoom bar
   }
 
   const load = ({ dataUrl, path, ops: saved }: Start) => {
@@ -350,6 +350,8 @@ export default function Editor() {
     const s = from[from.length - 1]
     to((x) => [...x, snapshot()])
     setFrom(from.slice(0, -1))
+    // a picture of another size (pasted, cropped, resized) comes back fitted, not at the zoom of the one it replaces
+    if (s.base.width !== base.width || s.base.height !== base.height) setZoom(Math.min(1, fitZoom(s.base.width, s.base.height)))
     setBase(s.base)
     setOps(s.ops)
     setSel([])
@@ -434,7 +436,19 @@ export default function Editor() {
     await copyObjects()
     remove()
   }
-  const paste = () => {
+  const paste = async () => {
+    const dataUrl = await window.snap.clipboardImage()
+    if (dataUrl && base) {
+      const img = new Image()
+      img.onload = () => {
+        commit(toCanvas(img, img.naturalWidth, img.naturalHeight), [])
+        select([])
+        setZoom(Math.min(1, fitZoom(img.naturalWidth, img.naturalHeight)))
+        flash('Picture pasted from the clipboard - Ctrl+Z brings back the previous one')
+      }
+      img.src = dataUrl
+      return
+    }
     const items = sanitizeOps(JSON.parse(localStorage.getItem(CLIP_KEY) ?? '[]'))
     if (!items.length || !base) return
     const d = 20 * ++pasteCount.current
@@ -454,8 +468,8 @@ export default function Editor() {
     if (/\.snapforge$/i.test(p)) {
       await window.snap.writeProject(p, JSON.stringify({ app: 'SnapForge', version: 1, image: base.toDataURL('image/png'), ops }))
     } else {
-      const jpg = /\.jpe?g$/i.test(p)
-      await window.snap.writeImage(p, canvas.current.toDataURL(jpg ? 'image/jpeg' : 'image/png', 0.92))
+      const type = /\.jpe?g$/i.test(p) ? 'image/jpeg' : /\.webp$/i.test(p) ? 'image/webp' : 'image/png'
+      await window.snap.writeImage(p, canvas.current.toDataURL(type, 0.92))
     }
     setPath(p)
     document.title = `SnapForge - ${basename(p)}`
@@ -943,6 +957,13 @@ export default function Editor() {
         <div
           ref={area}
           className="flex min-w-0 flex-1 overflow-auto bg-[#eceff3] pb-16"
+          onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+          onDrop={(e) => {
+            const f = e.dataTransfer.files[0]
+            if (!f) return
+            e.preventDefault()
+            window.snap.openFile(f).catch(() => flash(`SnapForge can't open ${f.name}`))
+          }}
           onWheel={(e) => e.ctrlKey && setZoomClamped(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))}
         >
           <div className="relative m-auto p-6">

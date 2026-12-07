@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.8.0:** SnapForge has a new, cleaner layout. The tools sit in a rail on the left, grouped (pick, draw, hide or emphasize, edit), which leaves more room for the picture. The top bar shows the file and the folder it is saved in, with Undo, Redo, Save as and Copy all. The panel starts with the tool's name and a one-line tip. Zoom, Fit and Show/Hide recent float at the bottom of the picture, and recent captures show when they were taken.
+**New in 2.8.1:** SnapForge fixes from a full QA pass. Tall pictures now fit the window on open instead of hiding behind the zoom bar. Ctrl+V pastes a picture you copied in another app (Ctrl+Z brings the previous one back). Save as offers WebP, which keeps transparency. Drop an image file on the picture to open it in a new SnapForge window.
+
+**2.8.0:** SnapForge has a new, cleaner layout. The tools sit in a rail on the left, grouped (pick, draw, hide or emphasize, edit), which leaves more room for the picture. The top bar shows the file and the folder it is saved in, with Undo, Redo, Save as and Copy all. The panel starts with the tool's name and a one-line tip. Zoom, Fit and Show/Hide recent float at the bottom of the picture, and recent captures show when they were taken.
 
 **2.7.0:** a friendlier capture screen. The window under the pointer is outlined in blue with its size, so you see what a click will capture. A bar at the top switches between Region and Window (or press R / W), takes the full screen in one click, and says what to do; it gets out of the way while you drag.
 
