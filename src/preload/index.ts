@@ -47,6 +47,8 @@ const api = {
   /** Applies one setting at once; '' = done, else why not (hotkeys). */
   setSetting: (key: string, value: unknown): Promise<string> => ipcRenderer.invoke('settings-set', key, value),
   settingsData: () => ipcRenderer.invoke('settings-data'),
+  /** A preloaded Settings window is being shown: fresh data. */
+  onSettingsOpen: (cb: (d: unknown) => void) => ipcRenderer.on('settings-open', (_e, d) => cb(d)),
   hotkeysPause: (on: boolean) => ipcRenderer.send('hotkeys-pause', on),
   openLink: (which: 'notes' | 'issues' | 'idea' | 'repo' | 'releases') => ipcRenderer.send('open-link', which),
   trayMenu: (action: string, value?: unknown) => ipcRenderer.send('tray-menu', action, value),

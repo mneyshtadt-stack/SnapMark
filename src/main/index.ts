@@ -107,7 +107,8 @@ function load(win: BrowserWindow, view: string, extra: Record<string, string> = 
 let helper: ChildProcess | null = null
 let hookFailed = false
 const waiters = new Map<string, (r: number[] | null) => void>() // reply word -> pending ask()
-const tell = (line: string) => helper?.stdin?.write(line + '\n')
+// the helper can die (killed, crashed) before its 'exit' event clears `helper`: never write to a closed pipe
+const tell = (line: string) => helper?.stdin?.writable && helper.stdin.write(line + '\n')
 const sendKeys = () => {
   for (const k of HOTKEYS) tell(`set ${k} ${config[k].join(' ')}`)
 }
@@ -120,6 +121,7 @@ function startHelper() {
     buf += d
     for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) onHelperLine(buf.slice(0, i).trim())
   })
+  h.stdin!.on('error', () => {}) // EPIPE when it died mid-write; 'exit' restarts it
   h.on('error', () => notify('Hotkeys are off: hotkey-helper.exe could not start. Use the tray icon or widget.'))
   h.on('exit', () => {
     helper = null
@@ -631,22 +633,41 @@ ipcMain.handle('save-over', (e, dataUrl: string, edits: string | null) => {
 })
 
 let settingsKeys = false // a hotkey box has focus: the global hotkeys are paused so they can be typed into it
-function openSettings() {
-  if (settings) return settings.focus()
-  settings = new BrowserWindow({
-    width: 560, height: 720, useContentSize: true, resizable: false, minimizable: false, maximizable: false,
+// a new window + renderer took up to seconds on a busy PC; like SnapForge, a loaded hidden spare waits for the next open
+let settingsSpare: BrowserWindow | null = null
+function makeSettings() {
+  const win = new BrowserWindow({
+    width: 560, height: 720, useContentSize: true, resizable: false, minimizable: false, maximizable: false, show: false,
     title: 'SnapMark settings', icon: resource('icon.ico'), autoHideMenuBar: true, backgroundMaterial: 'mica',
     webPreferences: { preload: PRELOAD }
   })
-  const id = settings.webContents.id
+  const id = win.webContents.id
   startData.set(id, settingsData())
-  settings.on('closed', () => {
+  win.on('closed', () => {
     startData.delete(id)
+    if (settingsSpare === win) settingsSpare = null
+    if (settings !== win) return
     settings = null
     if (settingsKeys && !hotkeysPaused) tell('resume')
     settingsKeys = false
+    setTimeout(prepareSettings, 800)
   })
-  load(settings, 'settings')
+  load(win, 'settings')
+  return win
+}
+const prepareSettings = () => {
+  if (!settingsSpare || settingsSpare.isDestroyed()) settingsSpare = makeSettings()
+}
+function openSettings() {
+  if (settings) return settings.focus()
+  const win = settingsSpare && !settingsSpare.isDestroyed() ? settingsSpare : makeSettings()
+  settingsSpare = null
+  settings = win
+  // the spare read its data when it loaded: give it today's (a page still loading gets it from init)
+  startData.set(win.webContents.id, settingsData())
+  win.webContents.send('settings-open', settingsData())
+  win.show()
+  win.focus()
 }
 const settingsData = () => ({
   edit: config.edit, quick: config.quick, full: config.full, capture: config.capture, login: (loginOn ??= startsAtLogin()),
@@ -1264,6 +1285,7 @@ else {
     setTimeout(prepareOverlays, 1500)
     setTimeout(() => trayMenu || makeTrayMenu(), 2000)
     setTimeout(prepareEditor, 3000) // SnapForge opens at once after the first capture too
+    setTimeout(prepareSettings, 4000)
     if (app.isPackaged) setTimeout(offerUpdate, 10000)
     const file = editArg(process.argv)
     if (file) openInEditor(file)

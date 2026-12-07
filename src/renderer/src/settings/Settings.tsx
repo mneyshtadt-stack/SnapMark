@@ -68,7 +68,10 @@ export default function Settings() {
   const [confirmReset, setConfirmReset] = useState(false)
   const before = useRef<Hotkey | null>(null)
 
-  useEffect(() => void window.snap.init().then(setD), [])
+  useEffect(() => {
+    window.snap.init().then(setD)
+    window.snap.onSettingsOpen((v) => setD(v as Data)) // this window was loaded hidden, ahead of time
+  }, [])
   if (!d) return null
 
   const set = async <K extends keyof Data>(key: K, value: Data[K], apply: string = key) => {
