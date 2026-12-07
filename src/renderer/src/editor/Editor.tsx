@@ -412,6 +412,8 @@ export default function Editor() {
   const fit = () => base && setZoom(fitZoom(base.width, base.height))
 
   // ---------- keyboard ----------
+  // letters by physical key: on a Hebrew (or other) layout e.key is that layout's letter, so Ctrl+C would arrive as Ctrl+ב
+  const keyOf = (e: { key: string; code: string }) => (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase())
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
@@ -419,16 +421,17 @@ export default function Editor() {
       const typing = el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && !['range', 'color', 'checkbox'].includes((el as HTMLInputElement).type))
       if (text || typing) return
       if (el.tagName === 'INPUT') el.blur()
-      const k = e.key.toLowerCase()
+      const k = keyOf(e)
       if (e.ctrlKey) {
         if (k === 'z' && e.shiftKey) redo()
         else if (k === 'z') undo()
         else if (k === 'y') redo()
         else if (k === 'c') sel.length ? copyObjects() : copyImage()
-        else if (k === 'x') cutObjects()
+        // Ctrl+A then Ctrl+X is how the user copies the whole picture for an email: only a partial selection is cut
+        else if (k === 'x') sel.length && sel.length < ops.length ? cutObjects() : copyImage()
         else if (k === 'v') paste()
         else if (k === 'd') duplicate()
-        else if (k === 'a') (setTool('select'), select(ops.map((_, i) => i)))
+        else if (k === 'a') ops.length ? selectAll() : flash('Whole picture selected - Ctrl+C or Ctrl+X copies it')
         else if (k === 's') saveAs()
         else if (k === '0') fit()
         else if (k === '1') setZoom(1)
@@ -481,7 +484,7 @@ export default function Editor() {
     refreshRecent()
   }
   const onRecentKey = (e: React.KeyboardEvent, r: Recent) => {
-    const k = e.key.toLowerCase()
+    const k = keyOf(e)
     if (k === 'delete') deleteCapture(r)
     else if (e.ctrlKey && k === 'c') copyCapture(r)
     else if (e.ctrlKey && k === 'o') window.snap.captureAction(r.path, 'window')
@@ -537,6 +540,7 @@ export default function Editor() {
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0 || !base) return
     if (text) return commitText()
+    ;(document.activeElement as HTMLElement | null)?.blur() // a focused thumbnail or button must not keep the editor's keys
     const [x, y] = pos(e)
     const s = { color: style.color, width: style.width, opacity: style.opacity }
     if (tool === 'select') {
@@ -1194,7 +1198,7 @@ export default function Editor() {
             <button
               key={r.path}
               title={basename(r.path)}
-              onClick={(e) => (e.currentTarget.blur(), openRecent(r.path))} // keys go back to the editor; right-click selects a thumbnail for its shortcuts
+              onClick={() => openRecent(r.path)} // stays focused for Del / Ctrl keys until the picture is clicked
               onContextMenu={(e) => onRecentContext(e, r)}
               onKeyDown={(e) => onRecentKey(e, r)}
               className={`h-[72px] shrink-0 overflow-hidden rounded-md border-2 ${r.path === path ? 'border-[#1f6feb]' : 'border-transparent hover:border-[#c4c9d0]'}`}

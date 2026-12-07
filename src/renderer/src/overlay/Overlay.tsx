@@ -13,7 +13,7 @@ export default function Overlay() {
     window.snap.init().then(setShot)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') window.snap.pickCancel()
-      else if (e.key === 'f' || e.key === 'F' || e.key === 'Enter') window.snap.pickFull()
+      else if (e.code === 'KeyF' || e.key === 'Enter') window.snap.pickFull()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
