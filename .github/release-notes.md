@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.5.4:** every capture is copied to the clipboard the moment you take it, so you can paste it into a document or email straight away, before or without editing it in SnapForge. (Quick capture already did this.)
+**New in 2.5.5:** the tray menu (right-click the SnapMark tray icon) opens instantly. It is built once in the background instead of on every click.
+
+**2.5.4:** every capture is copied to the clipboard the moment you take it, so you can paste it into a document or email straight away, before or without editing it in SnapForge. (Quick capture already did this.)
 
 **2.5.3:** in SnapForge, Ctrl+A then Ctrl+X cuts the picture, as in Windows Paint: it goes to the clipboard and the canvas is left blank, ready to paste into a document or email. Ctrl+Z brings the picture back; the saved capture file is not touched. The picture's right-click Cut does the same. The tray menu (right-click the tray icon) has Check for updates next to the version, and Update now installs a new version in one click.
 

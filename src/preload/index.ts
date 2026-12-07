@@ -20,6 +20,7 @@ const api = {
   openRecent: (path: string): Promise<{ dataUrl: string; path: string }> => ipcRenderer.invoke('open-recent', path),
   saveSettings: (s: { edit: [number, number]; quick: [number, number]; login: boolean; widgetStyle: 'round' | 'bar' | 'edge' }) => ipcRenderer.invoke('save-settings', s),
   trayMenu: (action: string, value?: unknown) => ipcRenderer.send('tray-menu', action, value),
+  onTrayData: (cb: (d: unknown) => void) => ipcRenderer.on('tray-data', (_e, d) => cb(d)),
   chooseLibrary: (): Promise<string | null> => ipcRenderer.invoke('choose-library'),
   checkUpdate:(): Promise<{ latest?: string; newer?: boolean; error?: string }> => ipcRenderer.invoke('check-update'),
   installUpdate: (): Promise<string | undefined> => ipcRenderer.invoke('install-update'),

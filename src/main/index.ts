@@ -30,7 +30,9 @@ function startsAtLogin() {
     return false // reg exits 1 when the value is missing
   }
 }
-const setStartAtLogin = (on: boolean) => app.setLoginItemSettings({ openAtLogin: on, enabled: on, ...LOGIN_ITEM })
+// reg.exe takes ~80 ms, too slow for every tray right-click: look it up once, then track our own changes
+let loginOn: boolean | undefined
+const setStartAtLogin = (on: boolean) => ((loginOn = on), app.setLoginItemSettings({ openAtLogin: on, enabled: on, ...LOGIN_ITEM }))
 const PRELOAD = join(__dirname, '../preload/index.js')
 const resource = (f: string) =>
   app.isPackaged ? join(process.resourcesPath, f) : join(app.getAppPath(), f === 'icon.ico' ? 'build' : 'resources', f)
@@ -469,30 +471,45 @@ function setWidgetVisible(v: boolean) {
 let trayMenu: BrowserWindow | null = null
 const TRAY_MENU = { width: 316, height: 559 } // 300 x 543 menu + 8 px for its shadow
 
-function openTrayMenu() {
-  trayMenu?.destroy()
-  const c = screen.getCursorScreenPoint()
-  const a = screen.getDisplayNearestPoint(c).workArea
-  const x = Math.min(Math.max(c.x - TRAY_MENU.width + 8, a.x), a.x + a.width - TRAY_MENU.width)
-  const y = c.y - TRAY_MENU.height >= a.y ? Math.min(c.y, a.y + a.height) - TRAY_MENU.height : Math.max(c.y, a.y)
+// Built once and kept hidden (a new window took about a second to load); each right-click only moves and shows it.
+let trayReady = false
+const trayData = () => ({
+  version: app.getVersion(), edit: keyName(config.edit), quick: keyName(config.quick),
+  widget: config.widget.visible, style: config.widget.style, login: (loginOn ??= startsAtLogin())
+})
+function makeTrayMenu() {
+  trayReady = false
   const m = (trayMenu = new BrowserWindow({
-    x, y, ...TRAY_MENU, useContentSize: true, frame: false, transparent: true, resizable: false, movable: false,
+    ...TRAY_MENU, useContentSize: true, frame: false, transparent: true, resizable: false, movable: false,
     minimizable: false, maximizable: false, skipTaskbar: true, show: false, hasShadow: false, alwaysOnTop: true,
     thickFrame: false, webPreferences: { preload: PRELOAD }
   }))
   m.setAlwaysOnTop(true, 'pop-up-menu')
-  startData.set(m.webContents.id, {
-    version: app.getVersion(), edit: keyName(config.edit), quick: keyName(config.quick),
-    widget: config.widget.visible, style: config.widget.style, login: startsAtLogin()
-  })
   const id = m.webContents.id
-  m.on('blur', () => !m.isDestroyed() && m.close())
+  startData.set(id, trayData())
+  m.on('blur', () => !m.isDestroyed() && m.hide())
   m.on('closed', () => {
     startData.delete(id)
     if (trayMenu === m) trayMenu = null
   })
-  m.once('ready-to-show', () => (m.show(), m.focus()))
+  m.once('ready-to-show', () => (trayReady = true))
   load(m, 'traymenu')
+  return m
+}
+
+function openTrayMenu() {
+  const m = trayMenu && !trayMenu.isDestroyed() ? trayMenu : makeTrayMenu()
+  const c = screen.getCursorScreenPoint()
+  const a = screen.getDisplayNearestPoint(c).workArea
+  const x = Math.min(Math.max(c.x - TRAY_MENU.width + 8, a.x), a.x + a.width - TRAY_MENU.width)
+  const y = c.y - TRAY_MENU.height >= a.y ? Math.min(c.y, a.y + a.height) - TRAY_MENU.height : Math.max(c.y, a.y)
+  m.setBounds({ x, y, ...TRAY_MENU })
+  const d = trayData()
+  startData.set(m.webContents.id, d)
+  m.webContents.send('tray-data', d) // hotkeys, widget or sign-in may have changed since it was built
+  const show = () => (m.show(), m.focus())
+  if (trayReady) show()
+  else m.once('ready-to-show', show)
 }
 
 /** Opens an image file in the editor; the editor's Save as starts from that file's name. */
@@ -596,7 +613,7 @@ function setWidgetStyle(style: WidgetStyle) {
 }
 
 ipcMain.on('tray-menu', (_e, action: string, value?: unknown) => {
-  const close = () => trayMenu?.close()
+  const close = () => trayMenu?.hide()
   if (action === 'edit' || action === 'quick' || action === 'full') {
     close()
     // let the menu vanish before the screen is frozen for the capture
@@ -794,6 +811,7 @@ else {
     // other apps can claim topmost too (e.g. after a full-screen window); keep the widget above them
     setInterval(() => !capturing && widget?.isVisible() && widget.moveTop(), 2000)
     setTimeout(prepareOverlays, 1500)
+    setTimeout(() => trayMenu || makeTrayMenu(), 2000)
     if (app.isPackaged) setTimeout(offerUpdate, 10000)
     const file = editArg(process.argv)
     if (file) openInEditor(file)

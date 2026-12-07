@@ -37,6 +37,7 @@ export default function TrayMenu() {
   const [upd, setUpd] = useState<{ text: string; newer?: boolean; busy?: boolean }>()
   useEffect(() => {
     window.snap.init().then(setD)
+    window.snap.onTrayData((nd) => (setD(nd as Data), setUpd(undefined))) // the window is reused: fresh data on every open
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && window.snap.trayMenu('close')
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
