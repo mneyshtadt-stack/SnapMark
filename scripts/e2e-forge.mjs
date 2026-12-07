@@ -388,6 +388,18 @@ await step('zoom', async () => {
 })
 
 const panel = (t) => ev(`[...document.querySelectorAll('aside button')].find((b) => b.textContent.trim() === ${JSON.stringify(t)}).click()`)
+await step('cut whole picture', async () => {
+  await reset()
+  const before = await ev('__sum()')
+  await key('a', CTRL)
+  await key('x', CTRL)
+  const px = await ev('__px(10, 10)')
+  check('Ctrl+A, Ctrl+X: picture cut, canvas blank', px.join() === '255,255,255,255' && (await S()).past === 1, px)
+  check('Ctrl+X: copied toast shows', /cut and copied/.test(await ev(`document.querySelector('[role=status]').textContent`)))
+  await key('z', CTRL)
+  check('Ctrl+Z brings the picture back', (await ev('__sum()')) === before)
+})
+
 await step('crop cut', async () => {
   await key('x')
   await panel('Crop')

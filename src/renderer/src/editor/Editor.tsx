@@ -328,6 +328,18 @@ export default function Editor() {
     await window.snap.copy(canvas.current.toDataURL('image/png'))
     flash('Image copied - paste it with Ctrl+V in any document or email')
   }
+  // Windows (Paint) cut: the marked picture goes to the clipboard and the canvas is left blank; Ctrl+Z brings it back
+  const cutImage = async () => {
+    if (!base) return
+    await copyImage()
+    const blank = toCanvas(base, base.width, base.height)
+    const g = blank.getContext('2d')!
+    g.fillStyle = '#fff'
+    g.fillRect(0, 0, blank.width, blank.height)
+    commit(blank, [])
+    select([])
+    flash('Picture cut and copied - paste it with Ctrl+V; Ctrl+Z brings it back')
+  }
   const copyObjects = async () => {
     localStorage.setItem(CLIP_KEY, JSON.stringify(sel.map((i) => ops[i])))
     pasteCount.current = 0
@@ -430,8 +442,8 @@ export default function Editor() {
         else if (k === 'z') undo()
         else if (k === 'y') redo()
         else if (k === 'c') sel.length ? copyObjects() : copyImage()
-        // Ctrl+A then Ctrl+X is how the user copies the whole picture for an email: only a partial selection is cut
-        else if (k === 'x') sel.length && sel.length < ops.length ? cutObjects() : (copyImage(), select([]))
+        // Ctrl+A then Ctrl+X cuts the whole picture (as in Paint); a partial selection cuts just those objects
+        else if (k === 'x') sel.length && sel.length < ops.length ? cutObjects() : whole ? cutImage() : (copyImage(), select([]))
         else if (k === 'v') paste()
         else if (k === 'd') duplicate()
         else if (k === 'a') selectAll()
@@ -503,7 +515,7 @@ export default function Editor() {
     e.preventDefault()
     e.stopPropagation()
   }
-  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash('Picture selected - Ctrl+C or Ctrl+X copies it'))
+  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash('Picture selected - Ctrl+C copies it, Ctrl+X cuts it'))
   // built at render time, so the actions see the selection the right-click made
   const menuItems: MenuItem[] = !menu
     ? []
@@ -524,7 +536,7 @@ export default function Editor() {
             ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A']
           ]
         : [
-            ['Cut', () => (copyImage(), select([])), false, 'Ctrl+X'], ['Copy image', copyImage, false, 'Ctrl+C'], ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
+            ['Cut', cutImage, false, 'Ctrl+X'], ['Copy image', copyImage, false, 'Ctrl+C'], ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
             ['Save as…', saveAs, false, 'Ctrl+S'], ['Grab text from image', () => grabText(null)]
           ]
   useEffect(() => {

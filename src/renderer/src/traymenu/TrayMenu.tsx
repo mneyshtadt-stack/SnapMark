@@ -34,6 +34,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
 /** The tray icon's right-click menu (its own window; main closes it when it loses focus). */
 export default function TrayMenu() {
   const [d, setD] = useState<Data>()
+  const [upd, setUpd] = useState<{ text: string; newer?: boolean; busy?: boolean }>()
   useEffect(() => {
     window.snap.init().then(setD)
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && window.snap.trayMenu('close')
@@ -43,16 +44,36 @@ export default function TrayMenu() {
   if (!d) return null
   const send = window.snap.trayMenu
 
+  const check = async () => {
+    setUpd({ text: 'Checking…', busy: true })
+    const r = await window.snap.checkUpdate()
+    setUpd(r.error ? { text: r.error } : r.newer ? { text: `${r.latest} is available`, newer: true } : { text: `Up to date (${d.version})` })
+  }
+  const install = async () => {
+    setUpd({ text: 'Downloading…', newer: true, busy: true })
+    window.snap.onUpdateProgress((pct) => setUpd({ text: pct < 100 ? `Downloading ${pct}%…` : 'Installing…', newer: true, busy: true }))
+    const err = await window.snap.installUpdate()
+    if (err) setUpd({ text: err, newer: true })
+  }
+
   return (
     // bottom-aligned: the window opens above the tray icon; p-2 leaves room for the shadow
     <div className="flex h-full flex-col justify-end p-2 font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13.5px] text-[#1b1f24] select-none">
       <div className="flex w-[300px] flex-col rounded-[10px] border border-[#d0d4da] bg-white p-1.5 shadow-[0_6px_16px_rgba(16,24,40,.22)]">
         <div className="flex items-center gap-2.5 px-2.5 pt-2 pb-2.5">
           <Logo className="h-7 w-7 shrink-0" />
-          <div className="flex flex-col">
+          <div className="flex flex-1 flex-col">
             <span className="font-semibold">SnapMark</span>
-            <span className="text-[12px] text-[#57606a]">Version {d.version}</span>
+            <span className="text-[12px] text-[#57606a]">{upd?.text ?? `Version ${d.version}`}</span>
           </div>
+          {/* the install runs in the main process, so it carries on if the menu closes */}
+          <button
+            className="cursor-pointer whitespace-nowrap rounded px-1.5 py-1 text-[12px] font-semibold text-[#1f6feb] hover:bg-[#eef4ff] disabled:cursor-default disabled:text-[#8c959f] disabled:hover:bg-transparent"
+            disabled={upd?.busy}
+            onClick={upd?.newer ? install : check}
+          >
+            {upd?.newer ? 'Update now' : 'Check for updates'}
+          </button>
         </div>
         <Sep />
 
