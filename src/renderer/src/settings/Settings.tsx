@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DEFAULT_KEYS, keyName, type Hotkey, type WidgetStyle } from '../../../shared/keys'
+import Logo from '../Logo'
 
 type Keys = { edit: Hotkey; quick: Hotkey }
 const MODIFIERS = new Set([16, 17, 18, 91, 92, 93])
@@ -18,7 +19,7 @@ function Preview({ id }: { id: WidgetStyle }) {
   return (
     <div className="relative h-16 overflow-hidden rounded-md bg-[#eef1f5]" aria-hidden="true">
       {id === 'round' && (
-        <div className="absolute top-3.5 right-3.5 h-[34px] w-[34px] rounded-full bg-[#1f6feb] shadow-[0_2px_6px_rgba(0,0,0,.3),0_0_0_2px_#fff]" />
+        <Logo className="absolute top-3.5 right-3.5 h-[34px] w-[34px] rounded-full shadow-[0_2px_6px_rgba(0,0,0,.3),0_0_0_2px_#fff]" />
       )}
       {id === 'bar' && (
         <div className="absolute inset-x-2.5 top-[21px] flex h-[22px] items-center gap-1 rounded-md bg-[#1f2328] px-1.5">
@@ -158,6 +159,7 @@ export default function Settings() {
         </section>
 
         <section className="flex items-center gap-3 rounded-lg bg-[#f6f8fa] px-3.5 py-3">
+          <Logo className="h-10 w-10 shrink-0" />
           <div className="flex flex-1 flex-col gap-0.5">
             <span className="font-semibold">SnapMark {version}</span>
             <span className="text-[12.5px] text-[#57606a]">{update?.text ?? 'Installed version'}</span>

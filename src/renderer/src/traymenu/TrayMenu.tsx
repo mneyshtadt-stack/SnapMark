@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { WidgetStyle } from '../../../shared/keys'
+import Logo from '../Logo'
 
 type Data = { version: string; edit: string; quick: string; widget: boolean; style: WidgetStyle; login: boolean }
 
@@ -47,12 +48,7 @@ export default function TrayMenu() {
     <div className="flex h-full flex-col justify-end p-2 font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13.5px] text-[#1b1f24] select-none">
       <div className="flex w-[300px] flex-col rounded-[10px] border border-[#d0d4da] bg-white p-1.5 shadow-[0_6px_16px_rgba(16,24,40,.22)]">
         <div className="flex items-center gap-2.5 px-2.5 pt-2 pb-2.5">
-          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#1f6feb]">
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round">
-              <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
-              <circle cx="12" cy="12" r="2.8" fill="#ff3b30" stroke="none" />
-            </svg>
-          </div>
+          <Logo className="h-7 w-7 shrink-0" />
           <div className="flex flex-col">
             <span className="font-semibold">SnapMark</span>
             <span className="text-[12px] text-[#57606a]">Version {d.version}</span>

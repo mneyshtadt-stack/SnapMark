@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.5.0:** capturing is much faster: the selection screen opens in about 0.2 seconds instead of 1.5-2 seconds, and the floating widget stays on screen (it is left out of the screenshot). The installer now asks where to install SnapMark and where to save captures (default Pictures\SnapMark); you can change the captures folder later in Settings. In the recent-captures bar, Ctrl+A selects all captures and Ctrl+click adds one, and Del moves the selected captures to the Recycle Bin. The picture's right-click menu has Cut.
+**New in 2.5.1:** a new SnapMark logo: one pen line drawing an S between two drag handles, on a dark circle. It is the app, tray, installer and window icon, the round widget button, and it appears in the tray menu, Settings and the README.
+
+**2.5.0:** capturing is much faster: the selection screen opens in about 0.2 seconds instead of 1.5-2 seconds, and the floating widget stays on screen (it is left out of the screenshot). The installer now asks where to install SnapMark and where to save captures (default Pictures\SnapMark); you can change the captures folder later in Settings. In the recent-captures bar, Ctrl+A selects all captures and Ctrl+click adds one, and Del moves the selected captures to the Recycle Bin. The picture's right-click menu has Cut.
 
 **2.4.3:** Ctrl+A (or right-click, Select all) marks the whole picture with a dashed frame, as in Windows, even when nothing is drawn on it; then Ctrl+C or Ctrl+X copies the picture for pasting into a document or email. Click the picture or press Esc to clear the mark.
 

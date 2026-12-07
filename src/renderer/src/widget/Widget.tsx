@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import Logo from '../Logo'
 
 const ITEMS = [
   { action: 'edit', label: 'Region', hint: 'Select a region or window, then edit' },
@@ -147,7 +148,7 @@ function Round() {
   const button = (
     <button
       aria-label="SnapMark: click to capture, drag to move"
-      className="grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full bg-[#1f6feb] shadow-[0_2px_8px_rgba(0,0,0,.45)] ring-2 ring-white/80 transition-transform hover:scale-105 active:scale-95"
+      className="grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full bg-[#141a22] shadow-[0_2px_8px_rgba(0,0,0,.45)] ring-2 ring-white/80 transition-transform hover:scale-105 active:scale-95"
       onPointerDown={(e) => {
         if (e.button !== 0) return
         e.currentTarget.setPointerCapture(e.pointerId)
@@ -179,11 +180,7 @@ function Round() {
       }}
       onLostPointerCapture={endDrag}
     >
-      {/* the app icon: selection corners around a red dot */}
-      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="white" strokeWidth="2.4" strokeLinecap="round">
-        <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
-        <circle cx="12" cy="12" r="2.6" fill="#ff3b30" stroke="none" />
-      </svg>
+      <Logo className="h-12 w-12" />
     </button>
   )
 

@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" width="128" height="128" alt="SnapMark logo"></p>
+
 # SnapMark
 
 A fast, free screen capture and annotation tool for Windows.
