@@ -45,13 +45,15 @@ function Preview({ id }: { id: WidgetStyle }) {
 export default function Settings() {
   const [keys, setKeys] = useState<Keys>()
   const [login, setLogin] = useState(true)
+  const [library, setLibrary] = useState('')
   const [style, setStyle] = useState<WidgetStyle>('round')
   const [error, setError] = useState('')
   const [version, setVersion] = useState('')
   const [update, setUpdate] = useState<{ text: string; newer?: boolean }>()
 
   useEffect(() => {
-    window.snap.init().then((s: Keys & { login: boolean; widgetStyle: WidgetStyle; version: string }) => {
+    window.snap.init().then((s: Keys & { login: boolean; widgetStyle: WidgetStyle; version: string; library: string }) => {
+      setLibrary(s.library)
       setKeys({ edit: s.edit, quick: s.quick })
       setLogin(s.login)
       setStyle(s.widgetStyle)
@@ -82,8 +84,8 @@ export default function Settings() {
   }
 
   return (
-    <div className="flex h-full flex-col bg-white font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[14px] text-[#1b1f24] select-none">
-      <div className="flex flex-1 flex-col gap-[22px] px-6 py-5">
+    <div className="flex h-screen flex-col bg-white font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[14px] text-[#1b1f24] select-none">
+      <div className="flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-6 py-5"> {/* scrolls on small screens; the buttons stay */}
         <section className="flex flex-col gap-2.5">
           <h2 className={H2}>Hotkeys</h2>
           <div className="grid grid-cols-2 gap-3">
@@ -140,6 +142,18 @@ export default function Settings() {
               <span className="h-5 w-5 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,.3)]" />
             </button>
             <span>Start SnapMark when I sign in</span>
+          </div>
+          <div className="flex min-h-11 items-center gap-3">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span>Save captures to</span>
+              <span className="truncate text-[12.5px] text-[#57606a]" title={library}>{library}</span>
+            </div>
+            <button
+              className="shrink-0 rounded-md border border-[#d0d7de] bg-white px-3 py-1.5 hover:bg-[#f3f4f6]"
+              onClick={() => window.snap.chooseLibrary().then((d) => d && setLibrary(d))}
+            >
+              Change…
+            </button>
           </div>
         </section>
 

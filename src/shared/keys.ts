@@ -4,6 +4,8 @@ export interface Config {
   edit: Hotkey
   quick: Hotkey
   widget: { visible: boolean; style: WidgetStyle; x?: number; y?: number }
+  /** captures folder; unset = Pictures\SnapMark */
+  library?: string
 }
 
 /** round = floating button with hover menu; bar = row of buttons with a drag handle;
@@ -34,7 +36,8 @@ export function parseConfig(text: string | null): Config {
       style: isWidgetStyle(w.style) ? w.style : 'round',
       x: Number.isFinite(w.x) ? w.x : undefined,
       y: Number.isFinite(w.y) ? w.y : undefined
-    }
+    },
+    library: typeof d.library === 'string' && d.library.trim() ? d.library.trim() : undefined
   }
 }
 

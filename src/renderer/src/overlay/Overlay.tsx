@@ -10,7 +10,19 @@ export default function Overlay() {
   const start = useRef<{ x: number; y: number } | null>(null)
 
   useEffect(() => {
-    window.snap.init().then(setShot)
+    // decode first, show after paint: main shows the window on overlayReady
+    const take = async (s?: { dataUrl: string; scale: number }) => {
+      if (!s) return
+      const img = new Image()
+      img.src = s.dataUrl
+      await img.decode().catch(() => {})
+      start.current = null
+      setSel(null)
+      setShot(s)
+      requestAnimationFrame(() => requestAnimationFrame(() => window.snap.overlayReady()))
+    }
+    window.snap.onShot(take) // listen before init, so a shot can't slip between them
+    window.snap.init().then(take)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') window.snap.pickCancel()
       else if (e.code === 'KeyF' || e.key === 'Enter') window.snap.pickFull()

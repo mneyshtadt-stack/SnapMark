@@ -214,6 +214,8 @@ describe('keys', () => {
     expect(parseConfig(null).widget.style).toBe('round')
     expect(parseConfig('{"widget":{"style":"bar"}}').widget.style).toBe('bar')
     expect(parseConfig('{"widget":{"style":"huge"}}').widget.style).toBe('round')
+    expect(parseConfig('{"library":"D:/Shots"}').library).toBe('D:/Shots')
+    expect(parseConfig('{"library":5}').library).toBeUndefined()
   })
   it('compares versions', () => {
     expect(isNewer('2.10.0', '2.9.1')).toBe(true)

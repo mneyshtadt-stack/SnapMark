@@ -12,7 +12,7 @@ const RELEASES = 'https://github.com/mneyshtadt-stack/SnapMark/releases'
 app.setPath('userData', process.env.SNAPMARK_DATA || join(app.getPath('appData'), 'SnapMark')) // same folder as v1, so config.json carries over; SNAPMARK_DATA lets a test copy run beside the installed app
 app.setAppUserModelId('com.snapmark.app')
 const CONFIG = join(app.getPath('userData'), 'config.json')
-const LIBRARY = join(app.getPath('pictures'), 'SnapMark')
+let LIBRARY = join(app.getPath('pictures'), 'SnapMark') // or config.library, set below
 
 // Start at sign-in = HKCU Run value com.snapmark.app (the installer writes the same one). A dev run points it at the
 // installed SnapMark.exe, so dev and installed builds show and change the same setting.
@@ -47,6 +47,16 @@ if (fs.existsSync(INSTALL_CHOICE)) {
   saveConfig()
   fs.rmSync(INSTALL_CHOICE, { force: true })
 }
+// captures folder chosen in the installer (UTF-16 with BOM, as NSIS writes it)
+const INSTALL_LIBRARY = join(app.getPath('userData'), 'installer-library.txt')
+if (fs.existsSync(INSTALL_LIBRARY)) {
+  const b = fs.readFileSync(INSTALL_LIBRARY)
+  const dir = (b[0] === 0xff && b[1] === 0xfe ? b.subarray(2).toString('utf16le') : b.toString('utf8')).trim()
+  if (dir) config.library = dir
+  saveConfig()
+  fs.rmSync(INSTALL_LIBRARY, { force: true })
+}
+if (config.library) LIBRARY = config.library
 
 let tray: Tray | null = null
 let widget: BrowserWindow | null = null
@@ -130,7 +140,6 @@ type Shot = { display: Display; image: NativeImage }
 type Mode = 'edit' | 'quick'
 let capturing = false
 let overlays: { win: BrowserWindow; shot: Shot }[] = []
-let restoreWidget = false
 
 /** Exact physical-pixel screenshot of every display, taken by the helper (GDI). */
 async function grabScreens(): Promise<Shot[]> {
@@ -165,10 +174,11 @@ async function grabScreensElectron(displays: Display[]): Promise<Shot[]> {
 async function capture(mode: Mode, full = false) {
   if (capturing) return
   capturing = true
-  restoreWidget = !!widget?.isVisible()
-  widget?.hide()
-  settings?.hide()
-  await sleep(200) // let our own windows disappear before the screen is grabbed
+  // the widget stays up: content protection keeps it out of the screenshot
+  if (settings?.isVisible()) {
+    settings.hide()
+    await sleep(200) // let it disappear before the screen is grabbed
+  }
   let shots: Shot[]
   try {
     shots = await grabScreens()
@@ -182,28 +192,50 @@ async function capture(mode: Mode, full = false) {
   }
   const cursor = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
   overlays = shots.map((shot) => {
-    const win = new BrowserWindow({
-      ...shot.display.bounds, frame: false, show: false, skipTaskbar: true, resizable: false, movable: false,
-      minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false, enableLargerThanScreen: true,
-      webPreferences: { preload: PRELOAD }
-    })
-    win.setAlwaysOnTop(true, 'screen-saver')
-    startData.set(win.webContents.id, {
-      dataUrl: shot.image.toDataURL(),
-      scale: shot.image.getSize().width / shot.display.bounds.width
-    })
-    win.once('ready-to-show', () => {
-      win.setBounds(shot.display.bounds) // again after show: fixes mixed-DPI placement
-      win.show()
-      if (shot.display.id === cursor.id) win.focus()
-    })
-    load(win, 'overlay')
+    // a spare window is already loaded, so the overlay shows at once (a new one took ~1.5 s)
+    let win = spares.get(shot.display.id)
+    spares.delete(shot.display.id)
+    if (!win || win.isDestroyed()) win = makeOverlay(shot.display)
+    const data = { dataUrl: shot.image.toDataURL(), scale: shot.image.getSize().width / shot.display.bounds.width }
+    startData.set(win.webContents.id, data) // a window still loading gets it from init()
+    win.webContents.send('overlay-shot', data) // a loaded spare gets it now
     return { win, shot }
   })
+  overlayCursor = cursor.id
   pickMode = mode
 }
 
 let pickMode: Mode = 'edit'
+let overlayCursor = 0
+const spares = new Map<number, BrowserWindow>() // display id -> hidden, loaded overlay window
+function makeOverlay(d: Display) {
+  const win = new BrowserWindow({
+    ...d.bounds, frame: false, show: false, skipTaskbar: true, resizable: false, movable: false,
+    minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false, enableLargerThanScreen: true,
+    webPreferences: { preload: PRELOAD }
+  })
+  win.setAlwaysOnTop(true, 'screen-saver')
+  load(win, 'overlay')
+  return win
+}
+function prepareOverlays() {
+  for (const d of screen.getAllDisplays()) if (!spares.get(d.id) || spares.get(d.id)!.isDestroyed()) spares.set(d.id, makeOverlay(d))
+}
+function resetOverlays() {
+  for (const w of spares.values()) if (!w.isDestroyed()) w.destroy()
+  spares.clear()
+  if (!capturing) prepareOverlays()
+}
+// the overlay painted its screenshot: show it now, so no blank or old frame flashes
+ipcMain.on('overlay-ready', (e) => {
+  const o = overlays.find((x) => x.win.webContents.id === e.sender.id)
+  if (!o) return
+  o.win.setBounds(o.shot.display.bounds)
+  o.win.show()
+  o.win.setBounds(o.shot.display.bounds) // again after show: fixes mixed-DPI placement
+  o.win.moveTop()
+  if (o.shot.display.id === overlayCursor) o.win.focus()
+})
 ipcMain.on('pick', async (e, msg: { type: string; x?: number; y?: number; width?: number; height?: number }) => {
   const hit = overlays.find((o) => o.win.webContents.id === e.sender.id)
   if (!hit) return
@@ -254,8 +286,8 @@ function finish(mode: Mode, image: NativeImage) {
 
 function endCapture() {
   capturing = false
-  if (restoreWidget && config.widget.visible) widget?.showInactive()
   if (settings) settings.show()
+  setTimeout(prepareOverlays, 500) // spares for the next capture
 }
 
 // ---------- windows ----------
@@ -287,13 +319,13 @@ function openEditor(image: NativeImage, file: string, ops?: unknown) {
 function openSettings() {
   if (settings) return settings.focus()
   settings = new BrowserWindow({
-    width: 520, height: 630, useContentSize: true, resizable: false, minimizable: false, maximizable: false, alwaysOnTop: true,
+    width: 520, height: 690, useContentSize: true, resizable: false, minimizable: false, maximizable: false, alwaysOnTop: true,
     title: 'SnapMark settings', icon: resource('icon.ico'), autoHideMenuBar: true, webPreferences: { preload: PRELOAD }
   })
   const id = settings.webContents.id
   startData.set(id, {
     edit: config.edit, quick: config.quick, login: startsAtLogin(), widgetStyle: config.widget.style,
-    version: app.getVersion()
+    version: app.getVersion(), library: LIBRARY
   })
   tell('pause') // so the current hotkeys can be typed into the boxes
   settings.on('closed', () => {
@@ -373,6 +405,7 @@ function createWidget() {
   }))
   if (style === 'edge') collapseToTab(w)
   w.setAlwaysOnTop(true, 'screen-saver') // highest level: stays above other always-on-top windows
+  w.setContentProtection(true) // left out of screenshots, so it needn't hide while capturing
   w.once('ready-to-show', () => config.widget.visible && w.showInactive())
   load(w, 'widget', { style })
 }
@@ -580,6 +613,13 @@ ipcMain.on('tray-menu', (_e, action: string, value?: unknown) => {
 // ---------- IPC from views ----------
 
 ipcMain.handle('init', (e) => startData.get(e.sender.id))
+ipcMain.handle('choose-library', async () => {
+  const r = await dialog.showOpenDialog(settings!, { title: 'Save captures to', defaultPath: LIBRARY, properties: ['openDirectory', 'createDirectory'] })
+  if (r.canceled || !r.filePaths[0]) return null
+  LIBRARY = config.library = r.filePaths[0]
+  saveConfig()
+  return LIBRARY
+})
 ipcMain.handle('copy', (_e, dataUrl: string) => copyPng(nativeImage.createFromDataURL(dataUrl).toPNG()))
 ipcMain.handle('save-dialog', async (e, defaultPath: string) => {
   const win = BrowserWindow.fromWebContents(e.sender)!
@@ -689,9 +729,10 @@ else {
     startHelper()
     // monitor unplugged, resolution or scaling changed: pull the widget back on screen
     for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const)
-      screen.on(ev as 'display-added', () => setTimeout(() => placeWidget(), 500))
+      screen.on(ev as 'display-added', () => setTimeout(() => (placeWidget(), resetOverlays()), 500))
     // other apps can claim topmost too (e.g. after a full-screen window); keep the widget above them
-    setInterval(() => widget?.isVisible() && widget.moveTop(), 2000)
+    setInterval(() => !capturing && widget?.isVisible() && widget.moveTop(), 2000)
+    setTimeout(prepareOverlays, 1500)
     const file = editArg(process.argv)
     if (file) openInEditor(file)
   })

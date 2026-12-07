@@ -15,9 +15,9 @@ win:
   target: nsis
   icon: build/icon.ico
 nsis:
-  oneClick: false # guided: widget choice page (build/installer.nsh), install, finish with "Run SnapMark"
+  oneClick: false # guided: install folder, captures folder and widget pages (build/installer.nsh), install, finish with "Run SnapMark"
   perMachine: false
-  allowToChangeInstallationDirectory: false
+  allowToChangeInstallationDirectory: true # standard "Choose install location" page
   createDesktopShortcut: always
   createStartMenuShortcut: true
   deleteAppDataOnUninstall: false

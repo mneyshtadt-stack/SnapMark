@@ -7,6 +7,9 @@ const api = {
   pickWindow: (x: number, y: number) => ipcRenderer.send('pick', { type: 'window', x, y }),
   pickFull: () => ipcRenderer.send('pick', { type: 'full' }),
   pickCancel: () => ipcRenderer.send('pick', { type: 'cancel' }),
+  /** A prepared overlay gets its screenshot pushed when the capture starts. */
+  onShot: (cb: (s: { dataUrl: string; scale: number }) => void) => ipcRenderer.on('overlay-shot', (_e, s) => cb(s)),
+  overlayReady: () => ipcRenderer.send('overlay-ready'),
   copy: (dataUrl: string) => ipcRenderer.invoke('copy', dataUrl),
   saveDialog: (defaultPath: string): Promise<string | null> => ipcRenderer.invoke('save-dialog', defaultPath),
   writeImage: (path: string, dataUrl: string) => ipcRenderer.invoke('write-image', path, dataUrl),
@@ -17,6 +20,7 @@ const api = {
   openRecent: (path: string): Promise<{ dataUrl: string; path: string }> => ipcRenderer.invoke('open-recent', path),
   saveSettings: (s: { edit: [number, number]; quick: [number, number]; login: boolean; widgetStyle: 'round' | 'bar' | 'edge' }) => ipcRenderer.invoke('save-settings', s),
   trayMenu: (action: string, value?: unknown) => ipcRenderer.send('tray-menu', action, value),
+  chooseLibrary: (): Promise<string | null> => ipcRenderer.invoke('choose-library'),
   checkUpdate:(): Promise<{ latest?: string; newer?: boolean; error?: string }> => ipcRenderer.invoke('check-update'),
   openReleases: () => ipcRenderer.send('open-releases'),
   widget: (action: 'edit' | 'full' | 'quick' | 'forge' | 'settings' | 'hide') => ipcRenderer.send('widget', action),

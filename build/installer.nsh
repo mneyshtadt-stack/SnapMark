@@ -4,12 +4,39 @@
 !ifndef BUILD_UNINSTALLER
   !include nsDialogs.nsh
   Var WidgetChoice
+  Var CaptureDir
   Var RadioWidget
   Var RadioTray
 
   ; the page's functions live inside the hook: it is inserted after MUI is loaded (MUI_HEADER_TEXT)
   !macro customPageAfterChangeDir
+    ; captures folder: a second standard folder page, its own variable.
+    ; electron-builder already defined a PRE hook meant for the install page that follows: park it, then put it back
+    !ifdef MUI_PAGE_CUSTOMFUNCTION_PRE
+      !undef MUI_PAGE_CUSTOMFUNCTION_PRE
+      !define SNAP_RESTORE_PRE
+    !endif
+    !define MUI_PAGE_CUSTOMFUNCTION_PRE CaptureDirPre
+    !define MUI_PAGE_HEADER_TEXT "Choose where to save captures"
+    !define MUI_PAGE_HEADER_SUBTEXT "SnapMark saves every capture as a PNG file in this folder."
+    !define MUI_DIRECTORYPAGE_TEXT_TOP "Captures are saved to the folder below. To use a different folder, click Browse. You can change it later in SnapMark settings."
+    !define MUI_DIRECTORYPAGE_TEXT_DESTINATION "Captures folder"
+    !define MUI_DIRECTORYPAGE_VARIABLE $CaptureDir
+    !insertmacro MUI_PAGE_DIRECTORY
     Page custom WidgetPageCreate WidgetPageLeave
+    !ifdef SNAP_RESTORE_PRE
+      !define MUI_PAGE_CUSTOMFUNCTION_PRE instFilesPre
+    !endif
+
+  Function CaptureDirPre
+    ; an upgrade keeps the current folder, no question
+    ${if} ${FileExists} "$INSTDIR\SnapMark.exe"
+      Abort
+    ${endif}
+    ${if} $CaptureDir == ""
+      StrCpy $CaptureDir "$PICTURES\SnapMark"
+    ${endif}
+  FunctionEnd
 
   Function WidgetPageCreate
     ; already installed (an upgrade or reinstall): keep the current setting, no question
@@ -52,6 +79,15 @@
   ${ifNot} ${isUpdated}
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.snapmark.app" '"$INSTDIR\SnapMark.exe"'
   ${endIf}
+  ; only when the folder page was answered (not on upgrades or silent installs): UTF-16 with BOM, read by the app on its next start
+  ${if} $CaptureDir != ""
+    CreateDirectory "$APPDATA\SnapMark"
+    CreateDirectory "$CaptureDir"
+    FileOpen $0 "$APPDATA\SnapMark\installer-library.txt" w
+    FileWriteWord $0 0xFEFF
+    FileWriteUTF16LE $0 $CaptureDir
+    FileClose $0
+  ${endif}
   ; only when the choice page was answered (not on upgrades or silent installs)
   ${if} $WidgetChoice != ""
     CreateDirectory "$APPDATA\SnapMark"

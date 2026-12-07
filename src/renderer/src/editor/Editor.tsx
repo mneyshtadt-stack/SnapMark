@@ -174,6 +174,7 @@ export default function Editor() {
   const [order, setOrder] = useState<Tool[]>(init.order) // toolbar order, drag to change
   const [dropAt, setDropAt] = useState<{ id: Tool; after: boolean } | null>(null)
   const [whole, setWhole] = useState(false) // Ctrl+A marks the whole picture, as in Windows
+  const [picked, setPicked] = useState<string[]>([]) // recent captures selected with Ctrl+A / Ctrl+click
   const dragTool = useRef<Tool | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const area = useRef<HTMLDivElement>(null)
@@ -469,31 +470,38 @@ export default function Editor() {
     const i = topHit(ctx(), ops, x, y)
     const on = i >= 0 ? [i] : []
     if (i >= 0 && !sel.includes(i)) (setTool('select'), select([i]))
-    if (i < 0 && sel.length) select([])
+    if (i < 0 && sel.length && !whole) select([])
     setMenu({ x: e.clientX, y: e.clientY, obj: on.length > 0 })
   }
   const onRecentContext = (e: React.MouseEvent<HTMLButtonElement>, r: Recent) => {
     e.preventDefault()
     e.currentTarget.focus() // so its keyboard shortcuts work too
+    if (!picked.includes(r.path)) setPicked([r.path])
     setMenu({ x: e.clientX, y: e.clientY, recent: r })
   }
   // recent captures: the same actions from the menu and from the keyboard (on a focused thumbnail)
   const copyCapture = (r: Recent) => window.snap.captureAction(r.path, 'copy').then(() => flash('Image copied'))
-  const deleteCapture = async (r: Recent) => {
-    if (!confirm(`Move ${basename(r.path)} to the Recycle Bin?`)) return
-    await window.snap.captureAction(r.path, 'delete')
+  const deleteCaptures = async (paths: string[]) => {
+    if (!paths.length || !confirm(paths.length > 1 ? `Move ${paths.length} captures to the Recycle Bin?` : `Move ${basename(paths[0])} to the Recycle Bin?`)) return
+    for (const p of paths) await window.snap.captureAction(p, 'delete')
+    setPicked([])
     flash('Moved to the Recycle Bin')
     refreshRecent()
   }
-  const onRecentKey = (e: React.KeyboardEvent, r: Recent) => {
+  const pickedOr = (r: Recent) => (picked.length > 1 && picked.includes(r.path) ? picked : [r.path])
+  // keys in the recent strip (a focused thumbnail or the strip itself); they never reach the editor's handler
+  const onStripKey = (e: React.KeyboardEvent) => {
     const k = keyOf(e)
-    if (k === 'delete') deleteCapture(r)
-    else if (e.ctrlKey && k === 'c') copyCapture(r)
-    else if (e.ctrlKey && k === 'o') window.snap.captureAction(r.path, 'window')
-    else if (e.ctrlKey && k === 'e') window.snap.captureAction(r.path, 'folder')
+    const cur = recent.find((x) => x.path === (document.activeElement as HTMLElement | null)?.dataset.path)
+    if (e.ctrlKey && k === 'a') (setPicked(recent.map((x) => x.path)), flash(`${recent.length} captures selected - Del moves them to the Recycle Bin`))
+    else if (k === 'delete') deleteCaptures(picked.length ? picked : cur ? [cur.path] : [])
+    else if (k === 'escape') setPicked([])
+    else if (cur && e.ctrlKey && k === 'c') copyCapture(cur)
+    else if (cur && e.ctrlKey && k === 'o') window.snap.captureAction(cur.path, 'window')
+    else if (cur && e.ctrlKey && k === 'e') window.snap.captureAction(cur.path, 'folder')
     else return
     e.preventDefault()
-    e.stopPropagation() // not the editor's own Delete / Ctrl+C
+    e.stopPropagation()
   }
   const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash('Picture selected - Ctrl+C or Ctrl+X copies it'))
   // built at render time, so the actions see the selection the right-click made
@@ -507,7 +515,7 @@ export default function Editor() {
           ['Open in new window', () => window.snap.captureAction(menu.recent!.path, 'window'), false, 'Ctrl+O'], null,
           ['Copy image', () => copyCapture(menu.recent!), false, 'Ctrl+C'],
           ['Show in folder', () => window.snap.captureAction(menu.recent!.path, 'folder'), false, 'Ctrl+E'], null,
-          ['Delete', () => deleteCapture(menu.recent!), false, 'Del']
+          [pickedOr(menu.recent).length > 1 ? `Delete ${pickedOr(menu.recent).length} captures` : 'Delete', () => deleteCaptures(pickedOr(menu.recent!)), false, 'Del']
         ]
       : menu.obj
         ? [
@@ -516,8 +524,8 @@ export default function Editor() {
             ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A']
           ]
         : [
-            ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
-            ['Copy image', copyImage, false, 'Ctrl+C'], ['Save as…', saveAs, false, 'Ctrl+S'], ['Grab text from image', () => grabText(null)]
+            ['Cut', copyImage, false, 'Ctrl+X'], ['Copy image', copyImage, false, 'Ctrl+C'], ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
+            ['Save as…', saveAs, false, 'Ctrl+S'], ['Grab text from image', () => grabText(null)]
           ]
   useEffect(() => {
     if (!menu) return
@@ -543,6 +551,7 @@ export default function Editor() {
     if (e.button !== 0 || !base) return
     if (text) return commitText()
     setWhole(false)
+    setPicked([])
     ;(document.activeElement as HTMLElement | null)?.blur() // a focused thumbnail or button must not keep the editor's keys
     const [x, y] = pos(e)
     const s = { color: style.color, width: style.width, opacity: style.opacity }
@@ -1196,16 +1205,21 @@ export default function Editor() {
 
       {/* recent captures */}
       {showRecent && (
-        <div className="flex h-[92px] shrink-0 items-center gap-2 overflow-x-auto border-t border-[#d8dce1] bg-white px-3">
+        <div
+          tabIndex={-1} onKeyDown={onStripKey}
+          onPointerDown={(e) => e.target === e.currentTarget && e.currentTarget.focus()}
+          className="flex h-[92px] shrink-0 items-center gap-2 overflow-x-auto border-t border-[#d8dce1] bg-white px-3 outline-none"
+        >
           {recent.length === 0 && <span className="text-[12.5px] text-[#57606a]">Your captures will show here.</span>}
           {recent.map((r) => (
             <button
               key={r.path}
               title={basename(r.path)}
-              onClick={() => openRecent(r.path)} // stays focused for Del / Ctrl keys until the picture is clicked
+              data-path={r.path}
+              // stays focused for Del / Ctrl keys until the picture is clicked; Ctrl+click adds to the selection, as in Windows
+              onClick={(e) => (e.ctrlKey ? setPicked(picked.includes(r.path) ? picked.filter((x) => x !== r.path) : [...picked, r.path]) : (setPicked([r.path]), openRecent(r.path)))}
               onContextMenu={(e) => onRecentContext(e, r)}
-              onKeyDown={(e) => onRecentKey(e, r)}
-              className={`h-[72px] shrink-0 overflow-hidden rounded-md border-2 ${r.path === path ? 'border-[#1f6feb]' : 'border-transparent hover:border-[#c4c9d0]'}`}
+              className={`h-[72px] shrink-0 overflow-hidden rounded-md border-2 ${picked.length > 1 && picked.includes(r.path) ? 'border-[#1f6feb] opacity-80 ring-2 ring-[#1f6feb]/40' : r.path === path ? 'border-[#1f6feb]' : 'border-transparent hover:border-[#c4c9d0]'}`}
             >
               <img src={r.thumb} alt="" className="h-full w-auto" />
             </button>

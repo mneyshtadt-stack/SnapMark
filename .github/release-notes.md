@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.4.3:** Ctrl+A (or right-click, Select all) marks the whole picture with a dashed frame, as in Windows, even when nothing is drawn on it; then Ctrl+C or Ctrl+X copies the picture for pasting into a document or email. Click the picture or press Esc to clear the mark.
+**New in 2.5.0:** capturing is much faster: the selection screen opens in about 0.2 seconds instead of 1.5-2 seconds, and the floating widget stays on screen (it is left out of the screenshot). The installer now asks where to install SnapMark and where to save captures (default Pictures\SnapMark); you can change the captures folder later in Settings. In the recent-captures bar, Ctrl+A selects all captures and Ctrl+click adds one, and Del moves the selected captures to the Recycle Bin. The picture's right-click menu has Cut.
+
+**2.4.3:** Ctrl+A (or right-click, Select all) marks the whole picture with a dashed frame, as in Windows, even when nothing is drawn on it; then Ctrl+C or Ctrl+X copies the picture for pasting into a document or email. Click the picture or press Esc to clear the mark.
 
 **2.4.2:** SnapForge shortcuts work with a Hebrew (or any other) keyboard layout switched on: Ctrl+A, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z and the tool letters use the key's position, so Ctrl+C works whether the layout is English or Hebrew. Ctrl+A then Ctrl+X (or Ctrl+C) copies the whole picture, with your annotations, so you can paste it into a document or email; Ctrl+X only cuts objects when you selected some of them. A recent capture you click stays selected, so Del deletes it and Ctrl+C, Ctrl+O and Ctrl+E work on it until you click the picture.
 
