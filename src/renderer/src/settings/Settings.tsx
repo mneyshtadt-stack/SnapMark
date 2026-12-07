@@ -50,7 +50,7 @@ export default function Settings() {
   const [style, setStyle] = useState<WidgetStyle>('round')
   const [error, setError] = useState('')
   const [version, setVersion] = useState('')
-  const [update, setUpdate] = useState<{ text: string; newer?: boolean }>()
+  const [update, setUpdate] = useState<{ text: string; newer?: boolean; busy?: boolean }>()
 
   useEffect(() => {
     window.snap.init().then((s: Keys & { login: boolean; widgetStyle: WidgetStyle; version: string; library: string }) => {
@@ -82,6 +82,13 @@ export default function Settings() {
     const r = await window.snap.checkUpdate()
     if (r.error) setUpdate({ text: r.error })
     else setUpdate(r.newer ? { text: `Version ${r.latest} is available`, newer: true } : { text: 'You have the latest version' })
+  }
+
+  const install = async () => {
+    setUpdate({ text: 'Downloading…', newer: true, busy: true })
+    window.snap.onUpdateProgress((pct) => setUpdate({ text: pct < 100 ? `Downloading ${pct}%…` : 'Installing - SnapMark restarts by itself', newer: true, busy: true }))
+    const err = await window.snap.installUpdate()
+    if (err) setUpdate({ text: err, newer: true })
   }
 
   return (
@@ -164,12 +171,11 @@ export default function Settings() {
             <span className="font-semibold">SnapMark {version}</span>
             <span className="text-[12.5px] text-[#57606a]">{update?.text ?? 'Installed version'}</span>
           </div>
-          {update?.newer && (
-            <button className="cursor-pointer text-[13px] font-semibold text-[#1f6feb] hover:underline" onClick={() => window.snap.openReleases()}>
-              Download
-            </button>
+          {update?.newer ? (
+            <button className={SECONDARY} disabled={update.busy} onClick={install}>Update now</button>
+          ) : (
+            <button className={SECONDARY} onClick={check}>Check for updates</button>
           )}
-          <button className={SECONDARY} onClick={check}>Check for updates</button>
         </section>
       </div>
 

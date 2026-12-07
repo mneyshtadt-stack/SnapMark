@@ -3,6 +3,7 @@ import {
   type Display, type NativeImage
 } from 'electron'
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { isNewer, isWidgetStyle, keyName, parseConfig, type Config, type WidgetStyle } from '../shared/keys'
@@ -674,20 +675,76 @@ ipcMain.handle('save-settings', (_e, s: { edit: unknown; quick: unknown; login: 
   setStartAtLogin(s.login === true)
   settings?.close()
 })
-// About box: latest GitHub release vs this build. Installing stays manual (download the setup from Releases).
-ipcMain.handle('check-update', async () => {
+// Updates: latest GitHub release vs this build; "Update now" downloads its setup, checks the SHA-256 GitHub lists and runs it silently.
+type Release = { latest: string; newer: boolean; url?: string; size?: number; sha256?: string }
+let release: Release | undefined // kept here so the renderer never chooses what gets downloaded and run
+async function checkRelease(): Promise<Release | { error: string }> {
   try {
     const r = await net.fetch('https://api.github.com/repos/mneyshtadt-stack/SnapMark/releases/latest', {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'SnapMark' }
     })
     if (!r.ok) return { error: `GitHub answered ${r.status}` }
-    const latest = String(((await r.json()) as { tag_name?: string }).tag_name ?? '').replace(/^v/, '')
-    return { latest, newer: isNewer(latest, app.getVersion()) }
+    const j = (await r.json()) as { tag_name?: string; assets?: { name: string; browser_download_url: string; size: number; digest?: string }[] }
+    const latest = String(j.tag_name ?? '').replace(/^v/, '')
+    const a = j.assets?.find((x) => /^SnapMark-Setup-.*\.exe$/.test(x.name))
+    release = { latest, newer: isNewer(latest, app.getVersion()), url: a?.browser_download_url, size: a?.size, sha256: a?.digest?.replace(/^sha256:/, '') }
+    return release
   } catch {
     return { error: 'No connection to GitHub' }
   }
+}
+ipcMain.handle('check-update', async () => {
+  const r = await checkRelease()
+  return 'error' in r ? r : { latest: r.latest, newer: r.newer }
 })
-ipcMain.on('open-releases', () => shell.openExternal(`${RELEASES}/latest`))
+let updating = false
+async function installUpdate(progress: (pct: number) => void): Promise<string | undefined> {
+  const u = release
+  if (!u?.newer) return 'No newer version'
+  // trust boundary: run only our own release asset, and only with the hash GitHub published for it
+  if (!u.url?.startsWith(`${RELEASES}/download/`) || !u.sha256 || !u.size) return (shell.openExternal(`${RELEASES}/latest`), 'Opened the download page')
+  if (updating) return 'Already updating'
+  updating = true
+  const file = join(app.getPath('temp'), `SnapMark-Setup-${u.latest.replace(/[^\w.-]/g, '')}.exe`)
+  try {
+    const r = await net.fetch(u.url)
+    if (!r.ok || !r.body) throw new Error(`Download failed (${r.status})`)
+    const hash = createHash('sha256')
+    const out = fs.createWriteStream(file)
+    const reader = r.body.getReader()
+    let got = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      hash.update(value)
+      if (!out.write(value)) await new Promise((res) => out.once('drain', res))
+      got += value.length
+      progress(Math.floor((got * 100) / u.size))
+    }
+    await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())))
+    if (got !== u.size || hash.digest('hex') !== u.sha256) throw new Error('The download is damaged; try again')
+    // start (ShellExecute) so a per-machine install can ask for admin rights; --force-run reopens SnapMark afterwards
+    spawn('cmd.exe', ['/d', '/c', `start "" "${file}" /S --force-run`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref()
+    setTimeout(() => app.quit(), 500)
+    return undefined
+  } catch (e) {
+    updating = false
+    fs.rmSync(file, { force: true })
+    return (e as Error).message
+  }
+}
+ipcMain.handle('install-update', (e) => installUpdate((pct) => e.sender.isDestroyed() || e.sender.send('update-progress', pct)))
+// a quiet check soon after start: a Windows notification offers the update, a click installs it
+function offerUpdate() {
+  // the setup an earlier "Update now" downloaded has done its job by now
+  for (const f of fs.readdirSync(app.getPath('temp'))) if (/^SnapMark-Setup-.*\.exe$/.test(f)) try { fs.rmSync(join(app.getPath('temp'), f)) } catch { /* still in use: next start */ }
+  checkRelease().then((r) => {
+    if ('error' in r || !r.newer) return
+    const n = new Notification({ title: 'SnapMark', body: `Version ${r.latest} is available. Click to update now.` })
+    n.on('click', () => installUpdate(() => {}).then((err) => err && notify(err)))
+    n.show()
+  })
+}
 
 ipcMain.on('widget', (_e, action: string) => {
   if (action === 'edit') capture('edit')
@@ -733,6 +790,7 @@ else {
     // other apps can claim topmost too (e.g. after a full-screen window); keep the widget above them
     setInterval(() => !capturing && widget?.isVisible() && widget.moveTop(), 2000)
     setTimeout(prepareOverlays, 1500)
+    if (app.isPackaged) setTimeout(offerUpdate, 10000)
     const file = editArg(process.argv)
     if (file) openInEditor(file)
   })

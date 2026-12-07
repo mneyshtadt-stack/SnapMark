@@ -326,7 +326,7 @@ export default function Editor() {
   const copyImage = async () => {
     if (!canvas.current) return
     await window.snap.copy(canvas.current.toDataURL('image/png'))
-    flash('Image copied')
+    flash('Image copied - paste it with Ctrl+V in any document or email')
   }
   const copyObjects = async () => {
     localStorage.setItem(CLIP_KEY, JSON.stringify(sel.map((i) => ops[i])))
@@ -431,7 +431,7 @@ export default function Editor() {
         else if (k === 'y') redo()
         else if (k === 'c') sel.length ? copyObjects() : copyImage()
         // Ctrl+A then Ctrl+X is how the user copies the whole picture for an email: only a partial selection is cut
-        else if (k === 'x') sel.length && sel.length < ops.length ? cutObjects() : copyImage()
+        else if (k === 'x') sel.length && sel.length < ops.length ? cutObjects() : (copyImage(), select([]))
         else if (k === 'v') paste()
         else if (k === 'd') duplicate()
         else if (k === 'a') selectAll()
@@ -524,7 +524,7 @@ export default function Editor() {
             ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A']
           ]
         : [
-            ['Cut', copyImage, false, 'Ctrl+X'], ['Copy image', copyImage, false, 'Ctrl+C'], ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
+            ['Cut', () => (copyImage(), select([])), false, 'Ctrl+X'], ['Copy image', copyImage, false, 'Ctrl+C'], ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
             ['Save as…', saveAs, false, 'Ctrl+S'], ['Grab text from image', () => grabText(null)]
           ]
   useEffect(() => {
@@ -785,6 +785,7 @@ export default function Editor() {
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} onContextMenu={onContext}
               />
               {whole && <div className="pointer-events-none absolute inset-0 bg-[#1f6feb]/10 outline-2 outline-offset-2 outline-dashed outline-[#1f6feb]" />}
+              {/copied/i.test(note) && <div aria-hidden="true" className="pointer-events-none fixed left-1/2 top-24 z-50 -translate-x-1/2 rounded-lg bg-[#1b1f24]/90 px-4 py-2 text-[13px] text-white shadow-lg">{note}</div>}
               {c2 && !text && sel.map((i) => {
                 const o = ops[i]
                 if (!o) return null

@@ -22,7 +22,8 @@ const api = {
   trayMenu: (action: string, value?: unknown) => ipcRenderer.send('tray-menu', action, value),
   chooseLibrary: (): Promise<string | null> => ipcRenderer.invoke('choose-library'),
   checkUpdate:(): Promise<{ latest?: string; newer?: boolean; error?: string }> => ipcRenderer.invoke('check-update'),
-  openReleases: () => ipcRenderer.send('open-releases'),
+  installUpdate: (): Promise<string | undefined> => ipcRenderer.invoke('install-update'),
+  onUpdateProgress: (cb: (pct: number) => void) => ipcRenderer.on('update-progress', (_e, pct) => cb(pct)),
   widget: (action: 'edit' | 'full' | 'quick' | 'forge' | 'settings' | 'hide') => ipcRenderer.send('widget', action),
   /** Grow into / shrink from the menu; says which way it opened (away from screen edges). */
   widgetExpand: (open: boolean): Promise<{ up: boolean; left: boolean }> => ipcRenderer.invoke('widget-expand', open),

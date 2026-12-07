@@ -289,7 +289,7 @@ Other export functions:
 - [AVAILABLE] Keyboard shortcuts: Ctrl+Z undo, Ctrl+C copy, Ctrl+S save; remappable capture hotkeys.
 - [AVAILABLE] Undo and redo.
 - [PLANNED] Configure capture presets.
-- [AVAILABLE] Application settings: hotkeys, widget style, start at sign-in, version and Check for updates.
+- [AVAILABLE] Application settings: hotkeys, widget style, start at sign-in, version, Check for updates and one-click Update now (downloads, verifies and installs silently, then restarts; 2.5.2).
 
 ============================================================
 3. PLATFORM
