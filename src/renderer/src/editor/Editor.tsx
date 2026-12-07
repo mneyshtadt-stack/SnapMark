@@ -173,6 +173,7 @@ export default function Editor() {
   const [menu, setMenu] = useState<{ x: number; y: number; obj?: boolean; recent?: Recent; bar?: boolean } | null>(null) // right-click menu
   const [order, setOrder] = useState<Tool[]>(init.order) // toolbar order, drag to change
   const [dropAt, setDropAt] = useState<{ id: Tool; after: boolean } | null>(null)
+  const [whole, setWhole] = useState(false) // Ctrl+A marks the whole picture, as in Windows
   const dragTool = useRef<Tool | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const area = useRef<HTMLDivElement>(null)
@@ -281,6 +282,7 @@ export default function Editor() {
 
   const select = (next: number[]) => {
     setSel(next)
+    setWhole(false)
     coalesce.current = ''
     const o = ops[next[0]]
     if (!o) return
@@ -431,7 +433,7 @@ export default function Editor() {
         else if (k === 'x') sel.length && sel.length < ops.length ? cutObjects() : copyImage()
         else if (k === 'v') paste()
         else if (k === 'd') duplicate()
-        else if (k === 'a') ops.length ? selectAll() : flash('Whole picture selected - Ctrl+C or Ctrl+X copies it')
+        else if (k === 'a') selectAll()
         else if (k === 's') saveAs()
         else if (k === '0') fit()
         else if (k === '1') setZoom(1)
@@ -493,7 +495,7 @@ export default function Editor() {
     e.preventDefault()
     e.stopPropagation() // not the editor's own Delete / Ctrl+C
   }
-  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)))
+  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash('Picture selected - Ctrl+C or Ctrl+X copies it'))
   // built at render time, so the actions see the selection the right-click made
   const menuItems: MenuItem[] = !menu
     ? []
@@ -514,7 +516,7 @@ export default function Editor() {
             ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A']
           ]
         : [
-            ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, !ops.length, 'Ctrl+A'], null,
+            ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
             ['Copy image', copyImage, false, 'Ctrl+C'], ['Save as…', saveAs, false, 'Ctrl+S'], ['Grab text from image', () => grabText(null)]
           ]
   useEffect(() => {
@@ -540,6 +542,7 @@ export default function Editor() {
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0 || !base) return
     if (text) return commitText()
+    setWhole(false)
     ;(document.activeElement as HTMLElement | null)?.blur() // a focused thumbnail or button must not keep the editor's keys
     const [x, y] = pos(e)
     const s = { color: style.color, width: style.width, opacity: style.opacity }
@@ -772,6 +775,7 @@ export default function Editor() {
                 style={base ? { width: base.width * k, height: base.height * k } : undefined}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} onContextMenu={onContext}
               />
+              {whole && <div className="pointer-events-none absolute inset-0 bg-[#1f6feb]/10 outline-2 outline-offset-2 outline-dashed outline-[#1f6feb]" />}
               {c2 && !text && sel.map((i) => {
                 const o = ops[i]
                 if (!o) return null
