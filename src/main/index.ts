@@ -281,7 +281,11 @@ function finish(mode: Mode, image: NativeImage) {
       () => notify(`Copied + saved ${basename(file)}`),
       (e) => notify(`Saved ${basename(file)}; copy failed: ${e.message}`)
     )
-  } else openEditor(image, file)
+  } else {
+    // every capture is on the clipboard straight away, so it can be pasted before (or without) editing
+    copyPng(png).catch((e) => notify(`Copy to clipboard failed: ${e.message}`))
+    openEditor(image, file)
+  }
   endCapture()
 }
 

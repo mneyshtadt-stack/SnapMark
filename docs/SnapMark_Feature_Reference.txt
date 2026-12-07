@@ -1,4 +1,4 @@
-SNAPMARK – COMPLETE IMAGE CAPTURE AND EDITOR FEATURE REFERENCE
+﻿SNAPMARK â€“ COMPLETE IMAGE CAPTURE AND EDITOR FEATURE REFERENCE
 Scope: Image capture and image editing only. Video recording and video editing are excluded.
 
 HOW TO READ THIS DOCUMENT
@@ -12,7 +12,7 @@ IMPORTANT VERSION NOTE
 SnapMark runs on Windows 10 and 11 only. Statuses below describe version 2.4.0. Check the release notes of the installed version for what changed since.
 
 ============================================================
-1. SNAPMARK CAPTURE – IMAGE CAPTURE FUNCTIONALITY
+1. SNAPMARK CAPTURE â€“ IMAGE CAPTURE FUNCTIONALITY
 ============================================================
 
 SnapMark Capture is used to acquire screen content and send it to SnapMark Editor (or straight to the clipboard with Quick capture).
@@ -59,14 +59,14 @@ SnapMark Capture is used to acquire screen content and send it to SnapMark Edito
 - [PLANNED] Repeat or recapture an image.
 - [PLANNED] Use capture presets for repeatable workflows.
 - [AVAILABLE] Keyboard shortcuts.
-- [AVAILABLE] Copy captures to the clipboard (Quick capture, or Copy in the editor).
+- [AVAILABLE] Copy captures to the clipboard: every capture is copied the moment it is taken (2.5.4); Copy in the editor copies the annotated image.
 - [PLANNED] Send captures to supported applications or destinations.
 
 Example workflow (once presets exist):
 Create a preset for a fixed 1200 x 800 pixel region, configure cursor inclusion if needed, assign a shortcut, and open each capture in SnapMark Editor.
 
 ============================================================
-2. SNAPFORGE (SNAPMARK EDITOR) – IMAGE EDITING FUNCTIONALITY
+2. SNAPFORGE (SNAPMARK EDITOR) â€“ IMAGE EDITING FUNCTIONALITY
 ============================================================
 
 SnapForge is SnapMark's editor: the workspace for annotating, editing, enhancing, combining, organizing, and exporting screenshots and other images. Below, "SnapMark Editor" means SnapForge.
@@ -300,7 +300,7 @@ Other export functions:
 - The installer is not code-signed yet, so Windows SmartScreen may ask for confirmation (More info > Run anyway).
 
 ============================================================
-4. EDITOR FUNCTIONALITY – SUMMARY MAP
+4. EDITOR FUNCTIONALITY â€“ SUMMARY MAP
 ============================================================
 
 1. Annotation:
