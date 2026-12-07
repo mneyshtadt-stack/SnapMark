@@ -61,7 +61,7 @@ SnapMark Capture is used to acquire screen content and send it to SnapMark Edito
 - [AVAILABLE] Keyboard shortcuts.
 - [AVAILABLE] Copy captures to the clipboard: every capture is copied the moment it is taken (2.5.4); Copy in the editor copies the annotated image.
 - [AVAILABLE] Floating thumbnail (2.11.0): after Capture & copy a thumbnail shows in the corner for 6 s: drag it into any app, or Edit, Copy, Pin, Show in folder. Settings chooses thumbnail, open SnapForge or copy only.
-- [AVAILABLE] Pin to screen (2.11.0): keep a capture above other windows; mouse wheel changes its opacity.
+- [AVAILABLE] Pin to screen (2.11.0, fixed in 2.11.2): keep a capture above other windows; drag to move, mouse wheel for opacity, right-click for Copy / Edit in SnapForge / Close, double-click or Esc closes, Ctrl+C copies.
 - [PLANNED] Send captures to supported applications or destinations.
 
 Example workflow (once presets exist):

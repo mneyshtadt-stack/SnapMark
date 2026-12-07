@@ -194,6 +194,12 @@ export default function Overlay() {
           </span>
         </div>
       )}
+      {!box && (
+        // the overlay is never in the picture (captures are cut from the screenshot), so the hint can sit on top
+        <div className="fade-in pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-lg bg-black/75 px-3 py-1.5 text-xs whitespace-nowrap text-white shadow-[0_2px_8px_rgba(0,0,0,.35)]">
+          Drag an area or click a window · <b>F</b> full screen{shot.last && <> · <b>R</b> last area</>} · <b>D</b> in 3 s · <b>Esc</b> cancel
+        </div>
+      )}
       {/* keeps the loupe canvas mounted for the colour readout when hidden */}
       {!showLoupe && <canvas ref={loupe} className="hidden" />}
     </div>

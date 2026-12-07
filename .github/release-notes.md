@@ -1,6 +1,11 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.11.1:** Settings opens at once from the widget, tray or update message (it used to take up to a few seconds). SnapMark no longer shows a "JavaScript error in the main process" if its hotkey helper stops; it starts a new one.
+**New in 2.11.2:** fixes from testing every button.
+- **Pinned pictures work again.** Right-click for the menu, scroll for opacity, double-click or Esc to close, Ctrl+C to copy, and drag to move. Before, none of these did anything.
+- **Settings:** after you press a new hotkey, the box shows it at once, without staying in "Press a shortcut…". The Settings window has its own name in the taskbar.
+- **The capture screen lists its keys** at the top: F full screen, R last area, D in 3 s, Esc cancel.
+
+**2.11.1:** Settings opens at once from the widget, tray or update message (it used to take up to a few seconds). SnapMark no longer shows a "JavaScript error in the main process" if its hotkey helper stops; it starts a new one.
 
 **2.11.0:** a big polish release.
 - **Never lose work.** Edits to a capture save by themselves and stay editable when you reopen it. Other pictures ask Save, Don't save or Cancel when you close them. Updates wait until your edits are saved. Two captures in the same second no longer overwrite each other: files are named like `SnapMark 2026-12-07 16.02.56 – Chrome.png`.

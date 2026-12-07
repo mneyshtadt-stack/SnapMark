@@ -70,7 +70,7 @@ const api = {
   onWidgetKeys: (cb: (k: Record<string, string>) => void) => ipcRenderer.on('widget-keys', (_e, k) => cb(k)),
   thumb: (action: 'edit' | 'copy' | 'pin' | 'folder' | 'close') => ipcRenderer.send('thumb', action),
   thumbDrag: () => ipcRenderer.send('thumb-drag'),
-  pin: (action: 'close' | 'opacity' | 'copy' | 'edit', value?: number) => ipcRenderer.send('pin', action, value)
+  pin: (action: 'close' | 'opacity' | 'copy' | 'edit' | 'drag', value?: number | [number, number]) => ipcRenderer.send('pin', action, value)
 }
 
 export type SnapApi = typeof api

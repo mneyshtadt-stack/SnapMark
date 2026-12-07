@@ -499,17 +499,23 @@ function pinImage(image: NativeImage) {
   w.setAspectRatio(width / height)
   w.setAlwaysOnTop(true, 'floating')
   const id = w.webContents.id
+  pins.add(id)
   startData.set(id, { dataUrl: image.toDataURL() })
-  w.on('closed', () => startData.delete(id))
+  w.on('closed', () => (startData.delete(id), pins.delete(id)))
   load(w, 'pin')
 }
-ipcMain.on('pin', (e, action: string, value?: number) => {
+const pins = new Set<number>() // webContents ids of pinned pictures
+ipcMain.on('pin', (e, action: string, value?: number | number[]) => {
   const w = BrowserWindow.fromWebContents(e.sender)
   const d = startData.get(e.sender.id) as { dataUrl?: string } | undefined
-  if (!w || !d?.dataUrl || w.getTitle() !== 'SnapMark pin') return
+  if (!w || !d?.dataUrl || !pins.has(e.sender.id)) return // not by title: the page's <title> renames the window
   if (action === 'close') w.close()
   else if (action === 'opacity' && typeof value === 'number') w.setOpacity(Math.min(1, Math.max(0.2, value)))
   else if (action === 'copy') copyPng(nativeImage.createFromDataURL(d.dataUrl).toPNG())
+  else if (action === 'drag' && Array.isArray(value) && value.length === 2 && value.every(Number.isFinite)) {
+    const c = screen.getCursorScreenPoint() // value: where the pointer grabbed it, in the window
+    w.setPosition(Math.round(c.x - value[0]), Math.round(c.y - value[1]))
+  }
   else if (action === 'edit') openEditor(nativeImage.createFromDataURL(d.dataUrl), '')
 })
 ipcMain.on('pin-image', (_e, dataUrl: string) => {

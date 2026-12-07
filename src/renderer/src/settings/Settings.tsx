@@ -95,10 +95,11 @@ export default function Settings() {
     const k: Hotkey = clear ? [0, 0] : [(e.ctrlKey ? 2 : 0) | (e.altKey ? 1 : 0) | (e.shiftKey ? 4 : 0) | (e.metaKey ? 8 : 0), e.keyCode]
     const problem = hotkeyProblem(k)
     if (problem) return setErrors({ ...errors, [name]: problem })
+    const box = e.currentTarget // React clears currentTarget once the handler yields
     const err = await set(name, k)
     setErrors({ ...errors, [name]: err })
     if (err) setD((x) => x && { ...x, [name]: before.current ?? x[name] })
-    else e.currentTarget.blur()
+    else box.blur()
   }
 
   const check = async () => {
