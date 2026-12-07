@@ -33,7 +33,7 @@ export function parseConfig(text: string | null): Config {
     quick: isKey(d.quick) ? d.quick : DEFAULT_KEYS.quick,
     widget: {
       visible: w.visible !== false,
-      style: isWidgetStyle(w.style) ? w.style : 'round',
+      style: isWidgetStyle(w.style) ? w.style : 'bar',
       x: Number.isFinite(w.x) ? w.x : undefined,
       y: Number.isFinite(w.y) ? w.y : undefined
     },

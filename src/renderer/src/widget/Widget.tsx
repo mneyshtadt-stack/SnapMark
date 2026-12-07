@@ -99,6 +99,7 @@ function Bar({ onAct }: { onAct?: () => void }) {
           {'sep' in i && <span className="mx-0.5 h-5 w-px bg-[#30363d]" />}
           <button
             aria-label={i.label}
+            title={i.hint}
             onClick={() => (onAct?.(), window.snap.widget(i.action))}
             className={`grid h-8 w-8 place-items-center rounded-2xl ${
               i.action === 'edit' ? 'bg-[#1f6feb] text-white hover:bg-[#3b82f6]' : 'hover:bg-[#30363d] active:bg-[#3d444d]'

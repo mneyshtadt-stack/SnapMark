@@ -109,7 +109,7 @@ export default function TrayMenu() {
           <Switch on={d.widget} label="Show floating widget" onChange={(v) => (setD({ ...d, widget: v }), send('widget', v))} />
         </div>
         <div role="group" aria-label="Widget style" className="mx-2.5 mt-0.5 mb-1.5 grid grid-cols-3 gap-1 rounded-lg bg-[#f0f2f5] p-[3px]">
-          {([['round', 'Round'], ['bar', 'Bar'], ['edge', 'Auto-hide']] as const).map(([id, label]) => {
+          {([['bar', 'Bar'], ['round', 'Round'], ['edge', 'Auto-hide']] as const).map(([id, label]) => {
             const on = d.style === id
             return (
               <button

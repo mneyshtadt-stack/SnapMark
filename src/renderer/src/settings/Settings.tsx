@@ -6,8 +6,8 @@ type Keys = { edit: Hotkey; quick: Hotkey }
 const MODIFIERS = new Set([16, 17, 18, 91, 92, 93])
 
 const STYLES: { id: WidgetStyle; label: string; hint: string }[] = [
+  { id: 'bar', label: 'Button bar', hint: 'All capture buttons in one floating row (default).' },
   { id: 'round', label: 'Round button', hint: 'Drag anywhere. Click to capture, point for the menu.' },
-  { id: 'bar', label: 'Button bar', hint: 'All capture buttons in one floating row.' },
   { id: 'edge', label: 'Button bar, auto-hide', hint: 'A small tab at the top edge. Point to open.' }
 ]
 
@@ -47,7 +47,7 @@ export default function Settings() {
   const [keys, setKeys] = useState<Keys>()
   const [login, setLogin] = useState(true)
   const [library, setLibrary] = useState('')
-  const [style, setStyle] = useState<WidgetStyle>('round')
+  const [style, setStyle] = useState<WidgetStyle>('bar')
   const [error, setError] = useState('')
   const [version, setVersion] = useState('')
   const [update, setUpdate] = useState<{ text: string; newer?: boolean; busy?: boolean }>()
@@ -184,7 +184,7 @@ export default function Settings() {
           className="h-9 cursor-pointer rounded-md px-3 text-[13px] text-[#57606a] hover:bg-[#eef1f5]"
           onClick={() => {
             setKeys({ ...DEFAULT_KEYS })
-            setStyle('round')
+            setStyle('bar')
             setError('')
           }}
         >
