@@ -3,7 +3,7 @@ export type Hotkey = [number, number]
 export interface Config {
   edit: Hotkey
   quick: Hotkey
-  widget: { visible: boolean; style: WidgetStyle; x?: number; y?: number }
+  widget: { visible: boolean; style: WidgetStyle; order: WidgetAction[]; x?: number; y?: number }
   /** captures folder; unset = Pictures\SnapMark */
   library?: string
 }
@@ -12,6 +12,15 @@ export interface Config {
  *  edge = that bar hidden as a thin tab at the top of the screen, sliding out on hover. */
 export type WidgetStyle = 'round' | 'bar' | 'edge'
 export const isWidgetStyle = (v: unknown): v is WidgetStyle => v === 'round' || v === 'bar' || v === 'edge'
+
+/** The widget's capture buttons, left to right; the first is the default (blue in the bar, the round button's click). */
+export type WidgetAction = 'edit' | 'full' | 'quick' | 'forge'
+export const WIDGET_ACTIONS: WidgetAction[] = ['edit', 'full', 'quick', 'forge']
+/** A saved order: known actions once each, in the saved order, then any missing ones in the default order. */
+export function widgetOrder(v: unknown): WidgetAction[] {
+  const saved = (Array.isArray(v) ? v : []).filter((a, i, all): a is WidgetAction => WIDGET_ACTIONS.includes(a) && all.indexOf(a) === i)
+  return [...saved, ...WIDGET_ACTIONS.filter((a) => !saved.includes(a))]
+}
 
 export const DEFAULT_KEYS: { edit: Hotkey; quick: Hotkey } = { edit: [0, 44], quick: [2, 44] }
 
@@ -34,6 +43,7 @@ export function parseConfig(text: string | null): Config {
     widget: {
       visible: w.visible !== false,
       style: isWidgetStyle(w.style) ? w.style : 'bar',
+      order: widgetOrder(w.order),
       x: Number.isFinite(w.x) ? w.x : undefined,
       y: Number.isFinite(w.y) ? w.y : undefined
     },

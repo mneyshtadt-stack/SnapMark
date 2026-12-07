@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
 import { arrange, bounds, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
 import { adjust, border, crop, cutOut, flip, resize, rotate90, shadow } from './image'
-import { isNewer, keyName, parseConfig, DEFAULT_KEYS } from '../../../shared/keys'
+import { isNewer, keyName, parseConfig, widgetOrder, DEFAULT_KEYS } from '../../../shared/keys'
 
 const blank = () => {
   const c = createCanvas(200, 200)
@@ -227,6 +227,10 @@ describe('keys', () => {
     expect(parseConfig('{"widget":{"style":"round"}}').widget.style).toBe('round')
     expect(parseConfig('{"widget":{"style":"huge"}}').widget.style).toBe('bar')
     expect(parseConfig('{"library":"D:/Shots"}').library).toBe('D:/Shots')
+    expect(parseConfig(null).widget.order).toEqual(['edit', 'full', 'quick', 'forge'])
+    expect(parseConfig('{"widget":{"order":["quick","edit"]}}').widget.order).toEqual(['quick', 'edit', 'full', 'forge'])
+    expect(widgetOrder(['forge', 'forge', 'bogus', 7, 'full'])).toEqual(['forge', 'full', 'edit', 'quick'])
+    expect(widgetOrder('quick')).toEqual(['edit', 'full', 'quick', 'forge'])
     expect(parseConfig('{"library":5}').library).toBeUndefined()
   })
   it('compares versions', () => {

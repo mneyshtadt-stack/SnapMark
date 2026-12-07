@@ -6,7 +6,7 @@ import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_pro
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { isNewer, isWidgetStyle, keyName, parseConfig, type Config, type WidgetStyle } from '../shared/keys'
+import { isNewer, isWidgetStyle, keyName, parseConfig, widgetOrder, type Config, type WidgetStyle } from '../shared/keys'
 
 const RELEASES = 'https://github.com/mneyshtadt-stack/SnapMark/releases'
 
@@ -362,7 +362,7 @@ let dragOrigin = { x: 0, y: 0 }
 
 // bar style: fixed size, moved by its CSS drag handle.
 // edge style: the same bar docked at the top of the screen, shrunk to a thin TAB until the mouse comes near.
-const BAR = { width: 268, height: 44 }
+const BAR = { width: 344, height: 44 } // the default (leftmost) button is a 108 px labelled pill
 const TAB = { width: 140, height: 14 }
 // Windows keeps windows at least ~37 DIP tall, so the tab window pokes up above the screen top
 // and only its bottom TAB.height shows (the renderer draws the tab at the window's bottom).
@@ -419,8 +419,12 @@ function createWidget() {
   w.setAlwaysOnTop(true, 'screen-saver') // highest level: stays above other always-on-top windows
   w.setContentProtection(true) // left out of screenshots, so it needn't hide while capturing
   w.once('ready-to-show', () => config.widget.visible && w.showInactive())
-  load(w, 'widget', { style })
+  load(w, 'widget', { style, order: config.widget.order.join(',') })
 }
+ipcMain.on('widget-order', (_e, order: unknown) => {
+  config.widget.order = widgetOrder(order)
+  saveConfig()
+})
 
 ipcMain.handle('widget-expand', (_e, open: boolean) => {
   if (!widget) return { up: false, left: false }
@@ -792,10 +796,9 @@ function offerUpdate() {
 }
 
 ipcMain.on('widget', (_e, action: string) => {
-  // widget captures go straight to the clipboard (and the captures folder); 'edit' opens SnapForge
-  if (action === 'region') capture('quick')
-  else if (action === 'full') capture('quick', true)
-  else if (action === 'edit') capture('edit')
+  if (action === 'edit') capture('edit')
+  else if (action === 'full') capture('edit', true)
+  else if (action === 'quick') capture('quick')
   else if (action === 'settings') openSettings()
   else if (action === 'hide') setWidgetVisible(false)
   else if (action === 'forge') openLastCapture()

@@ -52,7 +52,7 @@ SnapMark Capture is used to acquire screen content and send it to SnapMark Edito
 
 1.4 Capture workflow and organization
 - [AVAILABLE] Open captures automatically in SnapMark Editor (Capture + edit).
-- [AVAILABLE] Floating widget in three styles (Button bar - the default since 2.6.2, with a tooltip on each button - Round button, Button bar auto-hide), always on top and always kept on screen. Since 2.9.1 the widget's Region and Full screen (and a click on the Round button) copy the capture straight to the clipboard and save it, without opening SnapForge; its Capture and edit button opens SnapForge.
+- [AVAILABLE] Floating widget in three styles (Button bar - the default since 2.6.2, with a tooltip on each button - Round button, Button bar auto-hide), always on top and always kept on screen. Choose the widget's default (2.10.0): drag its capture buttons (Region, Full screen, Quick capture, Open SnapForge) into any order; the leftmost is the default, shown as a wide blue button with its name, and a click on the Round button does it too. The order is saved.
 - [AVAILABLE] Tray icon: left click captures; right click opens the SnapMark menu.
 - [AVAILABLE] Recent Captures Tray to access recent captures (strip at the bottom of SnapForge).
 - [PARTIAL] Save captures to the library: every capture is saved automatically to Pictures\SnapMark (a folder, not yet a browsable library).

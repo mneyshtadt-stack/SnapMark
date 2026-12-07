@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.9.1:** the floating widget captures straight to the clipboard. Region (or a click on the round button) and Full screen copy the capture and save it to your captures folder, without opening SnapForge. To edit, use the widget's Capture and edit button or the hotkey.
+**New in 2.10.0:** choose the widget's default. Drag the widget's capture buttons into the order you like: the leftmost one is the default, shown as a wide blue button with its name, and a click on the round button does the same. For example, drag Quick capture to the left to send captures straight to the clipboard. The order is remembered. (This replaces 2.9.1's fixed clipboard buttons: Region, Full screen and Quick capture work as before 2.9.1.)
+
+**2.9.1:** the floating widget captures straight to the clipboard. Region (or a click on the round button) and Full screen copy the capture and save it to your captures folder, without opening SnapForge. To edit, use the widget's Capture and edit button or the hotkey.
 
 **2.9.0:** capture is instant and quiet again. Pressing the hotkey or a widget button shows just the frozen screen with a crosshair: no bar, no hint, no window outline. Drag and the region is captured the moment you let go; click a window to capture it, F for the full screen, Esc to cancel. The capture screen also opens faster (about 0.15 s, with no more occasional 2-second waits). SnapForge has Brightness and Contrast sliders in the Image panel, with a live preview and Apply.
 
