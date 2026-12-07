@@ -261,7 +261,7 @@ SnapMark is not a full Photoshop-style layered image editor. The screenshot is a
 2.10 Export and file formats
 - [AVAILABLE] Native editable SnapForge project format (.snapforge, keeps annotations editable).
 - [AVAILABLE] PNG: high-quality screenshots.
-- [AVAILABLE] JPG/JPEG: compressed images and photographs.
+- [AVAILABLE] JPG/JPEG: compressed images and photographs (transparent parts become white).
 - [PLANNED] GIF.
 - [PLANNED] TIFF.
 - [PLANNED] BMP.

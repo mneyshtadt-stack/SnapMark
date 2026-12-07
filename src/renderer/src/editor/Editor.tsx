@@ -469,7 +469,18 @@ export default function Editor() {
       await window.snap.writeProject(p, JSON.stringify({ app: 'SnapForge', version: 1, image: base.toDataURL('image/png'), ops }))
     } else {
       const type = /\.jpe?g$/i.test(p) ? 'image/jpeg' : /\.webp$/i.test(p) ? 'image/webp' : 'image/png'
-      await window.snap.writeImage(p, canvas.current.toDataURL(type, 0.92))
+      let out = canvas.current
+      if (type === 'image/jpeg') {
+        // JPEG has no alpha: transparent parts would turn black, so put the picture on white first
+        out = document.createElement('canvas')
+        out.width = canvas.current.width
+        out.height = canvas.current.height
+        const g = out.getContext('2d')!
+        g.fillStyle = '#fff'
+        g.fillRect(0, 0, out.width, out.height)
+        g.drawImage(canvas.current, 0, 0)
+      }
+      await window.snap.writeImage(p, out.toDataURL(type, 0.92))
     }
     setPath(p)
     document.title = `SnapForge - ${basename(p)}`
