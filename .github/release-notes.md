@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.6.2:** the floating widget's default style is now the Button bar: every capture button in one dark row, with a tooltip on each. Round and Auto-hide are still in the tray menu and Settings. A style you already picked is kept.
+**New in 2.7.0:** a friendlier capture screen. The window under the pointer is outlined in blue with its size, so you see what a click will capture. A bar at the top switches between Region and Window (or press R / W), takes the full screen in one click, and says what to do; it gets out of the way while you drag.
+
+**2.6.2:** the floating widget's default style is now the Button bar: every capture button in one dark row, with a tooltip on each. Round and Auto-hide are still in the tray menu and Settings. A style you already picked is kept.
 
 **2.6.1:** callout shapes: Rounded, Rectangle, Oval, Cloud, Thought (a cloud with a trail of small bubbles) and Line (a box with a straight pointer line and a dot on the spot). Pick one under Callout shape in the panel; it applies to the selected callout and to the next ones.
 

@@ -123,7 +123,7 @@ function ask(command: string, reply: string, timeoutMs: number): Promise<number[
     const t = setTimeout(() => done(null), timeoutMs)
     const done = (r: number[] | null) => {
       clearTimeout(t)
-      waiters.delete(reply)
+      if (waiters.get(reply) === done) waiters.delete(reply) // a newer ask may have taken the slot
       resolve(r)
     }
     waiters.set(reply, done)
@@ -238,6 +238,18 @@ ipcMain.on('overlay-ready', (e) => {
   o.win.setBounds(o.shot.display.bounds) // again after show: fixes mixed-DPI placement
   o.win.moveTop()
   if (o.shot.display.id === overlayCursor) o.win.focus()
+})
+// hover highlight: the window under an overlay point, in that overlay's DIP coordinates (our own windows are skipped)
+ipcMain.handle('window-at', async (e, x: number, y: number) => {
+  const o = overlays.find((w) => w.win.webContents.id === e.sender.id)
+  if (!o) return null
+  const b = o.shot.display.bounds
+  const p = screen.dipToScreenPoint({ x: b.x + x, y: b.y + y })
+  const r = await windowRectAt(p.x, p.y)
+  if (!r) return null
+  const phys = screen.dipToScreenRect(null, b)
+  const k = b.width / phys.width
+  return { x: (r[0] - phys.x) * k, y: (r[1] - phys.y) * k, width: (r[2] - r[0]) * k, height: (r[3] - r[1]) * k }
 })
 ipcMain.on('pick', async (e, msg: { type: string; x?: number; y?: number; width?: number; height?: number }) => {
   const hit = overlays.find((o) => o.win.webContents.id === e.sender.id)
