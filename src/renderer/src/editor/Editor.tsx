@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  arrange, box, canRotate, dashable, drawOp, FONTS, frame, ink, moveOp, nextStep, opFont, render, resizeBy, sanitizeOps, shadowable, sized, textSize, topHit,
-  type Align, type Box, type Dash, type Fx, type Kind, type Op, type Seq
+  arrange, box, canRotate, CSHAPES, dashable, drawOp, FONTS, frame, ink, moveOp, nextStep, opFont, render, resizeBy, sanitizeOps, shadowable, sized, textSize, topHit,
+  type Align, type Box, type CShape, type Dash, type Fx, type Kind, type Op, type Seq
 } from './render'
 import { border, crop, cutOut, flatten, flip, resize, rotate90, shadow } from './image'
 
@@ -16,6 +16,7 @@ type Style = {
   // rich properties: arrow shadow / head sizes / curve; text and callout font, alignment and box colours ('' = none or automatic)
   shadow: boolean; s0: number; s1: number; curve: boolean
   font: string; bold: boolean; italic: boolean; under: boolean; align: Align | ''; bg: string; line: string; tc: string; pad: number // pad < 0: default
+  cshape: CShape // callout bubble shape
 }
 type Cut = 'crop' | 'cols' | 'rows' // crop tool: keep an area, or cut out a vertical / horizontal strip
 type Snapshot = { base: HTMLCanvasElement; ops: Op[] }
@@ -90,8 +91,17 @@ const HEADS: [Style['heads'], string][] = [['end', 'One end'], ['both', 'Both en
 const SEQS: [Seq, string][] = [['num', '1 2 3'], ['upper', 'A B C'], ['lower', 'a b c'], ['roman', 'I II III']]
 const DEFAULT_STYLE: Style = {
   color: '#e5322d', width: 4, opacity: 1, fill: false, dash: 'solid', heads: 'end', seq: 'num', fx: 'none', hollow: false,
-  shadow: false, s0: 1, s1: 1, curve: false, font: 'Arial', bold: true, italic: false, under: false, align: '', bg: '', line: '', tc: '', pad: -1
+  shadow: false, s0: 1, s1: 1, curve: false, font: 'Arial', bold: true, italic: false, under: false, align: '', bg: '', line: '', tc: '', pad: -1, cshape: 'round'
 }
+// callout shape picker: id, name, a small picture of the bubble and its pointer
+const CALLOUT_SHAPES: [CShape, string, ReactNode][] = [
+  ['round', 'Rounded', <path d="M5 2h16a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H11l-6 5 1-5H5a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3z" />],
+  ['rect', 'Rectangle', <path d="M2 2h22v13H11l-6 5 1-5H2z" />],
+  ['ellipse', 'Oval', <path d="M13 1.5c6 0 11 3 11 7s-5 7-11 7c-1.3 0-2.6-.1-3.7-.4L4 20l2-5.6C3.6 13 2 11 2 8.5c0-4 5-7 11-7z" />],
+  ['cloud', 'Cloud', <path d="M6 14a3.5 3.5 0 0 1-1-6.8A4 4 0 0 1 11.5 4a4.5 4.5 0 0 1 8 1.5A3.6 3.6 0 0 1 21 13a3 3 0 0 1-3 2h-5l-6 5 1.5-6z" />],
+  ['thought', 'Thought', <><path d="M7 13a3.5 3.5 0 0 1-1-6.8A4 4 0 0 1 12.5 3a4.5 4.5 0 0 1 8 1.5A3.6 3.6 0 0 1 22 12a3 3 0 0 1-3 2H8z" /><circle cx="6" cy="17" r="1.6" /><circle cx="3.5" cy="20" r="1" /></>],
+  ['line', 'Line', <><rect x="9" y="2" width="15" height="10" /><path d="M13 12L4 19" /><circle cx="3.5" cy="19.5" r="1.2" fill="currentColor" /></>]
+]
 const ALIGNS: [Align, string][] = [['left', 'Left'], ['center', 'Center'], ['right', 'Right']]
 const HEX = /^#[0-9a-f]{6}$/i
 /** The op fields the style's text settings give a new text or callout (defaults left out). */
@@ -99,7 +109,8 @@ function textFields(st: Style, kind: Kind): Partial<Op> {
   return {
     ...(st.font !== 'Arial' && { font: st.font }), ...(!st.bold && { bold: false }), ...(st.italic && { italic: true }), ...(st.under && { under: true }),
     ...(st.align && { align: st.align }), ...(st.bg && { bg: st.bg }), ...(st.line && { line: st.line }),
-    ...(kind === 'callout' && st.tc && { tc: st.tc }), ...(st.pad >= 0 && { pad: st.pad })
+    ...(kind === 'callout' && st.tc && { tc: st.tc }), ...(st.pad >= 0 && { pad: st.pad }),
+    ...(kind === 'callout' && st.cshape !== 'round' && { shape: st.cshape })
   }
 }
 /** A Bezier control point for a straight arrow: a quarter of its length off its middle. */
@@ -133,6 +144,7 @@ function savedSettings() {
   if (!['', 'left', 'center', 'right'].includes(style.align)) style.align = ''
   for (const c of ['bg', 'line', 'tc'] as const) if (style[c] && !HEX.test(style[c])) style[c] = ''
   style.pad = style.pad < 0 ? -1 : Math.min(1.5, style.pad)
+  if (!CSHAPES.includes(style.cshape)) style.cshape = 'round'
   const shape = SHAPES.find(([id]) => id === s.shape)?.[0] ?? 'rect'
   const stamp = STAMPS.find((x) => x === s.stamp) ?? '✔'
   // toolbar order the user dragged; unknown ids dropped, tools added later go at the end
@@ -325,7 +337,7 @@ export default function Editor() {
       ...(shadowable(o.kind) && { shadow: !!o.shadow }), ...(o.kind === 'arrow' && { s0: o.s0 ?? 1, s1: o.s1 ?? 1, curve: !!o.curve }),
       ...((o.kind === 'text' || o.kind === 'callout') && {
         font: o.font ?? 'Arial', bold: o.bold !== false, italic: !!o.italic, under: !!o.under, align: o.align ?? '',
-        bg: o.bg ?? '', line: o.line ?? '', tc: o.tc ?? '', pad: o.pad ?? -1
+        bg: o.bg ?? '', line: o.line ?? '', tc: o.tc ?? '', pad: o.pad ?? -1, ...(o.kind === 'callout' && { cshape: o.shape ?? 'round' })
       })
     }))
     if (isShape(o)) setShape(o.kind === 'rect' && o.round ? 'round' : (o.kind as Shape))
@@ -1202,6 +1214,20 @@ export default function Editor() {
 
               {showFont && (
                 <div className="flex flex-col gap-3">
+                  {fontCallout && (
+                    <div>
+                      <div className={LABEL}>Callout shape</div>
+                      <div className="grid grid-cols-6 gap-1">
+                        {CALLOUT_SHAPES.map(([id, name, icon]) => (
+                          <button key={id} aria-label={`Callout shape: ${name}`} title={name} aria-pressed={style.cshape === id}
+                            onClick={() => restyle({ cshape: id }, { shape: id === 'round' ? undefined : id }, (o) => o.kind === 'callout')}
+                            className={`grid h-9 place-items-center rounded-md border ${style.cshape === id ? 'border-[#1f6feb] bg-[#e7f0fe] text-[#1f6feb]' : 'border-[#e1e4e8] text-[#3d444d] hover:border-[#1f6feb]'}`}>
+                            <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">{icon}</svg>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <label className="block">
                     <div className={LABEL}>Font</div>
                     <select aria-label="Font" value={style.font} onChange={(e) => restyleText({ font: e.target.value }, { font: e.target.value === 'Arial' ? undefined : e.target.value })}

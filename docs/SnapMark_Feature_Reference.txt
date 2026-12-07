@@ -83,7 +83,7 @@ New tools: Magnify (M), Spotlight (L), Grab text (G, OCR copied to the clipboard
 Image panel: rotate 90, flip, resize, border, drop shadow, grab text from the whole image (these merge annotations into the image).
 Crop tool (X): crop to an area, or Cut out a vertical or horizontal strip (the two sides join up).
 Files: save as .snapforge to keep annotations editable; open it from the tray menu, the recent strip or SnapMark.exe --edit.
-Next on the roadmap: grouping, align tools, callout shapes, custom quick styles, edge effects and torn edges, eraser, Smart Redact, combine images, library.
+Next on the roadmap: grouping, align tools, custom quick styles, edge effects and torn edges, eraser, Smart Redact, combine images, library.
 
 2.1 Annotation and markup tools
 
@@ -95,7 +95,7 @@ ARROW
 
 CALLOUT
 - [AVAILABLE] Add text boxes with pointers to explain a specific area (Callout: drag from the spot to the bubble).
-- [PLANNED] Choose from callout shapes.
+- [AVAILABLE] Choose from callout shapes (2.6.1): rounded, rectangle, oval, cloud, thought bubble, line.
 - [AVAILABLE] Format text and alignment (2.6.0): font family, bold, italic, underline, left/center/right, several lines (Shift+Enter).
 - [PARTIAL] Adjust pointer placement and shape: set when drawing and moved with the callout; reshaping it later is planned.
 - [AVAILABLE] Customize border, fill, and background (2.6.0): fill, outline and text colour, padding, shadow.
@@ -306,7 +306,7 @@ Other export functions:
 
 1. Annotation:
    Available: arrows (one or two heads), rectangles, ellipses, lines (solid, dashed, dotted), text, callouts, stamps, steps (1, A, a, I), highlighter, pen, blur, magnify, spotlight.
-   Planned: callout shapes, custom stamps.
+   Planned: custom stamps.
 
 2. Smart editing:
    Available: OCR / Grab Text.

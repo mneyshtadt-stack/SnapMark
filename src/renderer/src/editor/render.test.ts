@@ -267,4 +267,25 @@ describe('keys', () => {
     expect(bad.align).toBeUndefined()
     expect(bad.bg).toBeUndefined()
   })
+  it('callout shapes each draw their own bubble and keep the text inside', () => {
+    const shapes = ['round', 'rect', 'ellipse', 'cloud', 'thought', 'line'] as const
+    const seen = new Set<string>()
+    for (const shape of shapes) {
+      const b = blank()
+      const o = op('callout', [30, 30, 180, 190], { text: 'Hi', shape })
+      drawOp(b.ctx, o)
+      seen.add(b.pixels().toString('base64'))
+      const [x, y, w, h] = bounds(b.ctx, o)
+      expect(w).toBeGreaterThan(20)
+      // the bubble is filled
+      const d = b.ctx.getImageData(Math.round(x + w * 0.22), Math.round(y + h / 2), 1, 1).data // left of the words
+      expect(d[0]).toBeGreaterThan(200)
+      expect(d[1]).toBeLessThan(80)
+    }
+    expect(seen.size).toBe(shapes.length)
+    const plain = bounds(blank().ctx, op('callout', [0, 0], { text: 'Hi' }))
+    expect(bounds(blank().ctx, op('callout', [0, 0], { text: 'Hi', shape: 'cloud' }))[2]).toBeGreaterThan(plain[2] * 1.4)
+    expect(sanitizeOps([{ kind: 'callout', color: '#000', width: 4, pts: [0, 0], shape: 'cloud' }])[0].shape).toBe('cloud')
+    expect(sanitizeOps([{ kind: 'callout', color: '#000', width: 4, pts: [0, 0], shape: 'star' }])[0].shape).toBeUndefined()
+  })
 })

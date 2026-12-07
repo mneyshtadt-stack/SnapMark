@@ -34,7 +34,13 @@ export interface Op {
   line?: string // text, callout: box outline colour (default none; a hollow callout uses its colour)
   tc?: string // callout: text colour (default black or white, whichever reads on the fill)
   pad?: number // text, callout: padding as a share of the font size (default 0.3 text box, 0.55 callout)
+  shape?: CShape // callout: bubble shape, default 'round'
 }
+/** Callout shapes: rounded box, box, oval, cloud, thought bubble (cloud with a trail of bubbles), box with a pointer line. */
+export type CShape = 'round' | 'rect' | 'ellipse' | 'cloud' | 'thought' | 'line'
+export const CSHAPES: CShape[] = ['round', 'rect', 'ellipse', 'cloud', 'thought', 'line']
+// round shapes need a bigger outer box so the text box fits inside them
+const grow = (sh?: CShape) => (sh === 'ellipse' ? 1.42 : sh === 'cloud' || sh === 'thought' ? 1.55 : 1)
 export type Align = 'left' | 'center' | 'right'
 export const FONTS = ['Arial', 'Segoe UI', 'Calibri', 'Verdana', 'Tahoma', 'Georgia', 'Times New Roman', 'Consolas', 'Comic Sans MS', 'Impact']
 export type Dash = 'solid' | 'dash' | 'dot'
@@ -178,7 +184,30 @@ function magnify(ctx: Ctx, p: number[], zoom: number) {
 /** Callout bubble box (x, y, w, h) for its text. */
 function calloutBox(ctx: Ctx, op: Op): Box {
   const { tw, pad, th } = layout(ctx, op)
-  return [op.pts[0], op.pts[1], Math.ceil(tw) + pad * 2, Math.ceil(th) + pad * 2]
+  const k = grow(op.shape)
+  return [op.pts[0], op.pts[1], Math.ceil((Math.ceil(tw) + pad * 2) * k), Math.ceil((Math.ceil(th) + pad * 2) * k)]
+}
+
+/** The outline of a callout's bubble in box x, y, w, h (size: the font size, for the cloud's bumps). */
+function bubblePath(ctx: Ctx, sh: CShape, x: number, y: number, w: number, h: number, size: number) {
+  const [cx, cy] = [x + w / 2, y + h / 2]
+  ctx.beginPath()
+  if (sh === 'rect' || sh === 'line') ctx.rect(x, y, w, h)
+  else if (sh === 'ellipse') ctx.ellipse(cx, cy, w / 2, h / 2, 0, 0, Math.PI * 2)
+  else if (sh === 'cloud' || sh === 'thought') {
+    // bumps: curves between points on an ellipse, each bulging outwards up to about the box edge
+    const n = Math.max(8, Math.round((w + h) / (size * 1.1)))
+    const [rx, ry] = [(w / 2) * 0.86, (h / 2) * 0.86]
+    ctx.moveTo(cx + rx, cy)
+    for (let i = 1; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2
+      const m = ((i - 0.5) / n) * Math.PI * 2
+      ctx.quadraticCurveTo(cx + rx * 1.32 * Math.cos(m), cy + ry * 1.32 * Math.sin(m), cx + rx * Math.cos(a), cy + ry * Math.sin(a))
+    }
+    ctx.closePath()
+  } else {
+    roundRect(ctx, x, y, w, h, Math.min(10, h / 3))
+  }
 }
 
 function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
@@ -304,25 +333,54 @@ export function drawOp(ctx: Ctx, op: Op) {
         ctx.shadowBlur = textSize(w) / 4
         ctx.shadowOffsetY = textSize(w) / 10
       }
-      // tail: a triangle from the bubble's centre to the tip, drawn first so the bubble covers its base
+      const sh = op.shape ?? 'round'
+      const { size, lines, pad, tw, th } = layout(ctx, op)
+      // the pointer, drawn first so the bubble covers its base
       if (tx < x || tx > x + bw || ty < y || ty > y + bh) {
         const a = Math.atan2(ty - cy, tx - cx)
-        const half = Math.min(bw, bh) / 3
-        ctx.beginPath()
-        ctx.moveTo(cx + half * Math.sin(a), cy - half * Math.cos(a))
-        ctx.lineTo(tx, ty)
-        ctx.lineTo(cx - half * Math.sin(a), cy + half * Math.cos(a))
-        ctx.closePath()
-        if (lineC) ctx.stroke()
-        ctx.fill()
+        if (sh === 'thought') {
+          // three shrinking bubbles from the cloud's edge towards the spot
+          const ex = cx + (bw / 2) * 0.9 * Math.cos(a)
+          const ey = cy + (bh / 2) * 0.9 * Math.sin(a)
+          for (const [t, r] of [[0.3, 0.32], [0.62, 0.22], [0.9, 0.13]]) {
+            ctx.beginPath()
+            ctx.arc(ex + (tx - ex) * t, ey + (ty - ey) * t, size * r, 0, Math.PI * 2)
+            ctx.fill()
+            if (lineC) ctx.stroke()
+          }
+        } else if (sh === 'line') {
+          // a straight line from the box to the spot, with a dot on the spot
+          ctx.save()
+          ctx.strokeStyle = ctx.fillStyle = lineC || fillC
+          ctx.lineWidth = Math.max(2, size / 9)
+          ctx.beginPath()
+          ctx.moveTo(cx, cy)
+          ctx.lineTo(tx, ty)
+          ctx.stroke()
+          ctx.beginPath()
+          ctx.arc(tx, ty, Math.max(3, size / 5), 0, Math.PI * 2)
+          ctx.fill()
+          ctx.restore()
+        } else {
+          const half = Math.min(bw, bh) / 3
+          ctx.beginPath()
+          ctx.moveTo(cx + half * Math.sin(a), cy - half * Math.cos(a))
+          ctx.lineTo(tx, ty)
+          ctx.lineTo(cx - half * Math.sin(a), cy + half * Math.cos(a))
+          ctx.closePath()
+          if (lineC) ctx.stroke()
+          ctx.fill()
+        }
       }
-      roundRect(ctx, x, y, bw, bh, Math.min(10, bh / 3))
+      bubblePath(ctx, sh, x, y, bw, bh, size)
       ctx.fill()
       ctx.shadowColor = 'transparent'
       if (lineC) ctx.stroke()
       ctx.fillStyle = op.tc ?? (op.hollow && !op.bg ? '#1b1f24' : ink(fillC))
-      const { size, lines, pad } = layout(ctx, op)
-      writeLines(ctx, op, [x, y, bw, bh], size, lines, pad, op.align ?? 'center', y + pad + 1, false)
+      // the text box sits in the middle of the bubble (same as the bubble for the box shapes)
+      const [iw, ih] = [Math.ceil(tw) + pad * 2, Math.ceil(th) + pad * 2]
+      const ib: Box = [cx - iw / 2, cy - ih / 2, iw, ih]
+      writeLines(ctx, op, ib, size, lines, pad, op.align ?? 'center', ib[1] + pad + 1, false)
       break
     }
     case 'stamp':
@@ -531,7 +589,7 @@ export function sanitizeOps(data: unknown): Op[] {
   if (!Array.isArray(data)) return []
   return data.flatMap((o): Op[] => {
     if (!o || typeof o !== 'object') return []
-    const { kind, color, width, pts, text, n, opacity, fill, round, fx, hollow, rot, zoom, dash, heads, seq, shadow, s0, s1, curve, font, bold, italic, under, align, bg, line, tc, pad } = o as Record<string, unknown>
+    const { kind, color, width, pts, text, n, opacity, fill, round, fx, hollow, rot, zoom, dash, heads, seq, shadow, s0, s1, curve, font, bold, italic, under, align, bg, line, tc, pad, shape } = o as Record<string, unknown>
     const col = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v)
     const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
     if (!KINDS.includes(kind as Kind) || typeof color !== 'string' || !num(width) || !Array.isArray(pts) || !pts.length || !pts.every(num)) return []
@@ -548,7 +606,8 @@ export function sanitizeOps(data: unknown): Op[] {
       ...(italic === true && { italic: true }), ...(under === true && { under: true }),
       ...((align === 'left' || align === 'center' || align === 'right') && { align }),
       ...(col(bg) && { bg: bg as string }), ...(col(line) && { line: line as string }), ...(col(tc) && { tc: tc as string }),
-      ...(num(pad) && { pad: Math.min(2, Math.max(0, pad as number)) })
+      ...(num(pad) && { pad: Math.min(2, Math.max(0, pad as number)) }),
+      ...(CSHAPES.includes(shape as CShape) && shape !== 'round' && { shape: shape as CShape })
     }]
   })
 }

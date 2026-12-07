@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.6.0:** SnapForge's properties panel gets full controls for arrows, text and callouts. Arrow: Start size and End size of the heads, Shadow, and Bezier curve (drag the round handle to bend the arrow). Text and Callout: font, Bold, Italic, Underline, alignment (left, center, right), several lines (Shift+Enter), Fill, Outline and (for callouts) Text colour, Padding and Shadow. A text can now have a box behind it. Lines, pens and shapes can have a shadow too.
+**New in 2.6.1:** callout shapes: Rounded, Rectangle, Oval, Cloud, Thought (a cloud with a trail of small bubbles) and Line (a box with a straight pointer line and a dot on the spot). Pick one under Callout shape in the panel; it applies to the selected callout and to the next ones.
+
+**2.6.0:** SnapForge's properties panel gets full controls for arrows, text and callouts. Arrow: Start size and End size of the heads, Shadow, and Bezier curve (drag the round handle to bend the arrow). Text and Callout: font, Bold, Italic, Underline, alignment (left, center, right), several lines (Shift+Enter), Fill, Outline and (for callouts) Text colour, Padding and Shadow. A text can now have a box behind it. Lines, pens and shapes can have a shadow too.
 
 **2.5.5:** the tray menu (right-click the SnapMark tray icon) opens instantly. It is built once in the background instead of on every click.
 
