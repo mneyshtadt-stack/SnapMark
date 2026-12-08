@@ -16,7 +16,12 @@ const STYLES: { id: WidgetStyle; label: string; hint: string }[] = [
   { id: 'round', label: 'Round button', hint: 'Click to capture, point at it for the menu.' },
   { id: 'edge', label: 'Auto-hide bar', hint: 'A thin tab at the top edge. Rest the pointer on it to open.' }
 ]
-const AFTER: [After, string][] = [['thumb', 'Show thumbnail'], ['editor', 'Open SnapForge'], ['copy', 'Copy only']]
+// [id, button, hint]; Capture & edit always opens SnapForge, this is for every other capture
+const AFTER: [After, string, string][] = [
+  ['thumb', 'Show thumbnail', 'A preview pops up in the corner for 6 s: drag it into a chat, or click to edit'],
+  ['editor', 'Open SnapForge', 'Every capture opens in SnapForge for editing'],
+  ['copy', 'Copy only', 'Just copied to the clipboard, nothing pops up'],
+]
 
 const H2 = 'm-0 text-sm font-semibold text-fg'
 const CARD = 'flex flex-col divide-y divide-line rounded-xl border border-line bg-surface'
@@ -154,8 +159,8 @@ export default function Settings() {
         <section className="flex flex-col gap-2">
           <h2 className={H2}>Capture</h2>
           <div className={CARD}>
-            <Row title="After Capture & copy" hint="Capture & edit always opens SnapForge">
-              <div role="group" aria-label="After Capture & copy" className="flex gap-1 rounded-lg bg-sunken p-1">
+            <Row title="After each capture" hint={AFTER.find(([id]) => id === d.capture.after)?.[2]}>
+              <div role="group" aria-label="After each capture" className="flex gap-1 rounded-lg bg-sunken p-1">
                 {AFTER.map(([id, label]) => (
                   <button key={id} aria-pressed={d.capture.after === id} onClick={() => setCapture({ after: id })}
                     className={`h-8 cursor-pointer rounded-lg px-2.5 text-xs whitespace-nowrap ${d.capture.after === id ? 'bg-surface font-semibold shadow-sm' : 'text-fg-2 hover:bg-hover'}`}>

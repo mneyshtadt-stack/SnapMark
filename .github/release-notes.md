@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.11.3:** updating is reliable. After **Update now**, SnapMark always starts again by itself once the new version is installed (it could stay closed before), and it always installs the newest version (a check made earlier could install an older one). The floating widget can no longer start hidden.
+**New in 2.11.4:** clearer Capture setting. In Settings › Capture, "After Capture & copy" is now **After each capture**, and the line under it explains the choice you picked: Show thumbnail, Open SnapForge (every capture opens in the editor) or Copy only.
+
+**2.11.3:** updating is reliable. After **Update now**, SnapMark always starts again by itself once the new version is installed (it could stay closed before), and it always installs the newest version (a check made earlier could install an older one). The floating widget can no longer start hidden.
 
 **2.11.2:** fixes from testing every button.
 - **Pinned pictures work again.** Right-click for the menu, scroll for opacity, double-click or Esc to close, Ctrl+C to copy, and drag to move. Before, none of these did anything.

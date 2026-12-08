@@ -119,7 +119,7 @@ ok('Backspace clears a hotkey (Not set)', JSON.stringify(cfg().full) === '[0,0]'
 for (const [label, val] of [['Open SnapForge', 'editor'], ['Copy only', 'copy'], ['Show thumbnail', 'thumb']]) {
   const hit = await click(st, label)
   await sleep(200)
-  ok(`After Capture & copy: ${label}`, hit && cfg().capture.after === val, `${hit} ${cfg().capture.after}`)
+  ok(`After each capture: ${label}`, hit && cfg().capture.after === val, `${hit} ${cfg().capture.after}`)
 }
 for (const f of ['JPG', 'PNG']) {
   await click(st, f)
