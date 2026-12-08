@@ -65,6 +65,10 @@ svg{flex:none}
 .small{font-size:14px;color:var(--muted);margin-top:16px}
 .demo{margin:48px auto 0;max-width:1000px;padding:10px;border-radius:20px;background:var(--card);border:1px solid var(--line);box-shadow:0 30px 80px rgba(20,26,38,.18)}
 .demo img{display:block;width:100%;height:auto;border-radius:12px}
+.points{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px 28px;max-width:1000px;margin:36px auto 0;padding:0;list-style:none}
+.points li{padding-left:16px;border-left:3px solid var(--accent)}
+.points b{display:block;font-size:16px}
+.points span{color:var(--muted);font-size:15px}
 .trust{display:flex;justify-content:center;flex-wrap:wrap;gap:12px 36px;margin:40px 0 0;padding:0;list-style:none;color:var(--muted);font-size:15px}
 .trust li{display:flex;align-items:center;gap:8px}
 .trust svg{color:var(--accent)}
@@ -148,6 +152,7 @@ footer a:hover{color:var(--ink)}
     <a class="brand" href="#"><img src="logo.png" alt="">SnapMark</a>
     <nav aria-label="Main">
       <a href="#features">Features</a>
+      <a href="#editor">Editor</a>
       <a href="#shortcuts">Shortcuts</a>
       <a href="#faq">FAQ</a>
       <a href="https://github.com/mneyshtadt-stack/SnapMark">GitHub</a>
@@ -197,7 +202,21 @@ footer a:hover{color:var(--ink)}
   </div>
 </section>
 
-<section class="alt">
+<section class="alt" id="editor">
+  <div class="wrap">
+    <span class="eyebrow">The editor</span>
+    <h2>Meet SnapForge</h2>
+    <p class="sub">Every capture opens in a full editor. Pick a tool on the left, tune it on the right, and copy the result with one click.</p>
+    <div class="demo"><img src="snapforge-editor.png" alt="The SnapForge editor: a report screenshot marked up with numbered steps, a red box, a highlight, a blue callout and an ellipse, with the tool bar on the left and arrow styles on the right" width="1920" height="1014" loading="lazy"></div>
+    <ul class="points">
+      <li><b>Quick styles</b><span>One click for a ready-made colour, weight and arrowhead.</span></li>
+      <li><b>Stays editable</b><span>Reopen a capture later and move or change every mark.</span></li>
+      <li><b>Copy, drag or save</b><span>Paste into a chat, drag into an email, or save as a file.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section>
   <div class="wrap">
     <span class="eyebrow">Get started</span>
     <h2>Up and running in a minute</h2>
@@ -210,7 +229,7 @@ footer a:hover{color:var(--ink)}
   </div>
 </section>
 
-<section id="shortcuts">
+<section class="alt" id="shortcuts">
   <div class="wrap">
     <span class="eyebrow">Shortcuts</span>
     <h2>Fast from the keyboard</h2>
@@ -231,7 +250,7 @@ footer a:hover{color:var(--ink)}
   </div>
 </section>
 
-<section class="alt" id="faq">
+<section id="faq">
   <div class="wrap">
     <span class="eyebrow">FAQ</span>
     <h2>Questions</h2>
