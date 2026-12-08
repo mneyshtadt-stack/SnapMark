@@ -101,5 +101,10 @@
 !macro customUnInstall
   ${ifNot} ${isUpdated}
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.snapmark.app"
+    ; the SnapForge shortcuts SnapMark makes on first start (makeForgeShortcuts); without the marker a reinstall makes them again
+    Delete "$APPDATA\Microsoft\Windows\Start Menu\Programs\SnapForge.lnk"
+    Delete "$DESKTOP\SnapForge.lnk"
+    Delete "$APPDATA\SnapMark\forge-shortcuts.txt"
+    Delete "$APPDATA\SnapMark\snapforge.ico"
   ${endIf}
 !macroend

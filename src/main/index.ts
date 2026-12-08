@@ -1,3 +1,4 @@
+/// <reference types="electron-vite/node" />
 import {
   app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, screen, shell,
   systemPreferences, Tray, type Display, type NativeImage
@@ -11,6 +12,7 @@ import {
   type Capture, type Config, type Hotkey, type HotkeyName, type WidgetStyle
 } from '../shared/keys'
 import { Stitcher, type Frame } from '../shared/stitch'
+import FORGE_ICON from '../../build/forge.ico?asset' // inside app.asar, so quick updates bring it too
 
 const REPO = 'https://github.com/mneyshtadt-stack/SnapMark'
 const RELEASES = `${REPO}/releases`
@@ -85,6 +87,7 @@ if (fs.existsSync(INSTALL_LIBRARY)) {
 if (config.library) LIBRARY = config.library
 
 let tray: Tray | null = null
+let forgeTray: Tray | null = null // SnapForge's own tray icon
 let widget: BrowserWindow | null = null
 let settings: BrowserWindow | null = null
 let quitting = false
@@ -1177,6 +1180,26 @@ function recentCaptures(n: number) {
     .map((x) => x.file)
 }
 
+/** Open SnapForge (tray menu, SnapForge's tray icon and shortcuts): the last capture, or a blank white canvas to paste into (Ctrl+V). */
+function openForge() {
+  const [last] = recentCaptures(1)
+  if (last) openInEditor(last)
+  else openEditor(nativeImage.createFromBitmap(Buffer.alloc(800 * 600 * 4, 255), { width: 800, height: 600 }), '')
+}
+/** Start menu and desktop shortcuts "SnapForge" (SnapMark.exe --forge), made once: one the user deletes stays deleted.
+ *  The app makes them, not the installer, so quick updates (no installer) add them too; the uninstaller removes them. */
+function makeForgeShortcuts() {
+  const done = join(app.getPath('userData'), 'forge-shortcuts.txt')
+  if (!app.isPackaged || TEST_PROFILE || fs.existsSync(done)) return
+  try {
+    const icon = join(app.getPath('userData'), 'snapforge.ico') // a shortcut can't use an icon inside app.asar
+    fs.copyFileSync(FORGE_ICON, icon)
+    const link = { target: process.execPath, args: '--forge', icon, iconIndex: 0, description: 'Edit pictures in SnapForge' }
+    for (const dir of [join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'), app.getPath('desktop')])
+      shell.writeShortcutLink(join(dir, 'SnapForge.lnk'), 'create', link)
+    fs.writeFileSync(done, new Date().toISOString())
+  } catch { /* no shortcut is no reason to stop SnapMark */ }
+}
 function openLastCapture() {
   const [last] = recentCaptures(1)
   if (!last) return notify('No captures yet. Take one first, or open an image in SnapForge.')
@@ -1219,13 +1242,7 @@ ipcMain.on('tray-menu', (_e, action: string, value?: unknown) => {
   else if (action === 'library') (close(), fs.mkdirSync(LIBRARY, { recursive: true }), shell.openPath(LIBRARY))
   else if (action === 'editor-last') (close(), openLastCapture())
   else if (action === 'editor-open') (close(), openImageFile())
-  else if (action === 'forge') {
-    close()
-    const [last] = recentCaptures(1)
-    // no captures yet: a blank white canvas to paste into (Ctrl+V)
-    if (last) openInEditor(last)
-    else openEditor(nativeImage.createFromBitmap(Buffer.alloc(800 * 600 * 4, 255), { width: 800, height: 600 }), '')
-  }
+  else if (action === 'forge') (close(), openForge())
   else if (action === 'settings') (close(), openSettings())
   else if (action === 'login') {
     setStartAtLogin(value === true)
@@ -1594,6 +1611,7 @@ else {
   app.on('second-instance', (_e, argv, cwd) => {
     const file = editArg(argv, cwd)
     if (file) openInEditor(file)
+    else if (argv.includes('--forge')) openForge() // the SnapForge shortcuts
     else setWidgetVisible(true)
   })
   app.on('window-all-closed', () => {}) // keep running in the tray
@@ -1612,6 +1630,10 @@ else {
     tray.setToolTip('SnapMark')
     tray.on('click', () => capture('edit'))
     tray.on('right-click', openTrayMenu)
+    forgeTray = new Tray(FORGE_ICON)
+    forgeTray.setToolTip('SnapForge')
+    forgeTray.on('click', openForge)
+    forgeTray.on('right-click', openForge)
     createWidget()
     startHelper()
     // monitor unplugged, resolution or scaling changed: pull the widget back on screen
@@ -1626,5 +1648,7 @@ else {
     if (app.isPackaged) (cleanUpdateFiles(), setTimeout(offerUpdate, 10000))
     const file = editArg(process.argv)
     if (file) openInEditor(file)
+    else if (process.argv.includes('--forge')) openForge()
+    makeForgeShortcuts()
   })
 }

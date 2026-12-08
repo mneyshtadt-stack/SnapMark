@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.14.2:** open SnapForge from the tray.
+**New in 2.14.3:** SnapForge has its own icon.
+- **A SnapForge icon in the tray** next to SnapMark's: click it to open the editor with your last capture, or a blank canvas.
+- **SnapForge shortcuts in the Start menu and on the desktop**, so you can pin SnapForge to the taskbar. Delete one and it stays deleted.
+
+**2.14.2:** open SnapForge from the tray.
 - **Open SnapForge** in the tray menu opens the editor with your last capture, or a blank canvas to paste a picture into (Ctrl+V) when you have none.
 
 **2.14.1:** cleaner background removal.
