@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.13.2:** fixes for the new quick updates.
+**New in 2.13.3:** fixes.
+- **Settings shows again.** In 2.13.1 and 2.13.2 the Settings window was empty. To update from those versions, right-click the SnapMark tray icon and choose Check for updates.
+- **The tray menu no longer runs behind the taskbar** when you open it from the hidden-icons popup.
+
+**2.13.2:** fixes for the new quick updates.
 - **Quick updates now finish and SnapMark restarts by itself.** In 2.13.1 the step that swaps in the new version never ran.
 - From 2.13.2 on, **Update now downloads only about 1 MB** and takes a few seconds. Updating to 2.13.2 itself is still one full download.
 

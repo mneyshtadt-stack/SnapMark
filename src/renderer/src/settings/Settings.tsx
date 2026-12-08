@@ -75,11 +75,13 @@ export default function Settings() {
   const winKey = useRef<(k: Hotkey) => void>(undefined) // set each render: it needs the current state
 
   useEffect(() => {
+    // a quiet check each time Settings opens, so Update now is there without clicking Check for updates first
+    const quietCheck = () => window.snap.checkUpdate().then((r) => r.newer && setUpdate((u) => (u?.busy ? u : { text: `Version ${r.latest} is available`, newer: true })))
     window.snap.init().then(setD)
-    window.snap.onSettingsOpen((v) => setD(v as Data)) // this window was loaded hidden, ahead of time
+    window.snap.onSettingsOpen((v) => (setD(v as Data), quietCheck())) // this window was loaded hidden, ahead of time
     window.snap.onHotkeyKey((k) => winKey.current?.(k))
   }, [])
-  if (!d) return null
+  if (!d) return null // every hook goes above this line (React error 310 blanked Settings in 2.13.1/2.13.2)
 
   const set = async <K extends keyof Data>(key: K, value: Data[K], apply: string = key) => {
     setD({ ...d, [key]: value })
@@ -123,10 +125,6 @@ export default function Settings() {
     if (r.error) setUpdate({ text: "Couldn't check for updates. Check your connection and try again." })
     else setUpdate(r.newer ? { text: `Version ${r.latest} is available`, newer: true } : { text: 'SnapMark is up to date' })
   }
-  // a quiet check when Settings opens, so Update now is there without clicking Check for updates first
-  useEffect(() => {
-    window.snap.checkUpdate().then((r) => r.newer && setUpdate((u) => u ?? { text: `Version ${r.latest} is available`, newer: true }))
-  }, [])
   const install = async () => {
     setUpdate({ text: 'Downloading…', newer: true, busy: true })
     window.snap.onUpdateProgress((pct) => setUpdate({ text: pct < 100 ? `Downloading… ${pct}%` : 'Installing – SnapMark will restart', newer: true, busy: true }))

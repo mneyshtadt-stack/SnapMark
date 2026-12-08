@@ -1082,7 +1082,9 @@ function placeTrayMenu(m: BrowserWindow) {
   const c = trayAt
   const a = screen.getDisplayNearestPoint(c).workArea
   const x = Math.min(Math.max(c.x - TRAY_MENU.width + 8, a.x), a.x + a.width - TRAY_MENU.width)
-  const y = c.y - TRAY_MENU.height >= a.y ? Math.min(c.y, a.y + a.height) - TRAY_MENU.height : Math.max(c.y, a.y)
+  const want = c.y - TRAY_MENU.height >= a.y ? Math.min(c.y, a.y + a.height) - TRAY_MENU.height : Math.max(c.y, a.y)
+  // opened from the hidden-icons flyout (high above the taskbar) it used to run down behind the taskbar
+  const y = Math.max(a.y, Math.min(want, a.y + a.height - TRAY_MENU.height))
   m.setBounds({ x, y, ...TRAY_MENU })
 }
 function openTrayMenu() {
