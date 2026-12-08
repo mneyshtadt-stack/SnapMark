@@ -35,7 +35,7 @@
 1. Download **`SnapMark-Setup-<version>.exe`** from the [latest release](https://github.com/mneyshtadt-stack/SnapMark/releases/latest).
 2. Run it. It installs for your user account only, no admin rights needed.
 
-The installer is not code-signed yet, so Windows SmartScreen may ask you to confirm: **More info › Run anyway**.
+The installer is not code-signed yet, so Windows SmartScreen may ask you to confirm: **More info › Run anyway**. Signing is on its way: see the [code signing policy](#code-signing-policy).
 
 Tip: to keep SnapMark at hand, open Start, right-click **SnapMark** and choose **Pin to taskbar** or **Pin to Start**.
 
@@ -76,6 +76,14 @@ npm run dist   # -> dist\SnapMark-Setup-<version>.exe
 ```
 
 Built with Electron, React, TypeScript, Tailwind CSS, electron-vite and electron-builder, plus a small C# helper (`native/hotkey-helper.cs`) for the keyboard hook, window detection and exact screenshots.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (application in progress; until it is approved, installers are not signed).
+
+- Releases are built only by GitHub Actions from this repository's source ([release workflow](.github/workflows/release.yml)), and each signed release is approved by hand.
+- Committers, reviewers and approvers: [mneyshtadt-stack](https://github.com/mneyshtadt-stack) (owner and sole maintainer).
+- Privacy: SnapMark will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The one automatic request is an update check that reads the latest release from GitHub's public API; it sends no captures or personal data. See [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## License
 

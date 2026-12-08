@@ -68,7 +68,7 @@ A fast, free screen capture and annotation tool for Windows.
 
 **2.1.0:** the widget is now a round floating button. Drag it anywhere (position remembered); click it to capture a region; hover for Region, Full screen, Quick, Settings and Hide.
 
-**Install:** download `SnapMark-Setup-<version>.exe` below and run it (per-user, no admin). The installer is not code-signed, so SmartScreen may ask you to confirm: More info > Run anyway.
+**Install:** download `SnapMark-Setup-<version>.exe` below and run it (per-user, no admin). The installer is not code-signed yet, so SmartScreen may ask you to confirm: More info > Run anyway. [Code signing policy](https://github.com/mneyshtadt-stack/SnapMark#code-signing-policy)
 
 - Tray icon and round floating capture button, starts at sign-in
 - Region (live size), window and full-screen capture, exact pixels on any DPI
