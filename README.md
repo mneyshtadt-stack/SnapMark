@@ -6,7 +6,6 @@
 
 <p align="center">
   <a href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mneyshtadt-stack/SnapMark?label=release&color=2f6fed"></a>
-  <a href="https://github.com/mneyshtadt-stack/SnapMark/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/mneyshtadt-stack/SnapMark/total?color=2f6fed"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-2f6fed">
   <a href="https://github.com/mneyshtadt-stack/SnapMark/actions/workflows/release.yml"><img alt="Release build" src="https://img.shields.io/github/actions/workflow/status/mneyshtadt-stack/SnapMark/release.yml?label=build"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2f6fed"></a>
