@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SnapMark – Free Screenshot and Annotation Tool for Windows</title>
-<meta name="description" content="SnapMark is a free, open-source screenshot tool for Windows 10 and 11. Capture an area, window or full screen, then add arrows, text, steps, highlights and redaction. No account, no ads.">
+<meta name="description" content="SnapMark is a free, open-source screenshot tool for Windows 10 and 11. Capture an area, window, full screen or a whole scrolling page, then add arrows, text, steps, highlights and redaction. No account, no ads.">
 <link rel="canonical" href="https://mneyshtadt-stack.github.io/SnapMark/">
 <link rel="icon" href="logo.png">
+<meta name="theme-color" content="#2f6fed">
 <meta property="og:type" content="website">
 <meta property="og:title" content="SnapMark – Free Screenshot and Annotation Tool for Windows">
 <meta property="og:description" content="Capture, mark up and share your screen. Free and open source, no account, no ads.">
@@ -17,129 +18,271 @@
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"SnapMark","operatingSystem":"Windows 10, Windows 11","applicationCategory":"MultimediaApplication","description":"Free, open-source screenshot and annotation tool for Windows.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","downloadUrl":"https://github.com/mneyshtadt-stack/SnapMark/releases/latest","image":"https://mneyshtadt-stack.github.io/SnapMark/snapforge.png"}
 </script>
 <style>
-:root{--accent:#2f6fed;--ink:#1d2433;--muted:#5b6476;--line:#e3e7ef;--bg:#f6f8fc}
+:root{
+  --accent:#2f6fed;--accent-2:#2459c9;--accent-soft:#eaf1ff;
+  --ink:#141a26;--muted:#5b6476;--line:#e4e8f0;--bg:#ffffff;--bg-alt:#f6f8fc;--card:#ffffff;
+  --shadow:0 1px 2px rgba(20,26,38,.04),0 8px 24px rgba(20,26,38,.06);
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  .brand img{border-radius:50%;box-shadow:0 0 0 1px #3a4357}
+  :root{--accent:#5b8dff;--accent-2:#7aa3ff;--accent-soft:#1a2540;--ink:#e8ecf4;--muted:#9aa4b8;--line:#262d3b;--bg:#0e121a;--bg-alt:#131824;--card:#161c29;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25)}
+}
 *{box-sizing:border-box}
-body{margin:0;font:17px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);background:#fff}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;font:17px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
 a{color:var(--accent)}
-.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
-header{display:flex;align-items:center;gap:12px;padding:18px 0}
-header img{width:36px;height:36px}
-header b{font-size:20px}
-header nav{margin-left:auto;display:flex;gap:22px;font-size:15px}
-header nav a{color:var(--muted);text-decoration:none}
-.hero{text-align:center;padding:48px 0 24px}
-.hero h1{font-size:clamp(34px,5vw,54px);line-height:1.1;margin:0 0 16px;letter-spacing:-.5px}
-.hero p{font-size:20px;color:var(--muted);max-width:640px;margin:0 auto 28px}
-.btn{display:inline-flex;align-items:center;gap:10px;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;font-size:18px;padding:14px 28px;border-radius:12px;box-shadow:0 8px 24px rgba(47,111,237,.3)}
-.btn:hover{background:#2459c9}
-.btn2{display:inline-block;margin-left:12px;padding:14px 22px;border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;font-weight:600}
-.small{font-size:14px;color:var(--muted);margin-top:14px}
-.demo{margin:36px auto 0;max-width:960px}
-.demo img{width:100%;border-radius:14px;border:1px solid var(--line);box-shadow:0 24px 60px rgba(29,36,51,.18)}
-section{padding:64px 0}
-section.alt{background:var(--bg)}
-h2{font-size:32px;text-align:center;margin:0 0 36px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
-.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px}
-.card h3{margin:0 0 6px;font-size:19px}
-.card p{margin:0;color:var(--muted);font-size:16px}
-.steps{counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px}
-.steps div{counter-increment:s;padding-left:52px;position:relative}
-.steps div::before{content:counter(s);position:absolute;left:0;top:0;width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:grid;place-items:center}
-table{border-collapse:collapse;margin:0 auto;font-size:16px}
-td{padding:9px 18px;border-bottom:1px solid var(--line)}
-kbd{font:600 14px "Segoe UI",sans-serif;background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 8px}
-details{border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:0 auto 12px;max-width:760px;background:#fff}
-summary{font-weight:600;cursor:pointer}
-details p{margin:10px 0 0;color:var(--muted)}
-footer{padding:36px 0;text-align:center;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
-@media (max-width:640px){header nav{display:none}.btn2{margin:12px 0 0}}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+svg{flex:none}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+
+/* header */
+.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid transparent;transition:border-color .2s}
+.top.scrolled{border-bottom-color:var(--line)}
+.top .wrap{display:flex;align-items:center;gap:12px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:700;font-size:19px}
+.brand img{width:32px;height:32px}
+.top nav{margin-left:auto;display:flex;align-items:center;gap:26px;font-size:15px}
+.top nav a{color:var(--muted);text-decoration:none}
+.top nav a:hover{color:var(--ink)}
+.top nav .pill{color:#fff;background:var(--accent);padding:7px 14px;border-radius:9px;font-weight:600}
+.top nav .pill:hover{color:#fff;background:var(--accent-2)}
+
+/* hero */
+.hero{text-align:center;padding:64px 0 0;position:relative}
+.hero::before{content:"";position:absolute;inset:-64px 0 auto;height:520px;z-index:-1;background:radial-gradient(60% 60% at 50% 0%,var(--accent-soft),transparent 70%)}
+.badge{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--accent);background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 22%,transparent);padding:5px 12px 5px 6px;border-radius:999px;text-decoration:none;margin-bottom:22px}
+.badge span{background:var(--accent);color:#fff;border-radius:999px;padding:1px 9px;font-size:12px}
+.hero h1{font-size:clamp(36px,5.4vw,60px);line-height:1.06;margin:0 0 18px;letter-spacing:-1.2px;font-weight:700}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.nw{white-space:nowrap}
+.hero p.lead{font-size:20px;color:var(--muted);max-width:640px;margin:0 auto 32px}
+.cta{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:10px;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;font-size:17px;padding:14px 26px;border-radius:12px;box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 35%,transparent);transition:background .15s,transform .15s}
+.btn:hover{background:var(--accent-2);transform:translateY(-1px)}
+.btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow)}
+.btn.ghost:hover{background:var(--bg-alt)}
+.small{font-size:14px;color:var(--muted);margin-top:16px}
+.demo{margin:48px auto 0;max-width:1000px;padding:10px;border-radius:20px;background:var(--card);border:1px solid var(--line);box-shadow:0 30px 80px rgba(20,26,38,.18)}
+.demo img{display:block;width:100%;height:auto;border-radius:12px}
+.trust{display:flex;justify-content:center;flex-wrap:wrap;gap:12px 36px;margin:40px 0 0;padding:0;list-style:none;color:var(--muted);font-size:15px}
+.trust li{display:flex;align-items:center;gap:8px}
+.trust svg{color:var(--accent)}
+
+/* sections */
+section{padding:88px 0}
+section.alt{background:var(--bg-alt);border-block:1px solid var(--line)}
+.eyebrow{display:block;text-align:center;color:var(--accent);font-weight:600;font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px}
+h2{font-size:clamp(28px,3.4vw,38px);line-height:1.15;letter-spacing:-.6px;text-align:center;margin:0 0 14px}
+.sub{text-align:center;color:var(--muted);max-width:600px;margin:0 auto 48px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:var(--shadow);transition:transform .15s,border-color .15s}
+.card:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.ico{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);margin-bottom:14px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0;color:var(--muted);font-size:15.5px}
+.new{font-size:11px;font-weight:700;color:#fff;background:var(--accent);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;counter-reset:s}
+.steps div{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:var(--shadow)}
+.steps div::before{content:counter(s);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;margin-bottom:14px}
+.steps b{display:block;font-size:18px;margin-bottom:4px}
+.steps span{color:var(--muted);font-size:15.5px}
+code{font:14px Consolas,"Cascadia Mono",monospace;background:var(--bg-alt);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+
+.keys{max-width:760px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.keys h3{margin:0;padding:14px 22px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--bg-alt);border-bottom:1px solid var(--line)}
+.keys h3:not(:first-child){border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 22px;border-bottom:1px solid var(--line);font-size:15.5px}
+.row:last-child{border-bottom:0}
+.row span:last-child{color:var(--muted);text-align:right}
+kbd{font:600 13px "Segoe UI",sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 8px;white-space:nowrap}
+
+.faq{max-width:780px;margin:0 auto}
+details{border-bottom:1px solid var(--line)}
+summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:16px;font-weight:600;cursor:pointer;padding:20px 4px;font-size:17px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:10px;height:10px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translateY(-3px);transition:transform .2s;flex:none}
+details[open] summary::after{transform:rotate(-135deg) translateY(-3px)}
+details p{margin:-6px 4px 20px;color:var(--muted)}
+
+.final{text-align:center}
+.final .box{background:linear-gradient(135deg,var(--accent),#6a4cf0);color:#fff;border-radius:24px;padding:56px 24px;box-shadow:0 30px 70px color-mix(in srgb,var(--accent) 30%,transparent)}
+.final h2{color:#fff}
+.final p{color:rgba(255,255,255,.85);margin:0 auto 28px;max-width:520px}
+.final .btn{background:#fff;color:#1d2a52;box-shadow:none}
+.final .btn:hover{background:#eef2ff}
+.final .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.final .btn.ghost:hover{background:rgba(255,255,255,.1)}
+
+footer{padding:36px 0 44px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+footer .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px}
+footer .brand{font-size:16px}
+footer .brand img{width:24px;height:24px}
+footer nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:22px}
+footer a{color:var(--muted);text-decoration:none}
+footer a:hover{color:var(--ink)}
+
+@media (max-width:720px){
+  .top nav a:not(.pill){display:none}
+  section{padding:64px 0}
+  .hero{padding-top:44px}
+  .row{flex-direction:column;align-items:flex-start;gap:4px}
+  .row span:last-child{text-align:left}
+  footer nav{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <img src="logo.png" alt="">
-    <b>SnapMark</b>
-    <nav><a href="#features">Features</a><a href="#shortcuts">Shortcuts</a><a href="#faq">FAQ</a><a href="https://github.com/mneyshtadt-stack/SnapMark">GitHub</a></nav>
-  </header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-win" viewBox="0 0 24 24"><path fill="currentColor" d="M3 4.6 10.4 3.6v7.1H3zM11.4 3.4 21 2v8.7h-9.6zM3 11.7h7.4v7.1L3 17.8zM11.4 11.7H21V21l-9.6-1.4z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  </defs>
+</svg>
 
-  <div class="hero">
-    <h1>Free screenshot and annotation<br>tool for Windows</h1>
-    <p>Press PrintScreen, mark it up with arrows, text and steps, hide what's private, and drop it into any chat. No account, no ads, no subscription.</p>
-    <a class="btn" id="dl" href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest">⬇ Download for Windows</a>
-    <a class="btn2" href="https://github.com/mneyshtadt-stack/SnapMark">⭐ Star on GitHub</a>
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="logo.png" alt="">SnapMark</a>
+    <nav aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#shortcuts">Shortcuts</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/mneyshtadt-stack/SnapMark">GitHub</a>
+      <a class="pill dl" href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <a class="badge" href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest"><span>New</span>Scrolling capture in version 2.12</a>
+    <h1><span class="nw">Capture it.</span> <span class="nw">Mark it up.</span><br><em>Share it in seconds.</em></h1>
+    <p class="lead">A free screenshot and annotation tool for Windows. Press PrintScreen, add arrows, text and steps, hide what's private, and drop it into any chat.</p>
+    <div class="cta">
+      <a class="btn dl" id="dl" href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest"><svg width="20" height="20"><use href="#i-win"/></svg>Download for Windows</a>
+      <a class="btn ghost" href="https://github.com/mneyshtadt-stack/SnapMark"><svg width="20" height="20"><use href="#i-star"/></svg>Star on GitHub</a>
+    </div>
     <div class="small" id="ver">Windows 10 and 11 · installs without admin rights · open source (MIT)</div>
     <div class="demo"><img src="demo.gif" alt="Marking up a screenshot in SnapMark: a numbered step, an arrow, a box, text and a redacted email, then Copy image" width="1080" height="568"></div>
+    <ul class="trust">
+      <li><svg width="18" height="18"><use href="#i-check"/></svg>No account, no ads</li>
+      <li><svg width="18" height="18"><use href="#i-check"/></svg>Captures stay on your PC</li>
+      <li><svg width="18" height="18"><use href="#i-check"/></svg>Open source, MIT license</li>
+      <li><svg width="18" height="18"><use href="#i-check"/></svg>Updates with one click</li>
+    </ul>
   </div>
 </div>
 
-<section class="alt" id="features">
+<section id="features">
   <div class="wrap">
+    <span class="eyebrow">Features</span>
     <h2>Everything you need, nothing you don't</h2>
+    <p class="sub">From a quick snip to a step-by-step guide, without a subscription.</p>
     <div class="grid">
-      <div class="card"><h3>One key to capture</h3><p>PrintScreen picks an area or a window, Ctrl+PrintScreen copies straight to the clipboard, Shift+PrintScreen takes the whole screen. Change any of them.</p></div>
-      <div class="card"><h3>Scrolling capture</h3><p>Capture a whole web page, chat or list in one picture. SnapMark scrolls it for you and joins the pictures, without repeating sticky headers.</p></div>
-      <div class="card"><h3>Pixel-precise selection</h3><p>A magnifier shows the exact pixel and colour. Square, from-centre, fixed ratios, repeat last area and a 3-second delay. Works across monitors and scaling.</p></div>
-      <div class="card"><h3>A real editor</h3><p>Arrows, text, callouts, shapes, stamps, highlight, numbered steps, pen, magnify, spotlight, crop, color picker and measure.</p></div>
-      <div class="card"><h3>Hide private details</h3><p>Redact with a solid box, pixelate or blur. SnapMark can find emails, phone numbers, IP addresses, card numbers and keys for you.</p></div>
-      <div class="card"><h3>Grab text</h3><p>Copy the text out of any screenshot with OCR built into Windows. No upload, nothing leaves your PC.</p></div>
-      <div class="card"><h3>Share in a second</h3><p>Every capture is copied and saved with a readable name. Drag the floating thumbnail into Teams, Slack, Outlook or a browser.</p></div>
-      <div class="card"><h3>Beautify</h3><p>Add a background, padding, rounded corners and a shadow for screenshots that look good in docs and slides.</p></div>
-      <div class="card"><h3>Never lose work</h3><p>Edits save themselves and stay editable when you reopen a capture. Pin any picture above other windows.</p></div>
-      <div class="card"><h3>Made for Windows 11</h3><p>Tray icon, floating widget, dark mode and your accent colour. Updates itself with one click.</p></div>
+      <div class="card"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/></svg></div><h3>One key to capture</h3><p>PrintScreen picks an area or a window, Ctrl+PrintScreen copies straight to the clipboard, Shift+PrintScreen takes the whole screen. Change any of them.</p></div>
+      <div class="card"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M12 7v10M9 9.5 12 6.5l3 3M9 14.5l3 3 3-3"/></svg></div><h3>Scrolling capture<span class="new">NEW</span></h3><p>Capture a whole web page, chat or list in one picture. SnapMark scrolls it for you and joins the pictures, without repeating sticky headers.</p></div>
+      <div class="card"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></div><h3>Pixel-precise selection</h3><p>A magnifier shows the exact pixel and colour. Square, from-centre, fixed ratios, repeat last area and a 3-second delay. Works across monitors and scaling.</p></div>
+      <div class="card"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.5-1L19 8.5a2.1 2.1 0 0 0-3-3L5.5 16 4 20z"/><path d="M14.5 7l3 3"/></svg></div><h3>A real editor</h3><p>Arrows, text, callouts, shapes, stamps, highlight, numbered steps, pen, magnify, spotlight, crop, color picker and measure.</p></div>
+      <div class="card"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 5 9 7a9 9 0 0 1-2.3 3.2M6.4 6.4C4.3 7.8 3 10 3 12c0 2 4 7 9 7a9.5 9.5 0 0 0 4.6-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></div><h3>Hide private details</h3><p>Redact with a solid box, pixelate or blur. SnapMark can find emails, phone numbers, IP addresses, card numbers and keys for you.</p></div>
+      <div class="card"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M8 9h8M12 9v7"/></svg></div><h3>Grab text</h3><p>Copy the text out of any screenshot with OCR built into Windows. No upload, nothing leaves your PC.</p></div>
+      <div class="card"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></div><h3>Share in a second</h3><p>Every capture is copied and saved with a readable name. Drag the floating thumbnail into Teams, Slack, Outlook or a browser.</p></div>
+      <div class="card"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></div><h3>Beautify</h3><p>Add a background, padding, rounded corners and a shadow for screenshots that look good in docs and slides.</p></div>
+      <div class="card"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 3.5v5h5M12 7.5V12l3 2"/></svg></div><h3>Never lose work</h3><p>Edits save themselves and stay editable when you reopen a capture. Pin any picture above other windows.</p></div>
+      <div class="card"><div class="ico"><svg width="22" height="22"><use href="#i-win"/></svg></div><h3>Made for Windows 11</h3><p>Tray icon, floating widget, dark mode and your accent colour. Updates itself with one click.</p></div>
     </div>
   </div>
 </section>
 
-<section>
+<section class="alt">
   <div class="wrap">
+    <span class="eyebrow">Get started</span>
     <h2>Up and running in a minute</h2>
+    <p class="sub">No sign-up and no admin rights. It's ready in the tray as soon as it's installed.</p>
     <div class="steps">
-      <div><b>Download</b><br>Get <code>SnapMark-Setup.exe</code> from the latest release.</div>
-      <div><b>Install</b><br>Run it. It installs for your user only, no admin rights needed.</div>
-      <div><b>Capture</b><br>Press PrintScreen, drag an area, and mark it up.</div>
+      <div><b>Download</b><span>Get <code>SnapMark-Setup.exe</code> from the latest release.</span></div>
+      <div><b>Install</b><span>Run it. It installs for your user only, no admin rights needed.</span></div>
+      <div><b>Capture</b><span>Press PrintScreen, drag an area, and mark it up.</span></div>
     </div>
   </div>
 </section>
 
-<section class="alt" id="shortcuts">
+<section id="shortcuts">
   <div class="wrap">
-    <h2>Keyboard shortcuts</h2>
-    <table>
-      <tr><td><kbd>PrintScreen</kbd></td><td>Capture an area or window and edit it</td></tr>
-      <tr><td><kbd>Ctrl</kbd> + <kbd>PrintScreen</kbd></td><td>Capture and copy</td></tr>
-      <tr><td><kbd>Shift</kbd> + <kbd>PrintScreen</kbd></td><td>Full screen</td></tr>
-      <tr><td><kbd>F</kbd> / <kbd>R</kbd> / <kbd>D</kbd></td><td>While selecting: full screen, last area, 3-second delay</td></tr>
-      <tr><td><kbd>Shift</kbd> · <kbd>Alt</kbd> · <kbd>Space</kbd></td><td>Square · from the centre · move the selection</td></tr>
-      <tr><td><kbd>A</kbd> <kbd>T</kbd> <kbd>S</kbd> <kbd>B</kbd></td><td>In the editor: arrow, text, step, redact</td></tr>
-      <tr><td><kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>S</kbd></td><td>Copy the picture / save</td></tr>
-    </table>
+    <span class="eyebrow">Shortcuts</span>
+    <h2>Fast from the keyboard</h2>
+    <p class="sub">The hotkeys are yours to change in Settings, including Windows shortcuts like Win+Shift+S.</p>
+    <div class="keys">
+      <h3>Anywhere</h3>
+      <div class="row"><span><kbd>PrintScreen</kbd></span><span>Capture an area or window and edit it</span></div>
+      <div class="row"><span><kbd>Ctrl</kbd> + <kbd>PrintScreen</kbd></span><span>Capture and copy</span></div>
+      <div class="row"><span><kbd>Shift</kbd> + <kbd>PrintScreen</kbd></span><span>Full screen</span></div>
+      <h3>While selecting</h3>
+      <div class="row"><span><kbd>F</kbd> <kbd>R</kbd> <kbd>D</kbd></span><span>Full screen · last area · 3-second delay</span></div>
+      <div class="row"><span><kbd>S</kbd></span><span>Scrolling capture</span></div>
+      <div class="row"><span><kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>Space</kbd></span><span>Square · from the centre · move the selection</span></div>
+      <h3>In the editor</h3>
+      <div class="row"><span><kbd>A</kbd> <kbd>T</kbd> <kbd>S</kbd> <kbd>B</kbd></span><span>Arrow · text · step · redact</span></div>
+      <div class="row"><span><kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>S</kbd></span><span>Copy the picture / save</span></div>
+    </div>
   </div>
 </section>
 
-<section id="faq">
+<section class="alt" id="faq">
   <div class="wrap">
+    <span class="eyebrow">FAQ</span>
     <h2>Questions</h2>
-    <details><summary>Is SnapMark really free?</summary><p>Yes. It's open source under the MIT license, with no ads, no account, no trial and no paid version.</p></details>
-    <details><summary>Does it send my screenshots anywhere?</summary><p>No. Captures stay on your PC. Text recognition uses the OCR built into Windows, offline. The only network request is the update check against GitHub.</p></details>
-    <details><summary>Windows says "Windows protected your PC". Is it safe?</summary><p>The installer isn't code-signed yet, so SmartScreen asks once. Click <b>More info › Run anyway</b>. The full source code is on GitHub and every release is built there automatically.</p></details>
-    <details><summary>Does it work with several monitors and display scaling?</summary><p>Yes. You can capture across monitors with different scaling, and screenshots are pixel-exact.</p></details>
-    <details><summary>Can I change the hotkeys?</summary><p>Yes, in Settings. You can also choose what happens after a capture: show a thumbnail, open the editor, or just copy.</p></details>
-    <details><summary>How do I report a bug or suggest a feature?</summary><p>Open an issue on <a href="https://github.com/mneyshtadt-stack/SnapMark/issues/new/choose">GitHub</a>. SnapMark links there from Settings › About too.</p></details>
+    <p class="sub">Something else? <a href="https://github.com/mneyshtadt-stack/SnapMark/issues/new/choose">Ask on GitHub</a>.</p>
+    <div class="faq">
+      <details><summary>Is SnapMark really free?</summary><p>Yes. It's open source under the MIT license, with no ads, no account, no trial and no paid version.</p></details>
+      <details><summary>Does it send my screenshots anywhere?</summary><p>No. Captures stay on your PC. Text recognition uses the OCR built into Windows, offline. The only network request is the update check against GitHub.</p></details>
+      <details><summary>Windows says "Windows protected your PC". Is it safe?</summary><p>The installer isn't code-signed yet, so SmartScreen asks once. Click <b>More info › Run anyway</b>. The full source code is on GitHub and every release is built there automatically.</p></details>
+      <details><summary>Does it work with several monitors and display scaling?</summary><p>Yes. You can capture across monitors with different scaling, and screenshots are pixel-exact.</p></details>
+      <details><summary>Can I change the hotkeys?</summary><p>Yes, in Settings, including Windows shortcuts such as Win+Shift+S. You can also choose what happens after a capture: show a thumbnail, open the editor, or just copy.</p></details>
+      <details><summary>How do I report a bug or suggest a feature?</summary><p>Open an issue on <a href="https://github.com/mneyshtadt-stack/SnapMark/issues/new/choose">GitHub</a>. SnapMark links there from Settings › About too.</p></details>
+    </div>
   </div>
 </section>
+
+<section class="final">
+  <div class="wrap">
+    <div class="box">
+      <h2>Try SnapMark today</h2>
+      <p>Free forever, open source, and installed in under a minute.</p>
+      <div class="cta">
+        <a class="btn dl" href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest"><svg width="20" height="20"><use href="#i-win"/></svg>Download for Windows</a>
+        <a class="btn ghost" href="https://github.com/mneyshtadt-stack/SnapMark/releases">Release notes</a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
 
 <footer>
-  <div class="wrap">SnapMark is free and open source (MIT) · <a href="https://github.com/mneyshtadt-stack/SnapMark">Source on GitHub</a> · <a href="https://github.com/mneyshtadt-stack/SnapMark/releases">Release notes</a></div>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="logo.png" alt="">SnapMark</a>
+    <span>Free and open source (MIT)</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/mneyshtadt-stack/SnapMark">Source on GitHub</a>
+      <a href="https://github.com/mneyshtadt-stack/SnapMark/releases">Release notes</a>
+      <a href="https://github.com/mneyshtadt-stack/SnapMark/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/mneyshtadt-stack/SnapMark/blob/main/LICENSE">License</a>
+    </nav>
+  </div>
 </footer>
 
 <script>
-// point the button straight at the newest installer when GitHub answers; the releases page stays the fallback
+// header gets a border once the page scrolls
+const bar = document.getElementById('top')
+addEventListener('scroll', () => bar.classList.toggle('scrolled', scrollY > 8), { passive: true })
+// point the download buttons straight at the newest installer when GitHub answers; the releases page stays the fallback
 fetch('https://api.github.com/repos/mneyshtadt-stack/SnapMark/releases/latest').then(r => r.json()).then(r => {
   const a = (r.assets || []).find(a => /Setup.*\.exe$/.test(a.name))
   if (!a) return
-  document.getElementById('dl').href = a.browser_download_url
+  document.querySelectorAll('a.dl').forEach(el => { el.href = a.browser_download_url })
   document.getElementById('ver').textContent = `Version ${r.tag_name.replace(/^v/, '')} · ${(a.size / 1048576).toFixed(0)} MB · Windows 10 and 11 · no admin rights · open source (MIT)`
 }).catch(() => {})
 </script>
