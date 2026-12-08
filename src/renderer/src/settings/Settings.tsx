@@ -123,6 +123,10 @@ export default function Settings() {
     if (r.error) setUpdate({ text: "Couldn't check for updates. Check your connection and try again." })
     else setUpdate(r.newer ? { text: `Version ${r.latest} is available`, newer: true } : { text: 'SnapMark is up to date' })
   }
+  // a quiet check when Settings opens, so Update now is there without clicking Check for updates first
+  useEffect(() => {
+    window.snap.checkUpdate().then((r) => r.newer && setUpdate((u) => u ?? { text: `Version ${r.latest} is available`, newer: true }))
+  }, [])
   const install = async () => {
     setUpdate({ text: 'Downloading…', newer: true, busy: true })
     window.snap.onUpdateProgress((pct) => setUpdate({ text: pct < 100 ? `Downloading… ${pct}%` : 'Installing – SnapMark will restart', newer: true, busy: true }))

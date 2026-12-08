@@ -2,6 +2,7 @@ A fast, free screen capture and annotation tool for Windows.
 
 **New in 2.13.1:** faster updates.
 - **Update now downloads only what changed** – about 1 MB instead of the whole 120 MB setup, so updating takes seconds. When a release also changes the parts underneath (Electron or the hotkey helper), SnapMark downloads the full setup as before. This works from your next update onwards: updating to 2.13.1 itself is one last full download.
+- **Update now shows as soon as you open Settings** when a new version is out – no need to click Check for updates first.
 
 **2.13.0:** Paint tools in SnapForge.
 - **Fill (F)** – click an area to fill it with the colour, like Paint's bucket. Your arrows and text stay editable.
