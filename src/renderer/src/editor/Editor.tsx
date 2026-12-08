@@ -773,7 +773,9 @@ export default function Editor() {
       }
       setBgBusy('Removing background…')
       const { removeBackground } = await import('./bgremove')
-      commit(await removeBackground(flat, files!), [])
+      const out = await removeBackground(flat, files!)
+      if (!out) return flash('No clear subject found – Remove background works best on a person, animal, product or logo, not a landscape', { error: true })
+      commit(out, [])
       setSel([])
       flash('Background removed – save as PNG to keep it see-through', { undo: true })
     } catch (err) {

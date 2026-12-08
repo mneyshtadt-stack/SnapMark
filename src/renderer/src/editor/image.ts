@@ -252,12 +252,15 @@ export function maskInput(src: Canvas, S: number, make = dom) {
   return t
 }
 
-/** Remove background, step 2: the model's S×S output (scaled to 0..1) as the picture's alpha; see-through parts stay so. */
+/** Remove background, step 2: the model's S×S confidence (0..1) as the picture's alpha; see-through parts stay so.
+ *  Null when nothing is clearly a subject (a landscape): stretching an unsure mask only makes a haze. */
 export function applyMask(src: Canvas, mask: ArrayLike<number>, S: number, make = dom) {
-  let lo = Infinity, hi = -Infinity
-  for (let i = 0; i < S * S; i++) (lo = Math.min(lo, mask[i])), (hi = Math.max(hi, mask[i]))
+  let sure = 0
+  for (let i = 0; i < S * S; i++) if (mask[i] > 0.5) sure++
+  if (sure < S * S * 0.005) return null
   const m = make(S, S); const mx = ctx2d(m); const d = mx.createImageData(S, S)
-  for (let i = 0; i < S * S; i++) d.data[i * 4 + 3] = Math.round(((mask[i] - lo) / (hi - lo || 1)) * 255)
+  // below 0.1 fully gone, above 0.9 fully kept: no faint fog around the subject
+  for (let i = 0; i < S * S; i++) d.data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, (mask[i] - 0.1) / 0.8)) * 255)
   mx.putImageData(d, 0, 0)
   const c = make(src.width, src.height); const x = ctx2d(c)
   x.drawImage(src, 0, 0)

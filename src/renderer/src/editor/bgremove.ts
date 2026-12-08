@@ -16,7 +16,7 @@ async function load(files: { wasm: Uint8Array; model: Uint8Array }) {
   }
 }
 
-/** The picture with its background made see-through. */
+/** The picture with its background made see-through; null when it has no clear subject. */
 export async function removeBackground(src: HTMLCanvasElement, files: { wasm: Uint8Array; model: Uint8Array }) {
   session ??= load(files).catch((e) => ((session = null), Promise.reject(e)))
   const { ort, s } = await session

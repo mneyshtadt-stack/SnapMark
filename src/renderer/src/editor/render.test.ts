@@ -248,8 +248,9 @@ describe('image operations', () => {
     x.fillStyle = '#ff0000'; x.fillRect(0, 0, 40, 20)
     const t = maskInput(c, 4, make)
     expect([t.length, t[0], t[16], t[32]]).toEqual([48, 0.5, -0.5, -0.5]) // R plane, then G, then B
-    const mask = [0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2] // right half = subject (any scale: min-max)
-    const out = applyMask(c, mask, 4, make)
+    expect(applyMask(c, new Array(16).fill(0.4), 4, make)).toBeNull() // unsure everywhere (a landscape): nothing applied
+    const mask = [0, 0.05, 1, 0.95, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1] // right half = subject
+    const out = applyMask(c, mask, 4, make)!
     const px = (X: number, Y: number) => Array.from(out.getContext('2d')!.getImageData(X, Y, 1, 1).data)
     expect([out.width, out.height]).toEqual([40, 20])
     expect(px(2, 10)[3]).toBe(0) // background gone

@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.14.0:** remove backgrounds and see-through pictures.
+**New in 2.14.1:** cleaner background removal.
+- **Remove background no longer leaves a faded haze.** Edges are crisp, and on a photo with no clear subject (such as a landscape) SnapMark now says so and leaves the picture as it was.
+
+**2.14.0:** remove backgrounds and see-through pictures.
 - **Remove background** (Image section) – AI finds the subject and makes the rest see-through, in a few seconds. It runs on your PC: the first time, SnapMark asks before a one-time download of about 200 MB (the AI model), and after that it works offline. Your pictures are never uploaded.
 - **Transparent fill and eraser** – Fill and Eraser can now make areas see-through instead of a colour or white. See-through parts show as a checkerboard; save as PNG to keep them (JPG turns them white).
 

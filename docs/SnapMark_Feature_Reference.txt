@@ -193,7 +193,7 @@ Smart Move, Simplify, OCR, and Edit Text are intelligent image-processing featur
 - [AVAILABLE] Fill (2.13.0, F): click an area to fill it and similar colours around it, as in Paint; annotations stay editable.
 - [AVAILABLE] Eraser (2.13.0, E): paint over the picture in white, as in Paint (the stroke is an object: move or delete it).
 - [AVAILABLE] Transparent fill and eraser (2.14.0): Fill with / Erase to Transparent; see-through parts show as a checkerboard and stay transparent in PNG (JPG turns them white).
-- [AVAILABLE] Background Removal (2.14.0): Image > Remove background. ISNet AI model run locally with onnxruntime-web (WebGPU, CPU fallback); one-time ~200 MB download after a prompt, hash-checked, then offline. One undo step.
+- [AVAILABLE] Background Removal (2.14.0): Image > Remove background. ISNet AI model run locally with onnxruntime-web (WebGPU, CPU fallback); one-time ~200 MB download after a prompt, hash-checked, then offline. One undo step. Best on a clear subject (person, animal, product, logo); 2.14.1: no clear subject (under 0.5% of the mask above 0.5, e.g. a landscape) = message, picture unchanged; the mask is used as is (0.1-0.9 mapped to fully clear-fully solid), not stretched.
 - [PLANNED] Transparency: create transparent areas.
 - [PLANNED] Canvas Snapping: align objects and annotations to the canvas.
 
