@@ -1381,13 +1381,14 @@ async function checkRelease(): Promise<Release | { error: string }> {
     if (!r.ok) return { error: `GitHub answered ${r.status}` }
     const j = (await r.json()) as { tag_name?: string; assets?: { name: string; browser_download_url: string; size: number; digest?: string }[] }
     const latest = String(j.tag_name ?? '').replace(/^v/, '')
-    // trust boundary: only our own release assets, each with the hash GitHub published for it
+    // trust boundary: only our own release assets, each with the hash GitHub published for it. (SnapMark-code-*: 2.13.1
+    // looked for SnapMark-app/-update-* but its swap never ran, so it must not find them and takes the full setup instead.)
     const asset = (re: RegExp): Asset | undefined => {
       const a = j.assets?.find((x) => re.test(x.name))
       const sha256 = a?.digest?.replace(/^sha256:/, '')
       return a?.browser_download_url.startsWith(`${RELEASES}/download/`) && sha256 && a.size ? { url: a.browser_download_url, size: a.size, sha256 } : undefined
     }
-    release = { latest, newer: isNewer(latest, app.getVersion()), setup: asset(/^SnapMark-Setup-.*\.exe$/), app: asset(/^SnapMark-app-.*\.asar$/), manifest: asset(/^SnapMark-update-.*\.json$/) }
+    release = { latest, newer: isNewer(latest, app.getVersion()), setup: asset(/^SnapMark-Setup-.*\.exe$/), app: asset(/^SnapMark-code-.*\.asar$/), manifest: asset(/^SnapMark-code-.*\.json$/) }
     return release
   } catch {
     return { error: 'No connection to GitHub' }
@@ -1424,7 +1425,7 @@ async function download(a: Asset, file: string, progress: (pct: number) => void)
 }
 const NEW_ASAR = () => join(process.resourcesPath, 'app.asar.update')
 /** The small update: only SnapMark's own code (about 1 MB), when this install has the same Electron and helper files
- *  as the release (its SnapMark-update-*.json says which). False = use the full setup. */
+ *  as the release (its SnapMark-code-*.json says which). False = use the full setup. */
 async function smallUpdate(u: Release, progress: (pct: number) => void): Promise<boolean> {
   if (!app.isPackaged || !u.app || !u.manifest) return false
   const r = await net.fetch(u.manifest.url).catch(() => undefined)
@@ -1452,8 +1453,11 @@ async function smallUpdate(u: Release, progress: (pct: number) => void): Promise
     'if ($ok) { Get-ChildItem HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall | ForEach-Object { $p = Get-ItemProperty $_.PSPath; if ($p.DisplayName -like "SnapMark*" -and "$($p.UninstallString)".Contains($env:SM_DIR)) { Set-ItemProperty $_.PSPath DisplayVersion $env:SM_VER; Set-ItemProperty $_.PSPath DisplayName "SnapMark $env:SM_VER" } } }',
     'Start-Process -FilePath $env:SM_EXE'
   ].join('\n')
-  spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], {
-    detached: true, stdio: 'ignore', windowsHide: true,
+  // via cmd's start: PowerShell spawned detached has no console and exits at once, and a non-detached child dies with
+  // SnapMark (Node's job object); start gives it its own console, hidden by -WindowStyle
+  const encoded = Buffer.from(script, 'utf16le').toString('base64')
+  spawn('cmd.exe', ['/d', '/c', `start "" /min powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ${encoded}`], {
+    detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true,
     env: { ...process.env, SM_PID: String(process.pid), SM_NEW: NEW_ASAR(), SM_ASAR: join(process.resourcesPath, 'app.asar'), SM_DIR: dirname(process.execPath), SM_VER: u.latest, SM_EXE: process.execPath }
   }).unref()
   return true
@@ -1504,11 +1508,14 @@ async function settleEditors(version: string) {
   return manual.every((w) => w.isDestroyed() || !dirty.get(w.webContents.id))
 }
 ipcMain.handle('install-update', (e) => installUpdate((pct) => e.sender.isDestroyed() || e.sender.send('update-progress', pct)))
+/** At start, before any Update now: an earlier update's setup has done its job, and a small update that never got
+ *  swapped in is stale. (Later, it could delete a download in progress: the setup then never runs.) */
+function cleanUpdateFiles() {
+  for (const f of fs.readdirSync(app.getPath('temp'))) if (/^SnapMark-Setup-.*\.exe$/.test(f)) try { fs.rmSync(join(app.getPath('temp'), f)) } catch { /* still in use: next start */ }
+  fs.rmSync(NEW_ASAR(), { force: true })
+}
 // a quiet check soon after start: a Windows notification offers the update, a click installs it
 function offerUpdate() {
-  // the setup an earlier "Update now" downloaded has done its job by now
-  for (const f of fs.readdirSync(app.getPath('temp'))) if (/^SnapMark-Setup-.*\.exe$/.test(f)) try { fs.rmSync(join(app.getPath('temp'), f)) } catch { /* still in use: next start */ }
-  if (app.isPackaged) fs.rmSync(NEW_ASAR(), { force: true }) // a small update that never got swapped in
   checkRelease().then((r) => {
     if ('error' in r || !r.newer) return
     // the click opens Settings (Update now is there), it doesn't restart SnapMark on its own
@@ -1575,7 +1582,7 @@ else {
     setTimeout(() => trayMenu || makeTrayMenu(), 2000)
     setTimeout(prepareEditor, 3000) // SnapForge opens at once after the first capture too
     setTimeout(prepareSettings, 4000)
-    if (app.isPackaged) setTimeout(offerUpdate, 10000)
+    if (app.isPackaged) (cleanUpdateFiles(), setTimeout(offerUpdate, 10000))
     const file = editArg(process.argv)
     if (file) openInEditor(file)
   })

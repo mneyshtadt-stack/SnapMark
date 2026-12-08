@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.13.1:** faster updates.
+**New in 2.13.2:** fixes for the new quick updates.
+- **Quick updates now finish and SnapMark restarts by itself.** In 2.13.1 the step that swaps in the new version never ran.
+- From 2.13.2 on, **Update now downloads only about 1 MB** and takes a few seconds. Updating to 2.13.2 itself is still one full download.
+
+**2.13.1:** faster updates.
 - **Update now downloads only what changed** – about 1 MB instead of the whole 120 MB setup, so updating takes seconds. When a release also changes the parts underneath (Electron or the hotkey helper), SnapMark downloads the full setup as before. This works from your next update onwards: updating to 2.13.1 itself is one last full download.
 - **Update now shows as soon as you open Settings** when a new version is out – no need to click Check for updates first.
 
