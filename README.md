@@ -1,28 +1,63 @@
-<p align="center"><img src="docs/logo.png" width="128" height="128" alt="SnapMark logo"></p>
+<p align="center"><img src="docs/logo.png" width="112" height="112" alt="SnapMark logo"></p>
 
-# SnapMark
+<h1 align="center">SnapMark</h1>
 
-A fast, free screen capture and annotation tool for Windows.
+<p align="center"><b>Capture, mark up and share your screen on Windows. Free and open source.</b></p>
 
-- **Capture**: drag a region (magnifier with pixel position and colour, live size), click a window, or press F for the full screen. Shift, Alt, Space and 1–4 shape the selection; R repeats the last region; D waits 3 seconds. Works across monitors and DPI settings.
-- **Three hotkeys you choose**, even keys other apps own: PrintScreen (Capture & edit), Ctrl+PrintScreen (Capture & copy), Shift+PrintScreen (Full screen).
-- **Share fast**: every capture is copied and saved to `Pictures\SnapMark` with a readable name. After Capture & copy a floating thumbnail lets you drag the picture into any app, edit, copy or pin it.
-- **Annotate in SnapForge**, SnapMark's editor: arrow, text, callout, shapes, stamp, highlight, Redact (solid, pixelate or blur, plus automatic redaction of emails, phone numbers and keys), numbered steps, pen, magnify, spotlight, crop, grab text (OCR), color picker, measure and Beautify. Edits to captures save themselves and stay editable.
-- **Pin to screen**, drag out, Save / Save as (PNG, JPG, WebP or editable .snapforge).
-- **Tray icon and a floating widget** (button bar, round button or auto-hide bar). Dark mode and the Windows accent colour. Starts at sign-in.
-- **Help**: Settings › About links to What's new, Report a problem, Suggest a feature and this repository.
+<p align="center">
+  <a href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mneyshtadt-stack/SnapMark?label=download&color=2f6fed"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-2f6fed">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2f6fed"></a>
+</p>
 
-## Features and roadmap
+<p align="center"><img src="docs/snapforge.png" width="860" alt="SnapForge, SnapMark's editor, with a numbered step, a box, a highlight, a callout and an ellipse on a report"></p>
 
-The full list of capture and editor features, each marked available, partial or planned, is in [docs/SnapMark_Feature_Reference.txt](docs/SnapMark_Feature_Reference.txt).
+## Why SnapMark
+
+- **One key to capture.** PrintScreen picks an area or a window, Ctrl+PrintScreen copies straight to the clipboard, Shift+PrintScreen takes the whole screen. Change any of them in Settings.
+- **Precise selection.** A magnifier shows the pixel position and colour. Shift makes a square, Alt draws from the centre, Space moves the selection, 1–4 lock a ratio, R repeats the last area, D waits 3 seconds. Works across monitors and display scaling.
+- **Share in a second.** Every capture is copied and saved with a readable name, like `SnapMark 2026-12-07 16.02.56 – Chrome.png`. A thumbnail in the corner lets you drag it into a chat or mail, or edit, copy or pin it.
+- **Mark it up in SnapForge.** Arrow, text, callout, shapes, stamps, highlight, numbered steps, pen, magnify, spotlight, crop, color picker, measure and Beautify (background, padding, rounded corners, shadow).
+- **Hide what's private.** Redact with a solid box, pixelate or blur, and let SnapMark find emails, phone numbers, IP addresses, card numbers and keys for you.
+- **Grab text.** Copy the text in any capture (OCR, built into Windows).
+- **Never lose work.** Edits to a capture save themselves and stay editable when you reopen it.
+- **Pin to screen.** Keep a picture above other windows; scroll to fade it, double-click to close.
+- **Fits Windows 11.** Tray icon, a floating widget (bar, round button or auto-hide tab), dark mode and your accent colour. Updates itself.
 
 ## Install
 
-Download `SnapMark-Setup-<version>.exe` from [Releases](https://github.com/mneyshtadt-stack/SnapMark/releases/latest) and run it. It installs for the current user only (no admin). The installer is not code-signed, so Windows SmartScreen may ask you to confirm ("More info" > "Run anyway").
+1. Download **`SnapMark-Setup-<version>.exe`** from the [latest release](https://github.com/mneyshtadt-stack/SnapMark/releases/latest).
+2. Run it. It installs for your user account only, no admin rights needed.
+
+The installer is not code-signed yet, so Windows SmartScreen may ask you to confirm: **More info › Run anyway**.
+
+Tip: to keep SnapMark at hand, open Start, right-click **SnapMark** and choose **Pin to taskbar** or **Pin to Start**.
+
+## Keyboard shortcuts
+
+| While selecting an area | |
+|---|---|
+| Drag / click | Capture an area / a window |
+| F or Enter | Full screen |
+| R | Last area again |
+| D | Wait 3 seconds, then select |
+| Shift · Alt · Space | Square · from the centre · move |
+| 1 · 2 · 3 · 4 | 16:9 · 4:3 · 1:1 · free |
+| Esc or right-click | Cancel |
+
+SnapForge lists each tool's key in its tooltip (for example A arrow, T text, S step, I color picker, U measure). Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+C copies the picture (or the selected objects).
+
+## Features and roadmap
+
+Every capture and editor feature, marked available, partial or planned: [docs/SnapMark_Feature_Reference.txt](docs/SnapMark_Feature_Reference.txt). What changed in each version: [release notes](https://github.com/mneyshtadt-stack/SnapMark/releases).
+
+## Feedback
+
+Found a bug? [Report a problem](https://github.com/mneyshtadt-stack/SnapMark/issues/new?labels=bug). Have an idea? [Suggest a feature](https://github.com/mneyshtadt-stack/SnapMark/issues/new?labels=enhancement). SnapMark links to both from Settings › About.
 
 ## Build from source
 
-Requires Node.js 20+ and Windows (the hotkey helper is compiled with the C# compiler included in Windows).
+Requires Node.js 20+ on Windows (the hotkey helper is compiled with the C# compiler that ships with Windows).
 
 ```powershell
 npm install
@@ -30,12 +65,8 @@ npm test
 npm run dist   # -> dist\SnapMark-Setup-<version>.exe
 ```
 
-Stack: Electron, React, TypeScript, Tailwind CSS, electron-vite, electron-builder, and a small C# helper (`native/hotkey-helper.cs`) for the keyboard hook, window detection and exact screenshots.
-
-## Feedback
-
-Found a bug? [Report a problem](https://github.com/mneyshtadt-stack/SnapMark/issues/new?labels=bug). Have an idea? [Suggest a feature](https://github.com/mneyshtadt-stack/SnapMark/issues/new?labels=enhancement).
+Built with Electron, React, TypeScript, Tailwind CSS, electron-vite and electron-builder, plus a small C# helper (`native/hotkey-helper.cs`) for the keyboard hook, window detection and exact screenshots.
 
 ## License
 
-MIT
+[MIT](LICENSE)

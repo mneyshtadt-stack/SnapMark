@@ -1,6 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.11.2:** fixes from testing every button.
+**New in 2.11.3:** updating is reliable. After **Update now**, SnapMark always starts again by itself once the new version is installed (it could stay closed before), and it always installs the newest version (a check made earlier could install an older one). The floating widget can no longer start hidden.
+
+**2.11.2:** fixes from testing every button.
 - **Pinned pictures work again.** Right-click for the menu, scroll for opacity, double-click or Esc to close, Ctrl+C to copy, and drag to move. Before, none of these did anything.
 - **Settings:** after you press a new hotkey, the box shows it at once, without staying in "Press a shortcut…". The Settings window has its own name in the taskbar.
 - **The capture screen lists its keys** at the top: F full screen, R last area, D in 3 s, Esc cancel.

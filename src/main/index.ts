@@ -760,6 +760,8 @@ function createWidget() {
   w.setAlwaysOnTop(true, 'screen-saver') // highest level: stays above other always-on-top windows
   w.setContentProtection(true) // left out of screenshots, so it needn't hide while capturing
   w.once('ready-to-show', () => config.widget.visible && w.showInactive())
+  // backstop: after an update the widget once stayed hidden (no ready-to-show); it must never start invisible
+  setTimeout(() => !w.isDestroyed() && w === widget && config.widget.visible && !w.isVisible() && w.showInactive(), 4000)
   load(w, 'widget', { style, order: config.widget.order.join(','), keys: widgetKeys().map(([k, v]) => `${k}=${v}`).join(',') })
 }
 ipcMain.on('widget-order', (_e, order: unknown) => {
@@ -1168,7 +1170,9 @@ ipcMain.handle('check-update', async () => {
 })
 let updating = false
 async function installUpdate(progress: (pct: number) => void): Promise<string | undefined> {
-  const u = release
+  // ask GitHub again: an older check may name a version that has since been replaced (2.11.1 got installed over 2.11.2)
+  const fresh = await checkRelease()
+  const u = 'error' in fresh ? release : fresh
   if (!u?.newer) return 'No newer version'
   // trust boundary: run only our own release asset, and only with the hash GitHub published for it
   if (!u.url?.startsWith(`${RELEASES}/download/`) || !u.sha256 || !u.size) return (shell.openExternal(`${RELEASES}/latest`), 'Opened the download page')
@@ -1193,8 +1197,9 @@ async function installUpdate(progress: (pct: number) => void): Promise<string | 
     }
     await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())))
     if (got !== u.size || hash.digest('hex') !== u.sha256) throw new Error('The download is damaged; try again')
-    // start (ShellExecute) so a per-machine install can ask for admin rights; --force-run reopens SnapMark afterwards
-    spawn('cmd.exe', ['/d', '/c', `start "" "${file}" /S --force-run`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref()
+    // start (ShellExecute) so a per-machine install can ask for admin rights. We reopen SnapMark ourselves once the setup
+    // exits: the installer's own --force-run relaunch (via Explorer) could hang and leave SnapMark closed after an update.
+    spawn('cmd.exe', ['/d', '/c', `start "" /wait "${file}" /S & start "" "${process.execPath}"`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref()
     setTimeout(() => app.quit(), 500)
     return undefined
   } catch (e) {
