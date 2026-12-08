@@ -35,7 +35,7 @@
 - **Grab text.** Copy the text out of any capture with the OCR built into Windows.
 - **Beautify.** Background, padding, rounded corners and a shadow for screenshots that look good in docs and slides.
 
-<p align="center"><img src="docs/snapforge.png" width="760" alt="SnapForge, SnapMark's editor, with a numbered step, a box, a highlight, a callout and an ellipse on a report"></p>
+<p align="center"><img src="docs/snapforge-editor.png" width="860" alt="SnapForge, SnapMark's editor, with a numbered step, a box, a highlight, a callout and an ellipse on a report"></p>
 
 ### Share and keep
 
