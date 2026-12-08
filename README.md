@@ -31,6 +31,7 @@
 ### Edit in SnapForge
 
 - **Mark it up.** Arrow, text, callout, shapes, stamps, highlight, numbered steps, pen, magnify, spotlight, crop, color picker and measure.
+- **Paint tools.** Fill, eraser and 14 shapes (stars, arrows, heart, lightning and more). Resize by percentage or pixels, skew, rotate, gridlines and print.
 - **Hide what's private.** Redact with a solid box, pixelate or blur, and let SnapMark find emails, phone numbers, IP addresses, card numbers and keys for you.
 - **Grab text.** Copy the text out of any capture with the OCR built into Windows.
 - **Beautify.** Background, padding, rounded corners and a shadow for screenshots that look good in docs and slides.
@@ -42,7 +43,7 @@
 - **Share in a second.** Every capture is copied and saved with a readable name, like `SnapMark 2026-12-07 16.02.56 – Chrome.png`. A thumbnail in the corner lets you drag it into a chat or mail, or edit, copy or pin it.
 - **Never lose work.** Edits to a capture save themselves and stay editable when you reopen it.
 - **Pin to screen.** Keep a picture above other windows; scroll to fade it, double-click to close.
-- **At home on Windows 11.** Tray icon, a floating widget (bar, round button or auto-hide tab), dark mode, your accent colour, and one-click updates.
+- **At home on Windows 11.** Tray icon, a floating widget (bar, round button or auto-hide tab), dark mode, your accent colour, and one-click updates that download only what changed (about 1 MB).
 
 ## Install
 
@@ -66,7 +67,7 @@ Tip: open Start, right-click **SnapMark** and choose **Pin to taskbar** to keep 
 | 1 · 2 · 3 · 4 | 16:9 · 4:3 · 1:1 · free |
 | Esc or right-click | Cancel |
 
-SnapForge shows each tool's key in its tooltip (for example A arrow, T text, S step, I color picker, U measure). Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+C copies the picture or the selected objects.
+SnapForge shows each tool's key in its tooltip (for example A arrow, T text, S step, F fill, E eraser, I color picker, U measure). Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+C copies the picture or the selected objects, Ctrl+G shows gridlines, Ctrl+P prints.
 
 ## Privacy
 
