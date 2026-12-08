@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SnapMark – Free Screenshot and Annotation Tool for Windows</title>
+<meta name="description" content="SnapMark is a free, open-source screenshot tool for Windows 10 and 11. Capture an area, window or full screen, then add arrows, text, steps, highlights and redaction. No account, no ads.">
+<link rel="canonical" href="https://mneyshtadt-stack.github.io/SnapMark/">
+<link rel="icon" href="logo.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SnapMark – Free Screenshot and Annotation Tool for Windows">
+<meta property="og:description" content="Capture, mark up and share your screen. Free and open source, no account, no ads.">
+<meta property="og:url" content="https://mneyshtadt-stack.github.io/SnapMark/">
+<meta property="og:image" content="https://mneyshtadt-stack.github.io/SnapMark/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SnapMark","operatingSystem":"Windows 10, Windows 11","applicationCategory":"MultimediaApplication","description":"Free, open-source screenshot and annotation tool for Windows.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","downloadUrl":"https://github.com/mneyshtadt-stack/SnapMark/releases/latest","image":"https://mneyshtadt-stack.github.io/SnapMark/snapforge.png"}
+</script>
+<style>
+:root{--accent:#2f6fed;--ink:#1d2433;--muted:#5b6476;--line:#e3e7ef;--bg:#f6f8fc}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);background:#fff}
+a{color:var(--accent)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+header{display:flex;align-items:center;gap:12px;padding:18px 0}
+header img{width:36px;height:36px}
+header b{font-size:20px}
+header nav{margin-left:auto;display:flex;gap:22px;font-size:15px}
+header nav a{color:var(--muted);text-decoration:none}
+.hero{text-align:center;padding:48px 0 24px}
+.hero h1{font-size:clamp(34px,5vw,54px);line-height:1.1;margin:0 0 16px;letter-spacing:-.5px}
+.hero p{font-size:20px;color:var(--muted);max-width:640px;margin:0 auto 28px}
+.btn{display:inline-flex;align-items:center;gap:10px;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;font-size:18px;padding:14px 28px;border-radius:12px;box-shadow:0 8px 24px rgba(47,111,237,.3)}
+.btn:hover{background:#2459c9}
+.btn2{display:inline-block;margin-left:12px;padding:14px 22px;border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;font-weight:600}
+.small{font-size:14px;color:var(--muted);margin-top:14px}
+.demo{margin:36px auto 0;max-width:960px}
+.demo img{width:100%;border-radius:14px;border:1px solid var(--line);box-shadow:0 24px 60px rgba(29,36,51,.18)}
+section{padding:64px 0}
+section.alt{background:var(--bg)}
+h2{font-size:32px;text-align:center;margin:0 0 36px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px}
+.card h3{margin:0 0 6px;font-size:19px}
+.card p{margin:0;color:var(--muted);font-size:16px}
+.steps{counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px}
+.steps div{counter-increment:s;padding-left:52px;position:relative}
+.steps div::before{content:counter(s);position:absolute;left:0;top:0;width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:grid;place-items:center}
+table{border-collapse:collapse;margin:0 auto;font-size:16px}
+td{padding:9px 18px;border-bottom:1px solid var(--line)}
+kbd{font:600 14px "Segoe UI",sans-serif;background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 8px}
+details{border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:0 auto 12px;max-width:760px;background:#fff}
+summary{font-weight:600;cursor:pointer}
+details p{margin:10px 0 0;color:var(--muted)}
+footer{padding:36px 0;text-align:center;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+@media (max-width:640px){header nav{display:none}.btn2{margin:12px 0 0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="logo.png" alt="">
+    <b>SnapMark</b>
+    <nav><a href="#features">Features</a><a href="#shortcuts">Shortcuts</a><a href="#faq">FAQ</a><a href="https://github.com/mneyshtadt-stack/SnapMark">GitHub</a></nav>
+  </header>
+
+  <div class="hero">
+    <h1>Free screenshot and annotation<br>tool for Windows</h1>
+    <p>Press PrintScreen, mark it up with arrows, text and steps, hide what's private, and drop it into any chat. No account, no ads, no subscription.</p>
+    <a class="btn" id="dl" href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest">⬇ Download for Windows</a>
+    <a class="btn2" href="https://github.com/mneyshtadt-stack/SnapMark">⭐ Star on GitHub</a>
+    <div class="small" id="ver">Windows 10 and 11 · installs without admin rights · open source (MIT)</div>
+    <div class="demo"><img src="demo.gif" alt="Marking up a screenshot in SnapMark: a numbered step, an arrow, a box, text and a redacted email, then Copy image" width="1080" height="568"></div>
+  </div>
+</div>
+
+<section class="alt" id="features">
+  <div class="wrap">
+    <h2>Everything you need, nothing you don't</h2>
+    <div class="grid">
+      <div class="card"><h3>One key to capture</h3><p>PrintScreen picks an area or a window, Ctrl+PrintScreen copies straight to the clipboard, Shift+PrintScreen takes the whole screen. Change any of them.</p></div>
+      <div class="card"><h3>Pixel-precise selection</h3><p>A magnifier shows the exact pixel and colour. Square, from-centre, fixed ratios, repeat last area and a 3-second delay. Works across monitors and scaling.</p></div>
+      <div class="card"><h3>A real editor</h3><p>Arrows, text, callouts, shapes, stamps, highlight, numbered steps, pen, magnify, spotlight, crop, color picker and measure.</p></div>
+      <div class="card"><h3>Hide private details</h3><p>Redact with a solid box, pixelate or blur. SnapMark can find emails, phone numbers, IP addresses, card numbers and keys for you.</p></div>
+      <div class="card"><h3>Grab text</h3><p>Copy the text out of any screenshot with OCR built into Windows. No upload, nothing leaves your PC.</p></div>
+      <div class="card"><h3>Share in a second</h3><p>Every capture is copied and saved with a readable name. Drag the floating thumbnail into Teams, Slack, Outlook or a browser.</p></div>
+      <div class="card"><h3>Beautify</h3><p>Add a background, padding, rounded corners and a shadow for screenshots that look good in docs and slides.</p></div>
+      <div class="card"><h3>Never lose work</h3><p>Edits save themselves and stay editable when you reopen a capture. Pin any picture above other windows.</p></div>
+      <div class="card"><h3>Made for Windows 11</h3><p>Tray icon, floating widget, dark mode and your accent colour. Updates itself with one click.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Up and running in a minute</h2>
+    <div class="steps">
+      <div><b>Download</b><br>Get <code>SnapMark-Setup.exe</code> from the latest release.</div>
+      <div><b>Install</b><br>Run it. It installs for your user only, no admin rights needed.</div>
+      <div><b>Capture</b><br>Press PrintScreen, drag an area, and mark it up.</div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="shortcuts">
+  <div class="wrap">
+    <h2>Keyboard shortcuts</h2>
+    <table>
+      <tr><td><kbd>PrintScreen</kbd></td><td>Capture an area or window and edit it</td></tr>
+      <tr><td><kbd>Ctrl</kbd> + <kbd>PrintScreen</kbd></td><td>Capture and copy</td></tr>
+      <tr><td><kbd>Shift</kbd> + <kbd>PrintScreen</kbd></td><td>Full screen</td></tr>
+      <tr><td><kbd>F</kbd> / <kbd>R</kbd> / <kbd>D</kbd></td><td>While selecting: full screen, last area, 3-second delay</td></tr>
+      <tr><td><kbd>Shift</kbd> · <kbd>Alt</kbd> · <kbd>Space</kbd></td><td>Square · from the centre · move the selection</td></tr>
+      <tr><td><kbd>A</kbd> <kbd>T</kbd> <kbd>S</kbd> <kbd>B</kbd></td><td>In the editor: arrow, text, step, redact</td></tr>
+      <tr><td><kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>S</kbd></td><td>Copy the picture / save</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <details><summary>Is SnapMark really free?</summary><p>Yes. It's open source under the MIT license, with no ads, no account, no trial and no paid version.</p></details>
+    <details><summary>Does it send my screenshots anywhere?</summary><p>No. Captures stay on your PC. Text recognition uses the OCR built into Windows, offline. The only network request is the update check against GitHub.</p></details>
+    <details><summary>Windows says "Windows protected your PC". Is it safe?</summary><p>The installer isn't code-signed yet, so SmartScreen asks once. Click <b>More info › Run anyway</b>. The full source code is on GitHub and every release is built there automatically.</p></details>
+    <details><summary>Does it work with several monitors and display scaling?</summary><p>Yes. You can capture across monitors with different scaling, and screenshots are pixel-exact.</p></details>
+    <details><summary>Can I change the hotkeys?</summary><p>Yes, in Settings. You can also choose what happens after a capture: show a thumbnail, open the editor, or just copy.</p></details>
+    <details><summary>How do I report a bug or suggest a feature?</summary><p>Open an issue on <a href="https://github.com/mneyshtadt-stack/SnapMark/issues/new/choose">GitHub</a>. SnapMark links there from Settings › About too.</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">SnapMark is free and open source (MIT) · <a href="https://github.com/mneyshtadt-stack/SnapMark">Source on GitHub</a> · <a href="https://github.com/mneyshtadt-stack/SnapMark/releases">Release notes</a></div>
+</footer>
+
+<script>
+// point the button straight at the newest installer when GitHub answers; the releases page stays the fallback
+fetch('https://api.github.com/repos/mneyshtadt-stack/SnapMark/releases/latest').then(r => r.json()).then(r => {
+  const a = (r.assets || []).find(a => /Setup.*\.exe$/.test(a.name))
+  if (!a) return
+  document.getElementById('dl').href = a.browser_download_url
+  document.getElementById('ver').textContent = `Version ${r.tag_name.replace(/^v/, '')} · ${(a.size / 1048576).toFixed(0)} MB · Windows 10 and 11 · no admin rights · open source (MIT)`
+}).catch(() => {})
+</script>
+</body>
+</html>
