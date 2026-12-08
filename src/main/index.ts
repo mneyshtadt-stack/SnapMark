@@ -1294,6 +1294,38 @@ ipcMain.handle('ask', async (e, o: { message: string; detail: string; ok: string
   return r.response === 0
 })
 ipcMain.handle('ocr', (_e, dataUrl: string, words?: boolean) => grabText(dataUrl, words === true))
+// Remove background: the ISNet model (Apache-2.0, from rembg's releases) and onnxruntime-web's wasm, downloaded once into
+// userData/models and checked against these pinned hashes, so the hosts can't swap them. After that it works offline.
+const AI_FILES = {
+  wasm: { name: 'ort-1.31.1-asyncify.wasm', url: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.asyncify.wasm', size: 28747738, sha256: 'ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec' },
+  model: { name: 'isnet-general-use.onnx', url: 'https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx', size: 178648008, sha256: '60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a' },
+}
+let aiFetching: Promise<void> | null = null
+/** The model files' bytes; null when they aren't downloaded yet and `fetch` is false (the editor asks first). */
+ipcMain.handle('ai-files', async (e, fetch?: boolean) => {
+  const dir = join(app.getPath('userData'), 'models'), path = (f: { name: string }) => join(dir, f.name)
+  const files = Object.values(AI_FILES)
+  const have = () => files.every((f) => fs.existsSync(path(f)) && fs.statSync(path(f)).size === f.size)
+  if (!have()) {
+    if (fetch !== true) return null
+    aiFetching ??= (async () => {
+      fs.mkdirSync(dir, { recursive: true })
+      const total = files.reduce((n, f) => n + f.size, 0)
+      let before = 0
+      for (const f of files) {
+        if (fs.existsSync(path(f)) && fs.statSync(path(f)).size === f.size) { before += f.size; continue }
+        const part = path(f) + '.part'
+        try {
+          await download(f, part, (pct) => e.sender.isDestroyed() || e.sender.send('ai-progress', Math.floor(((before + (pct / 100) * f.size) * 100) / total)))
+        } catch (err) { fs.rmSync(part, { force: true }); throw err }
+        fs.renameSync(part, path(f))
+        before += f.size
+      }
+    })().finally(() => (aiFetching = null))
+    await aiFetching
+  }
+  return { wasm: fs.readFileSync(path(AI_FILES.wasm)), model: fs.readFileSync(path(AI_FILES.model)) }
+})
 ipcMain.handle('write-image', (e, path: string, dataUrl: string) => {
   if (allowedSavePath.get(e.sender.id) !== path) throw new Error('Path was not chosen in the save dialog')
   const m = /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(dataUrl)

@@ -45,6 +45,14 @@ const api = {
   setWallpaper: (dataUrl: string): Promise<boolean> => ipcRenderer.invoke('set-wallpaper', dataUrl),
   ask: (o: { message: string; detail: string; ok: string }): Promise<boolean> => ipcRenderer.invoke('ask', o),
   ocr: (dataUrl: string, words = false): Promise<string> => ipcRenderer.invoke('ocr', dataUrl, words),
+  /** Remove background's model files; null = not downloaded yet (pass fetch to download them). */
+  aiFiles: (fetch = false): Promise<{ wasm: Uint8Array; model: Uint8Array } | null> => ipcRenderer.invoke('ai-files', fetch),
+  /** download progress in percent; returns the unsubscribe */
+  onAiProgress: (cb: (pct: number) => void) => {
+    const f = (_e: unknown, p: number) => cb(p)
+    ipcRenderer.on('ai-progress', f)
+    return () => void ipcRenderer.off('ai-progress', f)
+  },
   recent: (): Promise<{ path: string; thumb: string }[]> => ipcRenderer.invoke('recent'),
   captureAction: (path: string, action: 'folder' | 'copy' | 'window' | 'delete') => ipcRenderer.invoke('capture-action', path, action),
   openRecent: (path: string): Promise<{ dataUrl: string; path: string; ops?: unknown; auto?: boolean }> => ipcRenderer.invoke('open-recent', path),

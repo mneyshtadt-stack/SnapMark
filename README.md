@@ -31,6 +31,7 @@
 ### Edit in SnapForge
 
 - **Mark it up.** Arrow, text, callout, shapes, stamps, highlight, numbered steps, pen, magnify, spotlight, crop, color picker and measure.
+- **Remove background.** AI cuts out the subject on your PC, and Fill and Eraser can make areas see-through (saved as transparent PNG).
 - **Paint tools.** Fill, eraser and 14 shapes (stars, arrows, heart, lightning and more). Resize by percentage or pixels, skew, rotate, gridlines and print.
 - **Hide what's private.** Redact with a solid box, pixelate or blur, and let SnapMark find emails, phone numbers, IP addresses, card numbers and keys for you.
 - **Grab text.** Copy the text out of any capture with the OCR built into Windows.
@@ -71,7 +72,7 @@ SnapForge shows each tool's key in its tooltip (for example A arrow, T text, S s
 
 ## Privacy
 
-SnapMark works offline. Captures stay on your PC, text recognition runs locally, and nothing is uploaded. The only network request is the update check, which reads the latest release from GitHub's public API and sends no captures or personal data.
+SnapMark works offline. Captures stay on your PC, text recognition and background removal run locally, and nothing is uploaded. The network is used only for the update check, which reads the latest release from GitHub's public API, and, the first time you use Remove background and agree, a one-time download of the AI model (about 200 MB, checked against a fixed hash). Neither sends captures or personal data.
 
 ## Feedback
 

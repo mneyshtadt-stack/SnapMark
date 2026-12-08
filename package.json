@@ -1,7 +1,7 @@
 {
   "name": "snapmark",
   "productName": "SnapMark",
-  "version": "2.13.3",
+  "version": "2.14.0",
   "description": "Screen capture and annotation tool for Windows",
   "main": "bundle/main/index.js",
   "license": "MIT",
@@ -24,6 +24,7 @@
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "onnxruntime-web": "1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",

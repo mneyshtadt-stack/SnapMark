@@ -95,7 +95,8 @@ export function skew(src: Canvas, degX: number, degY: number, make = dom) {
   return c
 }
 
-/** Paint's Fill: the area of similar colour around x, y (4-connected, every channel within `tolerance`) takes `color`. */
+/** Paint's Fill: the area of similar colour around x, y (4-connected, every channel within `tolerance`) takes `color`;
+ *  an empty colour makes it transparent (keep it as PNG). */
 export function floodFill(src: Canvas, px: number, py: number, color: string, tolerance = 24, make = dom) {
   const w = src.width, h = src.height
   const c = make(w, h)
@@ -106,6 +107,7 @@ export function floodFill(src: Canvas, px: number, py: number, color: string, to
   const img = x.getImageData(0, 0, w, h), d = img.data
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color)
   const [r, g, b] = m ? [1, 2, 3].map((i) => parseInt(m[i], 16)) : [0, 0, 0]
+  const a = color ? 255 : 0
   const at = (py * w + px) * 4, sr = d[at], sg = d[at + 1], sb = d[at + 2], sa = d[at + 3]
   const like = (i: number) => Math.abs(d[i] - sr) <= tolerance && Math.abs(d[i + 1] - sg) <= tolerance && Math.abs(d[i + 2] - sb) <= tolerance && Math.abs(d[i + 3] - sa) <= tolerance
   const seen = new Uint8Array(w * h)
@@ -114,11 +116,27 @@ export function floodFill(src: Canvas, px: number, py: number, color: string, to
   while (stack.length) {
     const p = stack.pop()!
     const i = p * 4
-    d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255
+    d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = a
     const X = p % w
     for (const q of [X > 0 ? p - 1 : -1, X < w - 1 ? p + 1 : -1, p - w, p + w]) if (q >= 0 && q < w * h && !seen[q]) { seen[q] = 1; if (like(q * 4)) stack.push(q) }
   }
   x.putImageData(img, 0, 0)
+  return c
+}
+
+/** The transparent Eraser: a round-capped stroke through `pts` (x, y pairs) cut out of the picture. */
+export function erase(src: Canvas, pts: number[], width: number, make = dom) {
+  const c = make(src.width, src.height)
+  const x = ctx2d(c)
+  x.drawImage(src, 0, 0)
+  x.globalCompositeOperation = 'destination-out'
+  x.lineWidth = width
+  x.lineCap = x.lineJoin = 'round'
+  x.beginPath()
+  x.moveTo(pts[0], pts[1])
+  for (let i = 2; i < pts.length; i += 2) x.lineTo(pts[i], pts[i + 1])
+  if (pts.length === 2 || (pts.length === 4 && pts[0] === pts[2] && pts[1] === pts[3])) x.lineTo(pts[0] + 0.01, pts[1]) // a click: one dot
+  x.stroke()
   return c
 }
 
@@ -222,5 +240,28 @@ export function beautify(src: Canvas, o: Beautify, make = dom) {
   x.clip()
   x.drawImage(src, left, top)
   x.restore()
+  return c
+}
+
+/** Remove background, step 1: the picture as the model's input, S×S RGB planes (ISNet: value/255 - 0.5). */
+export function maskInput(src: Canvas, S: number, make = dom) {
+  const c = make(S, S); const x = ctx2d(c)
+  x.drawImage(src, 0, 0, S, S)
+  const px = x.getImageData(0, 0, S, S).data, t = new Float32Array(3 * S * S)
+  for (let i = 0; i < S * S; i++) for (let k = 0; k < 3; k++) t[k * S * S + i] = px[i * 4 + k] / 255 - 0.5
+  return t
+}
+
+/** Remove background, step 2: the model's S×S output (scaled to 0..1) as the picture's alpha; see-through parts stay so. */
+export function applyMask(src: Canvas, mask: ArrayLike<number>, S: number, make = dom) {
+  let lo = Infinity, hi = -Infinity
+  for (let i = 0; i < S * S; i++) (lo = Math.min(lo, mask[i])), (hi = Math.max(hi, mask[i]))
+  const m = make(S, S); const mx = ctx2d(m); const d = mx.createImageData(S, S)
+  for (let i = 0; i < S * S; i++) d.data[i * 4 + 3] = Math.round(((mask[i] - lo) / (hi - lo || 1)) * 255)
+  mx.putImageData(d, 0, 0)
+  const c = make(src.width, src.height); const x = ctx2d(c)
+  x.drawImage(src, 0, 0)
+  x.globalCompositeOperation = 'destination-in'
+  x.drawImage(m, 0, 0, src.width, src.height)
   return c
 }

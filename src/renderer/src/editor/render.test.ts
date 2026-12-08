@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
 import { arrange, blockSize, bounds, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, POLYS, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
-import { adjust, beautify, border, crop, cutOut, flip, floodFill, resize, rotate90, shadow, skew } from './image'
+import { adjust, applyMask, beautify, border, crop, cutOut, erase, maskInput, flip, floodFill, resize, rotate90, shadow, skew } from './image'
 import { captureName, freeName, hotkeyProblem, isNewer, keyName, parseConfig, widgetOrder, DEFAULT_CAPTURE, DEFAULT_KEYS } from '../../../shared/keys'
 import { selRect } from '../overlay/Overlay'
 import { matchFrames, Stitcher, type Frame } from '../../../shared/stitch'
@@ -225,6 +225,35 @@ describe('image operations', () => {
     expect(px(15, 5)).toEqual([255, 255, 255, 255]) // behind the wall
     expect(Array.from(c.getContext('2d')!.getImageData(0, 0, 1, 1).data)).toEqual([255, 255, 255, 255]) // input untouched
     expect(Array.from(floodFill(c, 1, 1, '#ff0000', 0, make).getContext('2d')!.getImageData(3, 3, 1, 1).data)).toEqual([250, 250, 250, 255]) // tolerance 0
+  })
+  it('fills with transparency and erases to transparent', () => {
+    const c = make(20, 10)
+    const x = c.getContext('2d')!
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, 20, 10)
+    x.fillStyle = '#000000'; x.fillRect(10, 0, 1, 10)
+    const out = floodFill(c, 1, 1, '', 24, make)
+    const px = (k: typeof c, X: number, Y: number) => Array.from(k.getContext('2d')!.getImageData(X, Y, 1, 1).data)
+    expect(px(out, 5, 5)[3]).toBe(0) // see-through
+    expect(px(out, 15, 5)).toEqual([255, 255, 255, 255]) // behind the wall: kept
+    expect(px(floodFill(out, 2, 2, '#ff0000', 24, make), 5, 5)).toEqual([255, 0, 0, 255]) // a transparent area fills again
+    const e = erase(c, [2, 5, 8, 5], 4, make)
+    expect(px(e, 5, 5)[3]).toBe(0)
+    expect(px(e, 5, 0)).toEqual([255, 255, 255, 255]) // outside the stroke
+    expect(px(erase(c, [15, 5], 4, make), 15, 5)[3]).toBe(0) // a click erases a dot
+    expect(px(c, 5, 5)).toEqual([255, 255, 255, 255]) // input untouched
+  })
+  it('remove background: model input planes and the mask as alpha', () => {
+    const c = make(40, 20)
+    const x = c.getContext('2d')!
+    x.fillStyle = '#ff0000'; x.fillRect(0, 0, 40, 20)
+    const t = maskInput(c, 4, make)
+    expect([t.length, t[0], t[16], t[32]]).toEqual([48, 0.5, -0.5, -0.5]) // R plane, then G, then B
+    const mask = [0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2] // right half = subject (any scale: min-max)
+    const out = applyMask(c, mask, 4, make)
+    const px = (X: number, Y: number) => Array.from(out.getContext('2d')!.getImageData(X, Y, 1, 1).data)
+    expect([out.width, out.height]).toEqual([40, 20])
+    expect(px(2, 10)[3]).toBe(0) // background gone
+    expect(px(37, 10)).toEqual([255, 0, 0, 255]) // subject kept as is
   })
   it('skews like Paint: the canvas grows by tan(angle) x the other side', () => {
     const c = make(100, 50)

@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.13.3:** fixes.
+**New in 2.14.0:** remove backgrounds and see-through pictures.
+- **Remove background** (Image section) – AI finds the subject and makes the rest see-through, in a few seconds. It runs on your PC: the first time, SnapMark asks before a one-time download of about 200 MB (the AI model), and after that it works offline. Your pictures are never uploaded.
+- **Transparent fill and eraser** – Fill and Eraser can now make areas see-through instead of a colour or white. See-through parts show as a checkerboard; save as PNG to keep them (JPG turns them white).
+
+**2.13.3:** fixes.
 - **Settings shows again.** In 2.13.1 and 2.13.2 the Settings window was empty. To update from those versions, right-click the SnapMark tray icon and choose Check for updates.
 - **The tray menu no longer runs behind the taskbar** when you open it from the hidden-icons popup.
 

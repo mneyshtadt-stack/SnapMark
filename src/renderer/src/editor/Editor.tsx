@@ -4,7 +4,7 @@ import {
   type Align, type Box, type CShape, type Dash, type Fx, type Kind, type Op, type Poly, type Redact, type Seq
 } from './render'
 import Logo from '../Logo'
-import { adjust, adjustFilter, BACKDROPS, beautify, border, crop, cutOut, flatten, flip, floodFill, resize, rotate90, shadow, skew, type Beautify } from './image'
+import { adjust, adjustFilter, BACKDROPS, beautify, border, crop, cutOut, erase, flatten, flip, floodFill, resize, rotate90, shadow, skew, type Beautify } from './image'
 
 // SnapForge: SnapMark's editor. Annotations stay editable objects until an image operation merges them in;
 // a .snapforge project keeps them editable on disk.
@@ -71,8 +71,8 @@ const TIPS: Record<Tool, string> = {
   stamp: 'Click to place a stamp.',
   step: 'Click to number the steps 1, 2, 3…',
   pen: 'Draw freehand.',
-  fill: 'Click an area to fill it, and the similar colours around it, with the colour, as in Paint.',
-  eraser: 'Drag to paint over the picture in white, as in Paint.',
+  fill: 'Click an area to fill it, and the similar colours around it, with the colour, as in Paint. Transparent makes it see-through.',
+  eraser: 'Drag to paint over the picture in white, as in Paint. Transparent makes it see-through.',
   highlight: 'Drag over text to mark it.',
   blur: 'Drag over private details to hide them. Solid is the safe choice for text.',
   magnify: 'Drag to enlarge an area.',
@@ -338,6 +338,8 @@ export default function Editor() {
   const [borderPx, setBorderPx] = useState(8)
   const [skewDeg, setSkewDeg] = useState({ x: '0', y: '0' }) // Skew fields, degrees
   const [grid, setGrid] = useState(false) // View gridlines (Ctrl+G), as in Paint
+  const [clear, setClear] = useState(false) // Fill and Eraser make the picture transparent (PNG) instead of colour / white
+  const [bgBusy, setBgBusy] = useState('') // Remove background: what it is doing, '' = idle
   const [adj, setAdj] = useState({ b: 0, c: 0 }) // brightness / contrast being previewed, -100..100
   const [menu, setMenu] = useState<{ x: number; y: number; obj?: boolean; recent?: Recent; bar?: boolean } | null>(null) // right-click menu
   const [order, setOrder] = useState<Tool[]>(init.order) // toolbar order, drag to change
@@ -752,6 +754,35 @@ export default function Editor() {
       flash(`Couldn't read the text: ${(err as Error).message.replace(/^Error invoking remote method 'ocr': (Error: )?/, '')}`, { error: true })
     }
   }
+  /** Remove background (AI, on this computer): the subject stays, the rest turns see-through. One undo step. */
+  const removeBg = async () => {
+    if (!base || bgBusy) return
+    const flat = flatten(base, ops)
+    const why = (err: unknown) => (err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    let off = () => {}
+    try {
+      let files = await window.snap.aiFiles()
+      if (!files) {
+        const ok = await window.snap.ask({ message: 'Download the background remover?', ok: 'Download',
+          detail: 'Remove background needs a one-time download of about 200 MB (an AI model). After that it works offline, and your pictures never leave this computer.' })
+        if (!ok) return
+        setBgBusy('Downloading… 0%')
+        off = window.snap.onAiProgress((p) => setBgBusy(`Downloading… ${p}%`))
+        files = await window.snap.aiFiles(true)
+        off()
+      }
+      setBgBusy('Removing background…')
+      const { removeBackground } = await import('./bgremove')
+      commit(await removeBackground(flat, files!), [])
+      setSel([])
+      flash('Background removed – save as PNG to keep it see-through', { undo: true })
+    } catch (err) {
+      flash(`Couldn't remove the background: ${why(err)}`, { error: true })
+    } finally {
+      off()
+      setBgBusy('')
+    }
+  }
   /** Colour picker: the pixel under the click, with annotations, copied as #RRGGBB and used for drawing. */
   const pickColor = (x: number, y: number) => {
     const d = canvas.current!.getContext('2d')!.getImageData(x, y, 1, 1).data
@@ -941,7 +972,7 @@ export default function Editor() {
       return setText({ x, y, value: '' })
     }
     if (tool === 'pick') return pickColor(x, y)
-    if (tool === 'fill') return base && commit(floodFill(base, x, y, style.color), ops) // the picture only: objects stay editable
+    if (tool === 'fill') return base && commit(floodFill(base, x, y, clear ? '' : style.color), ops) // the picture only: objects stay editable
     if (tool === 'step') return add({ kind: 'step', ...s, pts: [x, y], n: nextStep(ops), ...(style.seq !== 'num' && { seq: style.seq }) })
     if (tool === 'stamp') return add({ kind: 'stamp', ...s, pts: [x, y], text: stamp })
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -1044,6 +1075,7 @@ export default function Editor() {
     if (tool === 'ocr') return grabText(tiny ? null : box(op.pts))
     if (op.kind !== 'pen' && Math.abs(x2 - x1) < 3 && Math.abs(y2 - y1) < 3) return
     if (op.kind === 'pen' && op.pts.length < 4) return
+    if (tool === 'eraser' && clear) return commit(erase(base, op.pts, op.width), ops) // cut out of the picture, one undo step
     if (tool === 'crop' && cut !== 'crop') {
       const cols = cut === 'cols'
       if (Math.abs(cols ? x2 - x1 : y2 - y1) < 3) return
@@ -1099,7 +1131,7 @@ export default function Editor() {
     : selOps.length && selOps.every((o) => o.kind === selOps[0].kind) ? (['blur', 'spotlight'].includes(selOps[0].kind) ? 'none' : selOps[0].kind) : selOps.length ? 'rect' : 'none'
   // controls a tool ignores: blur, crop and grab text use no colour, size or opacity; spotlight only opacity
   const panelKinds: string[] = tool === 'select' ? [...new Set(selOps.map((o) => o.kind))] : [tool]
-  const noColor = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'spotlight', 'crop', 'ocr', 'pick', 'measure', 'eraser'].includes(k))
+  const noColor = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'spotlight', 'crop', 'ocr', 'pick', 'measure', 'eraser'].includes(k) || (k === 'fill' && clear))
   const noOpacity = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'crop', 'ocr', 'pick', 'measure', 'fill', 'eraser'].includes(k))
   const showRedact = (tool === 'blur' && !selOps.length) || selOps.some((o) => o.kind === 'blur')
   const redactOf = selOps.find((o) => o.kind === 'blur')?.mode ?? (selOps.some((o) => o.kind === 'blur') ? 'pixel' : style.redact)
@@ -1265,7 +1297,8 @@ export default function Editor() {
               <canvas
                 ref={canvas}
                 className={`block ${tool === 'select' ? 'cursor-default' : 'cursor-crosshair'}`}
-                style={base ? { width: base.width * k, height: base.height * k, filter: adj.b || adj.c ? adjustFilter(adj.b, adj.c) : undefined } : undefined}
+                // the checkerboard shows through transparent parts of the picture (Fill/Eraser Transparent, Beautify shadow)
+                style={base ? { width: base.width * k, height: base.height * k, filter: adj.b || adj.c ? adjustFilter(adj.b, adj.c) : undefined, background: 'repeating-conic-gradient(#e3e5e8 0 25%, #fff 0 50%) 0 0 / 16px 16px' } : undefined}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} onContextMenu={onContext}
               />
               {grid && base && (() => {
@@ -1556,6 +1589,13 @@ export default function Editor() {
           <section>
             <h3 className={H3}>{heading}</h3>
             <div className="flex flex-col gap-4">
+              {(tool === 'fill' || tool === 'eraser') && (
+                <div className="flex flex-col gap-2">
+                  <div className={LABEL}>{tool === 'fill' ? 'Fill with' : 'Erase to'}</div>
+                  {seg<'paint' | 'clear'>([['paint', tool === 'fill' ? 'Colour' : 'White'], ['clear', 'Transparent']], clear ? 'clear' : 'paint', (v) => setClear(v === 'clear'))}
+                  {clear && <p className="m-0 text-xs text-fg-2">See-through parts show as a checkerboard. Save as PNG to keep them; JPG turns them white.</p>}
+                </div>
+              )}
               {!noColor && (
               <div>
                 <div className={LABEL}>Color</div>
@@ -1863,6 +1903,12 @@ export default function Editor() {
                     <button className={SMALL} onClick={() => (applyImage((c) => adjust(c, adj.b, adj.c)), setAdj({ b: 0, c: 0 }))}>Apply</button>
                   </div>
                 )}
+              </div>
+              <div>
+                <div className={LABEL}>Background</div>
+                <button className={`${SMALL} w-full`} disabled={!!bgBusy} onClick={removeBg} title="AI finds the subject and makes the rest see-through. Runs on this computer.">
+                  {bgBusy || 'Remove background'}
+                </button>
               </div>
               <div>
                 <div className={LABEL}>Border and shadow</div>
