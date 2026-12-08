@@ -98,6 +98,7 @@ export default function TrayMenu() {
           </>
         )}
         <Sep />
+        {item('Open SnapForge', ICONS.forge, () => send('forge'))}
         {item('Open image in SnapForge…', ICONS.image, () => send('editor-open'))}
         {item('Open captures folder', ICONS.folder, () => send('library'))}
         {item('Settings…', ICONS.settings, () => send('settings'))}

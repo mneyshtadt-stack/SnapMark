@@ -1219,6 +1219,13 @@ ipcMain.on('tray-menu', (_e, action: string, value?: unknown) => {
   else if (action === 'library') (close(), fs.mkdirSync(LIBRARY, { recursive: true }), shell.openPath(LIBRARY))
   else if (action === 'editor-last') (close(), openLastCapture())
   else if (action === 'editor-open') (close(), openImageFile())
+  else if (action === 'forge') {
+    close()
+    const [last] = recentCaptures(1)
+    // no captures yet: a blank white canvas to paste into (Ctrl+V)
+    if (last) openInEditor(last)
+    else openEditor(nativeImage.createFromBitmap(Buffer.alloc(800 * 600 * 4, 255), { width: 800, height: 600 }), '')
+  }
   else if (action === 'settings') (close(), openSettings())
   else if (action === 'login') {
     setStartAtLogin(value === true)

@@ -74,7 +74,7 @@ Create a preset for a fixed 1200 x 800 pixel region, configure cursor inclusion 
 SnapForge is SnapMark's editor: the workspace for annotating, editing, enhancing, combining, organizing, and exporting screenshots and other images. Below, "SnapMark Editor" means SnapForge.
 
 SNAPFORGE AT A GLANCE (version 2.4.0)
-Open it: Capture + edit (PrintScreen), the widget's SnapForge button, the tray menu (Open last capture / Open image in SnapForge), the recent-captures strip, SnapMark.exe --edit <image>, or drop an image file on the picture (opens in a new SnapForge window).
+Open it: Capture + edit (PrintScreen), the widget's SnapForge button, the tray menu (Open SnapForge: the last capture, or a blank canvas to paste into when there are none; Open image in SnapForge), the recent-captures strip, SnapMark.exe --edit <image>, or drop an image file on the picture (opens in a new SnapForge window).
 Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, rounded, ellipse, line and 14 Paint shapes, solid fill), Stamp (K), Step (S), Pen (P), Fill (F), Eraser (E), Highlight (H), Redact (B), Magnify (M), Spotlight (L), Crop (X), Grab text (G), Color picker (I), Measure (U).
 Saving (2.11.0): edits to a capture save by themselves and stay editable when you reopen it; other files use Save (Ctrl+S, over the file) and Save as (Ctrl+Shift+S); closing with unsaved changes asks Save / Don't save / Cancel. Header: Pin to screen, Drag (into a chat, mail or folder), Copy image.
 Objects: click to select, drag to move, Delete to remove, double-click text or a callout to edit it, restyle from the properties panel.

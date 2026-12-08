@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.14.1:** cleaner background removal.
+**New in 2.14.2:** open SnapForge from the tray.
+- **Open SnapForge** in the tray menu opens the editor with your last capture, or a blank canvas to paste a picture into (Ctrl+V) when you have none.
+
+**2.14.1:** cleaner background removal.
 - **Remove background no longer leaves a faded haze.** Edges are crisp, and on a photo with no clear subject (such as a landscape) SnapMark now says so and leaves the picture as it was.
 
 **2.14.0:** remove backgrounds and see-through pictures.
