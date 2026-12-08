@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.12.1:** fixes from a deep test of every button.
+**New in 2.12.2:** capture fixes from a pixel-accuracy test.
+- **You can keep working right after a capture.** The app you were in gets the keyboard back at once, and browsers and other apps (Edge, Chrome, Teams) keep updating. Before, typing went nowhere and a page or video could look frozen until SnapMark was closed.
+- **Exact sizes.** A captured area is now always exactly the size shown while you drag (it could be 1 pixel off on screens scaled to 150%).
+
+**2.12.1:** fixes from a deep test of every button.
 - **Quitting is reliable.** Quit no longer shows a "JavaScript error in the main process" or hangs. If you pick Cancel when SnapMark asks to save, your hotkeys and the floating widget keep working (before, hotkeys stopped until a restart).
 - **Your captures are safe.** Ctrl+A then Ctrl+X no longer saves a blank picture over the capture. A capture you delete from the recent strip is not saved again by its open window. Opening a capture that is already open shows that window instead of a second copy.
 - **Saving problems are handled.** If the captures folder is missing, the capture is kept in a temporary folder and copied, and later captures still work. If a save fails when you close SnapForge, it asks whether to close without saving.

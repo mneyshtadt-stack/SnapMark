@@ -335,7 +335,15 @@ ipcMain.on('pick', async (e, msg: { type: string; x?: number; y?: number; width?
   for (const o of overlays) {
     startData.delete(o.win.webContents.id)
     // keep it as the next capture's spare: a new overlay window takes ~1.5 s to load
+    // Chromium hides without activating another window, so the hidden overlay stayed the active window:
+    // keys went nowhere, and Chromium apps (Edge, Teams) still thought they were covered and stopped painting.
+    // Move it off screen first (they re-check on that), then let blur() hand focus to the window that had it
+    // before the capture (only once it is not always-on-top), then hide. overlay-ready puts it back in place.
+    o.win.setPosition(-32000, -32000)
+    const active = o.win.isFocused()
+    if (active) (o.win.setAlwaysOnTop(false), o.win.blur())
     o.win.hide()
+    if (active) o.win.setAlwaysOnTop(true, 'screen-saver')
     if (spares.get(o.shot.display.id)?.isDestroyed() === false) o.win.destroy()
     else spares.set(o.shot.display.id, o.win)
   }
@@ -373,7 +381,15 @@ ipcMain.on('pick', async (e, msg: { type: string; x?: number; y?: number; width?
     const b = display.bounds
     const p0 = screen.dipToScreenPoint({ x: b.x + msg.x!, y: b.y + msg.y! })
     const p1 = screen.dipToScreenPoint({ x: b.x + msg.x! + msg.width!, y: b.y + msg.y! + msg.height! })
-    const r = { x: p0.x, y: p0.y, width: p1.x - p0.x, height: p1.y - p0.y }
+    let r = { x: p0.x, y: p0.y, width: p1.x - p0.x, height: p1.y - p0.y }
+    const s = display.scaleFactor
+    if (msg.x! >= 0 && msg.y! >= 0 && msg.x! + msg.width! <= b.width + 0.01 && msg.y! + msg.height! <= b.height + 0.01) {
+      // on one display: round like the overlay's size label, so the file is exactly the W x H it showed
+      // (dipToScreenPoint rounds fractional DIP corners its own way and was 1 px off at 150%)
+      const o = screen.dipToScreenRect(null, b)
+      const x = Math.round(msg.x! * s), y = Math.round(msg.y! * s)
+      r = { x: o.x + x, y: o.y + y, width: Math.min(Math.round(msg.width! * s), o.width - x), height: Math.min(Math.round(msg.height! * s), o.height - y) }
+    }
     lastRegion = r
     if (msg.scroll) return scrollCapture(r)
     const img = cropVirtual(r)

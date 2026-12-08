@@ -39,7 +39,7 @@ window.__st = () => {
   while (stack.length) { const x = stack.pop(); if (x.type === T) { f = x; break } if (x.sibling) stack.push(x.sibling); if (x.child) stack.push(x.child) }
   const v = []
   for (let h = f.memoizedState; h; h = h.next) v.push(h.memoizedState)
-  return { base: v[0], ops: v[1], past: v[2], future: v[3], tool: v[4], shape: v[6], stamp: v[7], style: v[8], cut: v[9], sel: v[10], text: v[14], zoom: v[15], ocr: v[30] }
+  return { base: v[0], ops: v[1], past: v[2], future: v[3], tool: v[4], shape: v[6], stamp: v[7], style: v[8], cut: v[9], sel: v[10], text: v[14], zoom: v[15], ocr: v[31] }
 }
 window.__s = () => { const s = __st(); return { w: s.base?.width, h: s.base?.height, ops: s.ops, past: s.past.length, future: s.future.length, tool: s.tool, style: s.style, sel: s.sel, cut: s.cut, zoom: s.zoom, ocr: s.ocr, shape: s.shape, stamp: s.stamp, text: s.text } }
 window.__pt = (ix, iy) => { const c = document.querySelector('canvas'); const r = c.getBoundingClientRect(); return [r.left + ix * r.width / c.width, r.top + iy * r.height / c.height] }
