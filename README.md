@@ -10,7 +10,9 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2f6fed"></a>
 </p>
 
-<p align="center"><img src="docs/snapforge.png" width="860" alt="SnapForge, SnapMark's editor, with a numbered step, a box, a highlight, a callout and an ellipse on a report"></p>
+<p align="center"><a href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest"><b>⬇ Download for Windows</b></a> · free, no account, no ads</p>
+
+<p align="center"><img src="docs/demo.gif" width="860" alt="Marking up a screenshot in SnapForge: a numbered step, an arrow, a box, text and a redacted email, then Copy image"></p>
 
 ## Why SnapMark
 
@@ -23,6 +25,10 @@
 - **Never lose work.** Edits to a capture save themselves and stay editable when you reopen it.
 - **Pin to screen.** Keep a picture above other windows; scroll to fade it, double-click to close.
 - **Fits Windows 11.** Tray icon, a floating widget (bar, round button or auto-hide tab), dark mode and your accent colour. Updates itself.
+
+## The SnapForge editor
+
+<p align="center"><img src="docs/snapforge.png" width="760" alt="SnapForge, SnapMark's editor, with a numbered step, a box, a highlight, a callout and an ellipse on a report"></p>
 
 ## Install
 
@@ -50,6 +56,10 @@ SnapForge lists each tool's key in its tooltip (for example A arrow, T text, S s
 ## Features and roadmap
 
 Every capture and editor feature, marked available, partial or planned: [docs/SnapMark_Feature_Reference.txt](docs/SnapMark_Feature_Reference.txt). What changed in each version: [release notes](https://github.com/mneyshtadt-stack/SnapMark/releases).
+
+## Like it?
+
+If SnapMark saves you time, please **⭐ star this repo**. It helps other people find it. Sharing it with a colleague helps even more.
 
 ## Feedback
 

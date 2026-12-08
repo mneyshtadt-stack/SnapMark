@@ -1,0 +1,27 @@
+name: Report a problem
+description: Something in SnapMark doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? A screenshot helps (you can paste one).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SnapMark version
+      description: Settings › About
+      placeholder: "2.11.4"
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options: [Windows 11, Windows 10]
+  - type: input
+    id: screens
+    attributes:
+      label: Monitors and scaling
+      placeholder: "2 monitors, 150% and 100%"
