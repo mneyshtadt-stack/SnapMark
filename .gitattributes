@@ -1,0 +1,2 @@
+# keep the language bar to the app itself: test and build scripts are not part of SnapMark
+scripts/** linguist-vendored
