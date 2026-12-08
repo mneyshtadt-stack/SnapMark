@@ -36,6 +36,8 @@ const api = {
   onEditorOpen: (cb: (d: { dataUrl: string; path: string; ops?: unknown; auto?: boolean }) => void) => ipcRenderer.on('editor-open', (_e, d) => cb(d)),
   onSaveAndClose: (cb: () => void) => ipcRenderer.on('save-and-close', () => cb()),
   onSaveNow: (cb: () => void) => ipcRenderer.on('save-now', () => cb()),
+  onCaptureGone: (cb: () => void) => ipcRenderer.on('capture-gone', () => cb()),
+  closeCancelled: () => ipcRenderer.send('editor-close-cancelled'),
   /** Starts a Windows drag of the picture (into a chat, mail or folder). Call from dragstart. */
   editorDrag: (dataUrl: string) => ipcRenderer.send('editor-drag', dataUrl),
   pinImage: (dataUrl: string) => ipcRenderer.send('pin-image', dataUrl),

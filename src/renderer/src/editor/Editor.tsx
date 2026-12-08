@@ -268,6 +268,15 @@ const NUM = 'h-8 w-full rounded-lg border border-line-strong px-2 text-sm'
 const SEG = (on: boolean) => `h-7 flex-1 rounded-lg text-xs ${on ? 'bg-surface font-semibold shadow-[0_1px_3px_rgba(0,0,0,.15)]' : 'hover:bg-hover'}`
 const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]
 
+/** True when an image has exactly the pixels of a canvas (the capture just copied, pasted back into its own window). */
+function samePicture(img: HTMLImageElement, c: HTMLCanvasElement) {
+  if (img.naturalWidth !== c.width || img.naturalHeight !== c.height) return false
+  const a = toCanvas(img, c.width, c.height).getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+  const b = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
 export default function Editor() {
   const [base, setBase] = useState<HTMLCanvasElement | null>(null)
   const [ops, setOps] = useState<Op[]>([])
@@ -299,6 +308,7 @@ export default function Editor() {
   const [compact, setCompact] = useState(() => innerHeight < 760)
   const loading = useRef(true)
   const loadedBase = useRef<HTMLCanvasElement | null>(null)
+  const cutBlank = useRef<HTMLCanvasElement | null>(null) // the blank left by cutting the whole picture
   const [ocr, setOcr] = useState<{ busy: boolean; text: string; error?: string } | null>(null)
   const [size, setSize] = useState({ w: '', h: '', lock: true })
   const [borderPx, setBorderPx] = useState(8)
@@ -364,10 +374,13 @@ export default function Editor() {
     setRev((r) => r + 1)
   }, [base, ops])
   const dirty = rev !== savedRev
+  const typing = !!text?.value.trim()
+  // after cutting the whole picture (Ctrl+A, Ctrl+X) the capture's file keeps the picture: the blank is never auto-saved
+  const keepFile = () => auto && !!base && base === cutBlank.current && !ops.length
   useEffect(() => {
-    window.snap.editorState({ dirty, auto: auto && !!path })
+    window.snap.editorState({ dirty: (dirty && !keepFile()) || typing, auto: auto && !!path })
     document.title = `SnapForge – ${path ? basename(path) : 'Untitled'}${dirty && !auto ? ' •' : ''}`
-  }, [dirty, auto, path])
+  }, [dirty, auto, path, typing])
   useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify({ style, shape, stamp, order })), [style, shape, stamp, order])
   useEffect(() => {
     if (base) setSize((s) => ({ ...s, w: String(base.width), h: String(base.height) }))
@@ -486,9 +499,11 @@ export default function Editor() {
     setNote(n)
     setTimeout(() => setNote((x) => (x === n ? null : x)), opt.undo ? 5000 : 2500) // an older message's timer must not clear a newer one
   }
+  /** The picture as shown: with a Brightness/Contrast preview that isn't applied yet. */
+  const shown = () => (adj.b || adj.c ? adjust(canvas.current!, adj.b, adj.c) : canvas.current!)
   const copyImage = async () => {
     if (!canvas.current) return
-    await window.snap.copy(canvas.current.toDataURL('image/png'))
+    await window.snap.copy(shown().toDataURL('image/png'))
     flash('Image copied – paste it anywhere with Ctrl+V')
   }
   // Windows (Paint) cut: the marked picture goes to the clipboard and the canvas is left blank; Ctrl+Z brings it back
@@ -499,6 +514,7 @@ export default function Editor() {
     const g = blank.getContext('2d')!
     g.fillStyle = '#fff'
     g.fillRect(0, 0, blank.width, blank.height)
+    cutBlank.current = blank
     commit(blank, [])
     select([])
     flash('Picture cut and copied – paste it with Ctrl+V', { undo: true })
@@ -507,7 +523,7 @@ export default function Editor() {
     localStorage.setItem(CLIP_KEY, JSON.stringify(sel.map((i) => ops[i])))
     pasteCount.current = 0
     // the annotated image goes to the Windows clipboard too, so Ctrl+V works in other apps
-    if (canvas.current) await window.snap.copy(canvas.current.toDataURL('image/png'))
+    if (canvas.current) await window.snap.copy(shown().toDataURL('image/png'))
     flash(`${sel.length} object${sel.length > 1 ? 's' : ''} copied (image on clipboard)`)
   }
   const cutObjects = async () => {
@@ -520,6 +536,7 @@ export default function Editor() {
     if (dataUrl && base) {
       const img = new Image()
       img.onload = () => {
+        if (samePicture(img, base)) return pasteObjects()
         commit(toCanvas(img, img.naturalWidth, img.naturalHeight), [])
         select([])
         setZoom(Math.min(1, fitZoom(img.naturalWidth, img.naturalHeight)))
@@ -528,6 +545,9 @@ export default function Editor() {
       img.src = dataUrl
       return
     }
+    pasteObjects()
+  }
+  const pasteObjects = () => {
     const items = sanitizeOps(JSON.parse(localStorage.getItem(CLIP_KEY) ?? '[]'))
     if (!items.length || !base) return
     const d = 20 * ++pasteCount.current
@@ -578,22 +598,31 @@ export default function Editor() {
   }
   // a capture saves itself 1.5 s after the last change
   useEffect(() => {
-    if (!auto || !path || !dirty || drag.current || text) return
+    if (!auto || !path || !dirty || drag.current || text || keepFile()) return
     const t = setTimeout(save, 1500)
     return () => clearTimeout(t)
   })
   // closing with unsaved edits: a capture saves and then closes; anything else lets main ask Save / Don't save / Cancel
   const state = useRef({ dirty, auto, save })
-  state.current = { dirty, auto: auto && !!path, save }
+  state.current = { dirty: dirty && !keepFile(), auto: auto && !!path, save }
+  const forceClose = useRef(false)
   useEffect(() => {
+    const saveAndClose = () => state.current.save().then(async (ok) => {
+      if (!ok && !(await window.snap.ask({ message: 'Close without saving?', detail: 'Your changes couldn’t be saved, so they are lost if you close now.', ok: 'Close without saving' })))
+        return window.snap.closeCancelled()
+      forceClose.current = true
+      setTimeout(() => window.close(), 50)
+    })
     const before = (e: BeforeUnloadEvent) => {
-      if (!state.current.dirty) return
+      if (!state.current.dirty || forceClose.current) return
       e.preventDefault()
       e.returnValue = ''
-      if (state.current.auto) state.current.save().then((ok) => ok && setTimeout(() => window.close(), 50))
+      if (state.current.auto) saveAndClose()
     }
     window.addEventListener('beforeunload', before)
-    window.snap.onSaveAndClose(() => state.current.save().then((ok) => ok && setTimeout(() => window.close(), 50)))
+    window.snap.onSaveAndClose(saveAndClose)
+    // the file was moved to the Recycle Bin: keep the picture, but never write the file back
+    window.snap.onCaptureGone(() => (setPath(''), setAuto(false), flash('This capture was deleted. Use Save as to keep your edits.')))
     window.snap.onSaveNow(() => state.current.save())
     return () => window.removeEventListener('beforeunload', before)
   }, [])
@@ -613,7 +642,7 @@ export default function Editor() {
   const openRecent = async (p: string) => {
     if (p === path) return
     if (dirty) {
-      if (auto) await save() // a capture keeps its edits
+      if (auto) { if (!keepFile() && !(await save())) return } // a capture keeps its edits; a failed save keeps it open
       else if (!(await ask('Open another capture?', 'Your changes to this picture aren’t saved.', 'Discard changes'))) return
     }
     load(await window.snap.openRecent(p))
@@ -682,7 +711,7 @@ export default function Editor() {
   }
   const dragOut = (e: React.DragEvent) => {
     e.preventDefault()
-    if (canvas.current) window.snap.editorDrag(canvas.current.toDataURL('image/png'))
+    if (canvas.current) window.snap.editorDrag(shown().toDataURL('image/png'))
   }
 
   const setZoomClamped = (z: number) => setZoom(Math.min(8, Math.max(0.1, z)))
@@ -802,7 +831,7 @@ export default function Editor() {
           ]
         : [
             ['Cut', cutImage, false, 'Ctrl+X'], ['Copy image', copyImage, false, 'Ctrl+C'], ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
-            ['Save', save, false, 'Ctrl+S'], ['Save as…', saveAs, false, 'Ctrl+Shift+S'], ['Pin to screen', () => window.snap.pinImage(canvas.current!.toDataURL('image/png'))], null,
+            ['Save', save, false, 'Ctrl+S'], ['Save as…', saveAs, false, 'Ctrl+Shift+S'], ['Pin to screen', () => window.snap.pinImage(shown().toDataURL('image/png'))], null,
             ['Grab text from image', () => grabText(null)], ['Redact private details', redactText]
           ]
   useEffect(() => {
@@ -1092,7 +1121,7 @@ export default function Editor() {
           )}
           <button className={`${BTN} !h-9 !px-4`} onClick={saveAs} title="Save as PNG, JPG, WebP or SnapForge project · Ctrl+Shift+S">Save as…</button>
           <button aria-label="Pin to screen" title="Pin to screen – keeps the picture above other windows" className={ICON_BTN}
-            onClick={() => canvas.current && window.snap.pinImage(canvas.current.toDataURL('image/png'))}>
+            onClick={() => canvas.current && window.snap.pinImage(shown().toDataURL('image/png'))}>
             {I(<><path d="M12 3l5 5-2.5 1.2-3 3 .6 3.6-1.8 1.2-7.3-7.3 1.2-1.8 3.6.6 3-3z" /><path d="M6.5 13.5L3 17" /></>)}
           </button>
           <span

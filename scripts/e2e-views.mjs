@@ -157,7 +157,7 @@ ok('Reset widget position', await click(st, 'Reset widget position'))
 await click(st, 'Check for updates')
 let upd = ''
 for (let i = 0; i < 40 && (!upd || upd.startsWith('Checking')); i++) (await sleep(250), (upd = await st.ev(`document.querySelector('[role=status]').textContent`)))
-ok('Check for updates answers', /up to date|is available|Couldn't check/.test(upd), upd)
+ok('Check for updates answers', /up to date|is available|Couldn't check/i.test(upd), upd)
 
 // restore defaults: confirm, then everything is back
 await click(st, 'Restore defaults')
@@ -385,7 +385,7 @@ await tray.ev(`document.querySelector('[role=status]').textContent`)
 await click(tray, 'Check for updates')
 upd = ''
 for (let i = 0; i < 40 && (!upd || upd.startsWith('Checking')); i++) (await sleep(250), (upd = await tray.ev(`document.querySelector('[role=status]').textContent`)))
-ok('tray Check for updates answers', /up to date|is available|Couldn't check/.test(upd), upd)
+ok('tray Check for updates answers', /up to date|is available|Couldn't check/i.test(upd), upd)
 
 // widget Hide
 await (await W()).ev(`window.snap.widget('hide'), true`)

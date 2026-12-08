@@ -53,7 +53,9 @@ function startsAtLogin() {
 }
 // reg.exe takes ~80 ms, too slow for every tray right-click: look it up once, then track our own changes
 let loginOn: boolean | undefined
-const setStartAtLogin = (on: boolean) => ((loginOn = on), app.setLoginItemSettings({ openAtLogin: on, enabled: on, ...LOGIN_ITEM }))
+// a dev copy on a scratch profile (tests) must not change the real sign-in entry, which it shares with the installed app
+const TEST_PROFILE = !app.isPackaged && !!process.env.SNAPMARK_DATA
+const setStartAtLogin = (on: boolean) => ((loginOn = on), TEST_PROFILE || app.setLoginItemSettings({ openAtLogin: on, enabled: on, ...LOGIN_ITEM }))
 const PRELOAD = join(__dirname, '../preload/index.js')
 const resource = (f: string) =>
   app.isPackaged ? join(process.resourcesPath, f) : join(app.getAppPath(), f === 'icon.ico' ? 'build' : 'resources', f)
@@ -86,6 +88,7 @@ let tray: Tray | null = null
 let widget: BrowserWindow | null = null
 let settings: BrowserWindow | null = null
 let quitting = false
+let quitRequested = false // Quit was asked for; an editor that was saving closes and quits again
 const startData = new Map<number, unknown>() // webContents id -> what that window's init() returns
 const allowedSavePath = new Map<number, string>() // write-image only to a path the user picked in the dialog
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -523,19 +526,40 @@ function finish(mode: Mode, image: NativeImage) {
   const ext = c.format === 'jpg' ? 'jpg' : 'png'
   const bytes = ext === 'jpg' ? image.toJPEG(92) : image.toPNG()
   // never overwrite: two captures in the same second get "… 2.png"
-  const dir = c.save ? LIBRARY : join(app.getPath('temp'), 'SnapMark')
-  fs.mkdirSync(dir, { recursive: true })
-  const file = join(dir, freeName(captureName(new Date(), captureApp), ext, (f) => fs.existsSync(join(dir, f))))
-  fs.writeFileSync(file, bytes)
+  const write = (dir: string) => {
+    fs.mkdirSync(dir, { recursive: true })
+    const f = join(dir, freeName(captureName(new Date(), captureApp), ext, (n) => fs.existsSync(join(dir, n))))
+    fs.writeFileSync(f, bytes)
+    return f
+  }
+  const temp = join(app.getPath('temp'), 'SnapMark')
+  let saved = c.save
+  let file: string
+  try {
+    file = write(c.save ? LIBRARY : temp)
+  } catch (e) {
+    // the captures folder is gone (unplugged drive, offline share): keep the capture going instead of blocking every later one
+    saved = false
+    try {
+      file = write(temp)
+    } catch {
+      notify(`Couldn't save the capture: ${(e as Error).message}`)
+      return endCapture()
+    }
+    if (c.save) notify(`Couldn't save to ${folderLabel(LIBRARY)}, so this capture is only copied. Check the folder in Settings.`)
+  }
   if (c.sound) widget?.webContents.send('sound')
-  const where = c.save ? folderLabel(LIBRARY) : 'not saved'
-  const copied = copyPng(image.toPNG())
-  copied.catch((e) => notify(`Copy to clipboard failed: ${e.message}`))
-  const after = mode === 'edit' ? 'editor' : c.after
-  if (after === 'editor') openEditor(image, c.save ? file : '')
-  else if (after === 'thumb') showThumb(file, image)
-  else copied.then(() => notify(`Saved to ${where}`, 'Copied to clipboard', () => openInEditor(file)))
-  endCapture()
+  const where = folderLabel(LIBRARY)
+  try {
+    const copied = copyPng(image.toPNG())
+    copied.catch((e) => notify(`Copy to clipboard failed: ${e.message}`))
+    const after = mode === 'edit' ? 'editor' : c.after
+    if (after === 'editor') openEditor(image, saved ? file : '')
+    else if (after === 'thumb') showThumb(file, image)
+    else copied.then(() => notify(saved ? `Saved to ${where}` : 'Captured (not saved)', 'Copied to clipboard', () => openInEditor(file)))
+  } finally {
+    endCapture()
+  }
 }
 /** "Pictures\SnapMark" rather than the whole path. */
 function folderLabel(dir: string) {
@@ -675,6 +699,7 @@ function makeEditor() {
     dirty.delete(id)
     autoSaving.delete(id)
     if (lastEditor === win) lastEditor = null
+    if (quitRequested) setImmediate(() => app.quit())
   })
   // the page refused to close (unsaved edits): ask. Save asks the page to save, then it closes itself.
   win.webContents.on('will-prevent-unload', (ev) => {
@@ -686,10 +711,17 @@ function makeEditor() {
     })
     if (choice === 1) ev.preventDefault() // close without saving
     else if (choice === 0) win.webContents.send('save-and-close')
+    else quitCancelled()
   })
   load(win, 'editor')
   return win
 }
+// the quit closed the widget before an editor stopped it, so bring the widget back
+function quitCancelled() {
+  quitRequested = false
+  if (!widget || widget.isDestroyed()) createWidget()
+}
+ipcMain.on('editor-close-cancelled', quitCancelled)
 ipcMain.on('editor-state', (e, s: { dirty: boolean; auto: boolean }) => {
   dirty.set(e.sender.id, !!s?.dirty)
   if (s?.auto) autoSaving.add(e.sender.id)
@@ -701,6 +733,14 @@ const prepareEditor = () => {
 
 /** Opens a picture in SnapForge: in the last SnapForge window when it has nothing unsaved, else in a new one. */
 function openEditor(image: NativeImage, file: string, ops?: unknown) {
+  // already open in a window: show that one, so two windows never save over each other
+  const open = file && BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible() && editorFile.get(w.webContents.id)?.toLowerCase() === file.toLowerCase())
+  if (open) {
+    if (open.isMinimized()) open.restore()
+    open.show()
+    open.focus()
+    return
+  }
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
   const wa = d.workArea
   const { width, height } = image.getSize()
@@ -1228,6 +1268,13 @@ ipcMain.handle('capture-action', async (_e, file: unknown, action: unknown) => {
   else if (action === 'delete') {
     await shell.trashItem(file) // Recycle Bin, so it can be restored
     fs.rmSync(editsFile(file), { force: true })
+    // a window still showing it keeps the picture but forgets the file, so its next save can't bring the file back
+    for (const w of BrowserWindow.getAllWindows()) {
+      const id = w.webContents.id
+      if (editorFile.get(id)?.toLowerCase() !== file.toLowerCase()) continue
+      editorFile.set(id, '')
+      w.webContents.send('capture-gone')
+    }
   }
 })
 ipcMain.handle('open-recent', (e, file: string) => {
@@ -1404,7 +1451,10 @@ else {
     else setWidgetVisible(true)
   })
   app.on('window-all-closed', () => {}) // keep running in the tray
-  app.on('before-quit', () => {
+  // a SnapForge window with unsaved edits can still cancel the quit (it saves first, or the user picks Cancel),
+  // so the hotkeys stop only once the quit really happens; a window that closes after saving quits again
+  app.on('before-quit', () => (quitRequested = true))
+  app.on('will-quit', () => {
     quitting = true
     helper?.stdin?.end()
   })
@@ -1422,7 +1472,7 @@ else {
     for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const)
       screen.on(ev as 'display-added', () => setTimeout(() => (placeWidget(), resetOverlays()), 500))
     // other apps can claim topmost too (e.g. after a full-screen window); keep the widget above them
-    setInterval(() => !capturing && widget?.isVisible() && widget.moveTop(), 2000)
+    setInterval(() => !capturing && widget && !widget.isDestroyed() && widget.isVisible() && widget.moveTop(), 2000)
     setTimeout(prepareOverlays, 1500)
     setTimeout(() => trayMenu || makeTrayMenu(), 2000)
     setTimeout(prepareEditor, 3000) // SnapForge opens at once after the first capture too

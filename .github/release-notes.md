@@ -1,6 +1,12 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.12.0:** scrolling capture.
+**New in 2.12.1:** fixes from a deep test of every button.
+- **Quitting is reliable.** Quit no longer shows a "JavaScript error in the main process" or hangs. If you pick Cancel when SnapMark asks to save, your hotkeys and the floating widget keep working (before, hotkeys stopped until a restart).
+- **Your captures are safe.** Ctrl+A then Ctrl+X no longer saves a blank picture over the capture. A capture you delete from the recent strip is not saved again by its open window. Opening a capture that is already open shows that window instead of a second copy.
+- **Saving problems are handled.** If the captures folder is missing, the capture is kept in a temporary folder and copied, and later captures still work. If a save fails when you close SnapForge, it asks whether to close without saving.
+- **SnapForge:** text you are still typing is no longer lost; Ctrl+V right after a capture pastes your copied objects; copy, drag and pin include a Brightness/Contrast change you haven't applied yet.
+
+**2.12.0:** scrolling capture.
 - **Capture a whole page, chat or list in one picture.** Choose **Scrolling capture** in the tray menu, or press **S** on the capture screen, then drag the part that scrolls or click a window. SnapMark scrolls it for you and joins the pictures, without repeating sticky headers or footers. It stops by itself at the end; press **Esc** or **Stop** to finish sooner. Works in browsers, web apps with a scrolling pane, feeds that load more as you scroll, and classic Windows lists and text boxes.
 - **Win shortcuts as hotkeys.** You can now set Win+Shift+S (and other Win shortcuts Windows keeps for itself) as a SnapMark hotkey, so it opens SnapMark instead of the Snipping Tool.
 - The tray menu's update status is no longer cut off.
