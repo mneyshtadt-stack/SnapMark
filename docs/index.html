@@ -122,22 +122,18 @@ footer{padding:36px 0;text-align:center;color:var(--muted);font-size:14px;border
     <h2>Questions</h2>
     <details><summary>Is SnapMark really free?</summary><p>Yes. It's open source under the MIT license, with no ads, no account, no trial and no paid version.</p></details>
     <details><summary>Does it send my screenshots anywhere?</summary><p>No. Captures stay on your PC. Text recognition uses the OCR built into Windows, offline. The only network request is the update check against GitHub.</p></details>
-    <details><summary>Windows says "Windows protected your PC". Is it safe?</summary><p>The installer isn't code-signed yet, so SmartScreen asks once. Click <b>More info › Run anyway</b>. The full source code is on GitHub and every release is built there automatically. Signing is on its way: see the code signing policy below.</p></details>
+    <details><summary>Windows says "Windows protected your PC". Is it safe?</summary><p>The installer isn't code-signed yet, so SmartScreen asks once. Click <b>More info › Run anyway</b>. The full source code is on GitHub and every release is built there automatically.</p></details>
     <details><summary>Does it work with several monitors and display scaling?</summary><p>Yes. You can capture across monitors with different scaling, and screenshots are pixel-exact.</p></details>
     <details><summary>Can I change the hotkeys?</summary><p>Yes, in Settings. You can also choose what happens after a capture: show a thumbnail, open the editor, or just copy.</p></details>
     <details><summary>How do I report a bug or suggest a feature?</summary><p>Open an issue on <a href="https://github.com/mneyshtadt-stack/SnapMark/issues/new/choose">GitHub</a>. SnapMark links there from Settings › About too.</p></details>
-    <details id="code-signing-policy"><summary>Code signing policy</summary><p>Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a> (application in progress; until it is approved, installers are not signed). Releases are built only by GitHub Actions from the <a href="https://github.com/mneyshtadt-stack/SnapMark">source repository</a>, and each signed release is approved by hand. Committers, reviewers and approvers: <a href="https://github.com/mneyshtadt-stack">mneyshtadt-stack</a> (owner and sole maintainer). Privacy: SnapMark will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The one automatic request is an update check that reads the latest release from GitHub's public API; it sends no captures or personal data.</p></details>
   </div>
 </section>
 
 <footer>
-  <div class="wrap">SnapMark is free and open source (MIT) · <a href="https://github.com/mneyshtadt-stack/SnapMark">Source on GitHub</a> · <a href="https://github.com/mneyshtadt-stack/SnapMark/releases">Release notes</a> · <a href="#code-signing-policy">Code signing policy</a></div>
+  <div class="wrap">SnapMark is free and open source (MIT) · <a href="https://github.com/mneyshtadt-stack/SnapMark">Source on GitHub</a> · <a href="https://github.com/mneyshtadt-stack/SnapMark/releases">Release notes</a></div>
 </footer>
 
 <script>
-// links to #code-signing-policy should land on it opened
-const openHash = () => { const d = document.getElementById(location.hash.slice(1)); if (d?.tagName === 'DETAILS') d.open = true }
-addEventListener('hashchange', openHash); openHash()
 // point the button straight at the newest installer when GitHub answers; the releases page stays the fallback
 fetch('https://api.github.com/repos/mneyshtadt-stack/SnapMark/releases/latest').then(r => r.json()).then(r => {
   const a = (r.assets || []).find(a => /Setup.*\.exe$/.test(a.name))
