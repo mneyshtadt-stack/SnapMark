@@ -10,14 +10,14 @@ window.addEventListener('DOMContentLoaded', () => document.documentElement.style
 const api = {
   /** View-specific start data that main prepared for this window. */
   init: () => ipcRenderer.invoke('init'),
-  pickRegion: (r: Rect) => ipcRenderer.send('pick', { type: 'region', ...r }),
-  pickWindow: (x: number, y: number) => ipcRenderer.send('pick', { type: 'window', x, y }),
+  pickRegion: (r: Rect, scroll = false) => ipcRenderer.send('pick', { type: 'region', ...r, scroll }),
+  pickWindow: (x: number, y: number, scroll = false) => ipcRenderer.send('pick', { type: 'window', x, y, scroll }),
   pickFull: () => ipcRenderer.send('pick', { type: 'full' }),
   pickLast: () => ipcRenderer.send('pick', { type: 'last' }),
   pickDelay: () => ipcRenderer.send('pick', { type: 'delay' }),
   pickCancel: () => ipcRenderer.send('pick', { type: 'cancel' }),
   /** A prepared overlay gets its screenshot pushed when the capture starts. */
-  onShot: (cb: (s: { dataUrl: string; scale: number; loupe: boolean; last: boolean }) => void) => ipcRenderer.on('overlay-shot', (_e, s) => cb(s)),
+  onShot: (cb: (s: { dataUrl: string; scale: number; loupe: boolean; last: boolean; scroll?: boolean }) => void) => ipcRenderer.on('overlay-shot', (_e, s) => cb(s)),
   overlayReady: () => ipcRenderer.send('overlay-ready'),
   /** A selection that crosses displays is drawn on every overlay. */
   overlaySel: (r: Rect | null) => ipcRenderer.send('overlay-sel', r),
@@ -50,6 +50,8 @@ const api = {
   /** A preloaded Settings window is being shown: fresh data. */
   onSettingsOpen: (cb: (d: unknown) => void) => ipcRenderer.on('settings-open', (_e, d) => cb(d)),
   hotkeysPause: (on: boolean) => ipcRenderer.send('hotkeys-pause', on),
+  /** a Win+key pressed while a hotkey box is focused (Windows never delivers those to the page) */
+  onHotkeyKey: (cb: (k: [number, number]) => void) => ipcRenderer.on('hotkey-key', (_e, k) => cb(k)),
   openLink: (which: 'notes' | 'issues' | 'idea' | 'repo' | 'releases') => ipcRenderer.send('open-link', which),
   trayMenu: (action: string, value?: unknown) => ipcRenderer.send('tray-menu', action, value),
   traySize: (h: number) => ipcRenderer.send('tray-size', h),

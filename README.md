@@ -17,6 +17,7 @@
 ## Why SnapMark
 
 - **One key to capture.** PrintScreen picks an area or a window, Ctrl+PrintScreen copies straight to the clipboard, Shift+PrintScreen takes the whole screen. Change any of them in Settings.
+- **Scrolling capture.** Capture a whole web page, chat or list in one picture: SnapMark scrolls it and joins the pictures, without repeating sticky headers.
 - **Precise selection.** A magnifier shows the pixel position and colour. Shift makes a square, Alt draws from the centre, Space moves the selection, 1–4 lock a ratio, R repeats the last area, D waits 3 seconds. Works across monitors and display scaling.
 - **Share in a second.** Every capture is copied and saved with a readable name, like `SnapMark 2026-12-07 16.02.56 – Chrome.png`. A thumbnail in the corner lets you drag it into a chat or mail, or edit, copy or pin it.
 - **Mark it up in SnapForge.** Arrow, text, callout, shapes, stamps, highlight, numbered steps, pen, magnify, spotlight, crop, color picker, measure and Beautify (background, padding, rounded corners, shadow).

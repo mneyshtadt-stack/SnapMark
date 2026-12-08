@@ -1,5 +1,5 @@
 import {
-  app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, screen, shell,
+  app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, screen, shell,
   systemPreferences, Tray, type Display, type NativeImage
 } from 'electron'
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process'
@@ -10,6 +10,7 @@ import {
   captureName, freeName, HOTKEYS, hotkeyProblem, isNewer, isWidgetStyle, keyName, parseConfig, shortKey, widgetOrder,
   type Capture, type Config, type Hotkey, type HotkeyName, type WidgetStyle
 } from '../shared/keys'
+import { Stitcher, type Frame } from '../shared/stitch'
 
 const REPO = 'https://github.com/mneyshtadt-stack/SnapMark'
 const RELEASES = `${REPO}/releases`
@@ -134,8 +135,10 @@ function onHelperLine(line: string) {
   const [cmd, ...rest] = line.split(' ')
   if (cmd === 'hotkey') rest[0] === 'full' ? capture('edit', true) : capture(rest[0] === 'quick' ? 'quick' : 'edit')
   else if (cmd === 'app') appWaiter?.(rest.join(' '))
-  else if (cmd === 'rect' || cmd === 'grabbed') waiters.get(cmd)?.(rest.map(Number))
-  else if (cmd === 'error' && rest[0] === 'grab') waiters.get('grabbed')?.(null)
+  else if (cmd === 'key') settings?.webContents.send('hotkey-key', [Number(rest[0]), Number(rest[1])]) // a Win+key for the Settings box
+  else if (['rect', 'grabbed', 'wheeled', 'cursor', 'moved'].includes(cmd)) waiters.get(cmd)?.(rest.map(Number))
+  else if (cmd === 'error' && /^grab/.test(rest[0])) waiters.get('grabbed')?.(null)
+  else if (cmd === 'error' && rest[0] === 'wheel') waiters.get('wheeled')?.(null)
   else if (line === 'error hook') {
     hookFailed = true
     notify('Hotkeys are off: the keyboard hook could not be installed. Use the tray icon or widget.')
@@ -238,7 +241,7 @@ function captureLater(mode: Mode, seconds: number, full = false) {
   delayTimer = setInterval(tick, 1000)
 }
 
-async function capture(mode: Mode, full = false) {
+async function capture(mode: Mode, full = false, scroll = false) {
   if (capturing) return
   capturing = true
   // the widget stays up: content protection keeps it out of the screenshot
@@ -270,7 +273,8 @@ async function capture(mode: Mode, full = false) {
       dataUrl: `data:image/jpeg;base64,${shot.image.toJPEG(92).toString('base64')}`,
       scale: shot.image.getSize().width / shot.display.bounds.width,
       loupe: config.capture.loupe,
-      last: !!lastRegion
+      last: !!lastRegion,
+      scroll // the overlay starts in scrolling-capture mode (S toggles it)
     }
     startData.set(win.webContents.id, data) // a window still loading gets it from init()
     win.webContents.send('overlay-shot', data) // a loaded spare gets it now
@@ -322,7 +326,7 @@ ipcMain.on('overlay-sel', (e, r: { x: number; y: number; width: number; height: 
     o.win.webContents.send('overlay-sel', r && { x: fb.x + r.x - b.x, y: fb.y + r.y - b.y, width: r.width, height: r.height })
   }
 })
-ipcMain.on('pick', async (e, msg: { type: string; x?: number; y?: number; width?: number; height?: number }) => {
+ipcMain.on('pick', async (e, msg: { type: string; x?: number; y?: number; width?: number; height?: number; scroll?: boolean }) => {
   const hit = overlays.find((o) => o.win.webContents.id === e.sender.id)
   if (!hit) return
   for (const o of overlays) {
@@ -368,6 +372,7 @@ ipcMain.on('pick', async (e, msg: { type: string; x?: number; y?: number; width?
     const p1 = screen.dipToScreenPoint({ x: b.x + msg.x! + msg.width!, y: b.y + msg.y! + msg.height! })
     const r = { x: p0.x, y: p0.y, width: p1.x - p0.x, height: p1.y - p0.y }
     lastRegion = r
+    if (msg.scroll) return scrollCapture(r)
     const img = cropVirtual(r)
     if (img) return finish(pickMode, img)
     const k = iw / b.width // no whole-desktop grab (helper missing): this display only
@@ -383,9 +388,132 @@ ipcMain.on('pick', async (e, msg: { type: string; x?: number; y?: number; width?
     return finish(pickMode, image)
   }
   lastRegion = { x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1] }
+  if (msg.scroll) return scrollCapture(lastRegion)
   const s = iw / phys.width
   return finish(pickMode, clampCrop((r[0] - phys.x) * s, (r[1] - phys.y) * s, (r[2] - r[0]) * s, (r[3] - r[1]) * s))
 })
+
+// ---------- scrolling capture: scroll the area with the mouse wheel and join the screenshots ----------
+
+const SCROLL_MAX = 30000 // px tall; SnapForge's canvas and the clipboard get slow past this
+
+/** Scrolls a physical, virtual-screen rect step by step and joins the frames (shared/stitch.ts), then finishes it. */
+async function scrollCapture(area: { x: number; y: number; width: number; height: number }) {
+  // only the part on the area's monitor and off the taskbar: a window can reach past the screen edge or under the taskbar,
+  // which is see-through and changes as the page scrolls behind it; the wheel also needs a visible point
+  const display = screen.getDisplayNearestPoint(screen.screenToDipPoint({ x: area.x + area.width / 2, y: area.y + area.height / 2 }))
+  const mon = screen.dipToScreenRect(null, display.workArea)
+  const x = Math.round(Math.max(area.x, mon.x)), y = Math.round(Math.max(area.y, mon.y))
+  const w = Math.round(Math.min(area.x + area.width, mon.x + mon.width)) - x, h = Math.round(Math.min(area.y + area.height, mon.y + mon.height)) - y
+  const r = { x, y, width: w, height: h }
+  if (w < 40 || h < 80 || !helper) {
+    notify(helper ? 'Choose a taller area for a scrolling capture.' : 'Scrolling capture needs hotkey-helper.exe, which is not running.')
+    return endCapture()
+  }
+  const centre = { x: x + Math.floor(w / 2), y: y + Math.floor(h / 2) }
+  const tmp = join(app.getPath('temp'), `snapmark-scroll-${process.pid}.raw`)
+  const grab = async (): Promise<Frame | null> => {
+    if (!(await ask(`grabr ${x} ${y} ${w} ${h} ${tmp}`, 'grabbed', 3000))) return null
+    const b = fs.readFileSync(tmp)
+    return b.length === w * h * 4 ? { data: new Uint8Array(b.buffer, b.byteOffset, b.length).slice(), width: w, height: h } : null
+  }
+  const same = (a: Frame, b: Frame) => Buffer.from(a.data.buffer, a.data.byteOffset, a.data.length).equals(b.data)
+  // smooth scrolling animates for a while: grab until two grabs in a row match (a blinking caret never settles: take the last)
+  const settled = async () => {
+    let f = await grab()
+    for (let i = 0; f && i < 10; i++) {
+      await sleep(80)
+      const g = await grab()
+      if (!g || same(f, g)) return g
+      f = g
+    }
+    return f
+  }
+  const wheel = (notches: number) => ask(`wheel ${centre.x} ${centre.y} ${Math.round(-120 * notches)}`, 'wheeled', 1000)
+  const cursor = await ask('cursor', 'cursor', 500)
+
+  // Stop bar beside the area; content protection keeps it out of the frames even when it overlaps them
+  const dip = screen.screenToDipRect(null, r)
+  const work = display.workArea
+  const bw = 300, bh = 44
+  const below = dip.y + dip.height + 10
+  const by = below + bh <= work.y + work.height ? below : dip.y - 10 - bh >= work.y ? dip.y - 10 - bh : dip.y + 10
+  const bar = new BrowserWindow({
+    x: Math.round(Math.min(Math.max(dip.x + dip.width / 2 - bw / 2, work.x), work.x + work.width - bw)), y: Math.round(by), width: bw, height: bh,
+    frame: false, resizable: false, skipTaskbar: true, focusable: false, show: false, backgroundColor: '#202020'
+  })
+  bar.setAlwaysOnTop(true, 'screen-saver')
+  bar.setContentProtection(true)
+  bar.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><title>SnapMark</title>
+<body style="margin:0;height:100vh;display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;font:13px 'Segoe UI',sans-serif;color:#fff;background:#202020;box-sizing:border-box;user-select:none">
+<span style="flex:1">Scrolling… <span id="n"></span> <b>Esc</b> to stop</span>
+<button onclick="window.close()" style="font:inherit;font-weight:600;color:#fff;background:#0067c0;border:0;border-radius:6px;padding:6px 14px;cursor:pointer">Stop</button></body>`)}`)
+  bar.once('ready-to-show', () => bar.showInactive())
+  let stopped = false
+  bar.on('closed', () => (stopped = true))
+  globalShortcut.register('Escape', () => (stopped = true))
+
+  let image: NativeImage | null = null
+  let moved = false
+  let lost = false // the frames stopped lining up: a layout change, or blank space taller than the area
+  let full = false // reached SCROLL_MAX or the step limit
+  try {
+    await sleep(150) // the overlays are hiding
+    const first = await settled()
+    if (!first) throw new Error('the screen could not be read')
+    const st = new Stitcher(first, Math.round(20 * display.scaleFactor)) // scrollbar strip left out of the matching
+    let notches = 3
+    let perNotch = 0
+    let i = 0
+    for (; i < 200 && !stopped && st.height < SCROLL_MAX; i++) {
+      if (!(await wheel(notches))) break
+      await sleep(60) // the app needs a moment to start scrolling, or the frame looks unchanged
+      let f = await settled()
+      if (!f || stopped) break
+      let got = st.add(f, perNotch * notches)
+      if (got === 'same') {
+        // a slow app may only now begin, or a feed may be loading more: look once more before calling it the end
+        await sleep(800)
+        f = await settled()
+        if (!f || stopped) break
+        got = st.add(f, perNotch * notches)
+      }
+      if (got === 'same') break // the end of the page (or nothing under the pointer scrolls)
+      if (got === 'none') {
+        // scrolled further than the area is tall: go back and take smaller steps
+        // below one notch for short areas: browsers scroll part of a notch, like a touchpad does
+        if (notches <= 0.25) {
+          lost = true
+          break
+        }
+        await wheel(-notches)
+        await sleep(60)
+        await settled()
+        notches = notches > 1 ? Math.floor(notches / 2) : notches / 2
+        continue
+      }
+      moved = true
+      bar.webContents.executeJavaScript(`n.textContent = '${st.height} px ·'`).catch(() => {})
+      perNotch = got / notches
+      notches = Math.min(10, Math.max(0.25, Math.round((h * 0.5) / perNotch * 4) / 4)) // about half the area per step keeps a safe overlap
+    }
+    full = !stopped && !lost && (i === 200 || st.height >= SCROLL_MAX)
+    const out = st.result()
+    image = nativeImage.createFromBitmap(Buffer.from(out.data.buffer, out.data.byteOffset, out.data.length), { width: out.width, height: out.height })
+  } catch (e) {
+    notify(`Scrolling capture failed: ${(e as Error).message}`)
+  } finally {
+    globalShortcut.unregister('Escape')
+    if (!bar.isDestroyed()) bar.destroy()
+    if (cursor?.length === 2) tell(`move ${cursor[0]} ${cursor[1]}`) // the pointer goes back where it was
+    fs.rmSync(tmp, { force: true })
+  }
+  if (!image) return endCapture()
+  if (lost) notify('Scrolling capture stopped early: the frames no longer lined up (the page changed its layout, or the area showed only empty space).')
+  else if (full) notify(`Scrolling capture stopped at its size limit (${SCROLL_MAX.toLocaleString('en-US')} px or 200 steps).`)
+  else if (!moved) notify('Nothing scrolled there, so the area was captured as it is. Point at a page or list that scrolls.')
+  finish(pickMode, image)
+}
 
 /** Saves (unless turned off), copies, then opens SnapForge or shows the thumbnail, per mode and Settings. */
 function finish(mode: Mode, image: NativeImage) {
@@ -655,6 +783,7 @@ function makeSettings() {
     if (settings !== win) return
     settings = null
     if (settingsKeys && !hotkeysPaused) tell('resume')
+    if (settingsKeys) tell('record off')
     settingsKeys = false
     setTimeout(prepareSettings, 800)
   })
@@ -683,6 +812,7 @@ ipcMain.on('hotkeys-pause', (_e, on: boolean) => {
   if (on === settingsKeys) return
   settingsKeys = on
   if (!hotkeysPaused) tell(on ? 'pause' : 'resume')
+  tell(on ? 'record on' : 'record off') // Windows keeps Win shortcuts (Win+Shift+S) from the box: the helper reports them
 })
 
 function onScreen(x: number, y: number) {
@@ -986,10 +1116,10 @@ function setWidgetStyle(style: WidgetStyle) {
 
 ipcMain.on('tray-menu', (_e, action: string, value?: unknown) => {
   const close = () => trayMenu?.hide()
-  if (action === 'edit' || action === 'quick' || action === 'full') {
+  if (action === 'edit' || action === 'quick' || action === 'full' || action === 'scroll') {
     close()
     // let the menu vanish before the screen is frozen for the capture
-    setTimeout(() => (action === 'full' ? capture('edit', true) : capture(action)), 150)
+    setTimeout(() => (action === 'full' ? capture('edit', true) : action === 'scroll' ? capture('edit', false, true) : capture(action)), 150)
   } else if (action === 'delay') (close(), captureLater('edit', typeof value === 'number' && [3, 5, 10].includes(value) ? value : 5))
   else if (action === 'recent' && isCapture(value)) (close(), openInEditor(value))
   else if (action === 'pause') setHotkeysPaused(value === true)

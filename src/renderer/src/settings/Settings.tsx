@@ -72,10 +72,12 @@ export default function Settings() {
   const [update, setUpdate] = useState<{ text: string; newer?: boolean; busy?: boolean }>()
   const [confirmReset, setConfirmReset] = useState(false)
   const before = useRef<Hotkey | null>(null)
+  const winKey = useRef<(k: Hotkey) => void>(undefined) // set each render: it needs the current state
 
   useEffect(() => {
     window.snap.init().then(setD)
     window.snap.onSettingsOpen((v) => setD(v as Data)) // this window was loaded hidden, ahead of time
+    window.snap.onHotkeyKey((k) => winKey.current?.(k))
   }, [])
   if (!d) return null
 
@@ -98,13 +100,21 @@ export default function Settings() {
     if (e.type === 'keydown' && e.keyCode === 44) return
     const clear = (e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey
     const k: Hotkey = clear ? [0, 0] : [(e.ctrlKey ? 2 : 0) | (e.altKey ? 1 : 0) | (e.shiftKey ? 4 : 0) | (e.metaKey ? 8 : 0), e.keyCode]
+    await apply(name, k, e.currentTarget) // React clears currentTarget once the handler yields
+  }
+  const apply = async (name: HotkeyName, k: Hotkey, box: HTMLInputElement) => {
     const problem = hotkeyProblem(k)
     if (problem) return setErrors({ ...errors, [name]: problem })
-    const box = e.currentTarget // React clears currentTarget once the handler yields
     const err = await set(name, k)
     setErrors({ ...errors, [name]: err })
     if (err) setD((x) => x && { ...x, [name]: before.current ?? x[name] })
     else box.blur()
+  }
+
+  // Win+key never reaches the page (Windows keeps Win+Shift+S and the like): the helper reports it instead
+  winKey.current = (k) => {
+    const box = document.activeElement
+    if (recording && box instanceof HTMLInputElement) apply(recording, k, box)
   }
 
   const check = async () => {

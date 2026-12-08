@@ -3,13 +3,13 @@ Scope: Image capture and image editing only. Video recording and video editing a
 
 HOW TO READ THIS DOCUMENT
 This is SnapMark's feature reference and development roadmap. Every feature carries a status:
-  [AVAILABLE]  in SnapMark today (version 2.4.0)
+  [AVAILABLE]  in SnapMark today (version 2.12.0)
   [PARTIAL]    part of it is available; the note says which part
   [PLANNED]    on the roadmap, not built yet
 Update the status lines whenever a release adds a feature.
 
 IMPORTANT VERSION NOTE
-SnapMark runs on Windows 10 and 11 only. Statuses below describe version 2.4.0. Check the release notes of the installed version for what changed since.
+SnapMark runs on Windows 10 and 11 only. Statuses below describe version 2.12.0. Check the release notes of the installed version for what changed since.
 
 ============================================================
 1. SNAPMARK CAPTURE – IMAGE CAPTURE FUNCTIONALITY
@@ -24,8 +24,8 @@ SnapMark Capture is used to acquire screen content and send it to SnapMark Edito
 - [PARTIAL] Active Window: click any window in the overlay; a dedicated one-key active-window hotkey is planned. Full screen has its own hotkey (2.11.0, Shift+PrintScreen).
 - [PLANNED] Object Capture: select individual screen objects or interface elements.
 - [PLANNED] Menu Capture: capture application menus and drop-down menus.
-- [PLANNED] Scrolling Capture: capture content extending beyond the visible screen.
-- [PLANNED] Vertical Scrolling: capture long pages, documents, and lists.
+- [AVAILABLE] Scrolling Capture: capture content extending beyond the visible screen (2.12.0: tray menu "Scrolling capture" or S on the capture screen; drag the scrolling part or click a window; Esc or Stop ends it, 30000 px limit).
+- [AVAILABLE] Vertical Scrolling: capture long pages, documents, and lists (sticky headers and footers kept once; browsers, inner scroll panes, lazy-loading feeds, classic Windows lists).
 - [PLANNED] Horizontal Scrolling: capture wide tables and horizontally scrolling content.
 - [PLANNED] Fixed Region: capture an area with predefined dimensions.
 - [PLANNED] Freehand Capture: select an irregular area.
@@ -86,7 +86,7 @@ New tools: Magnify (M), Spotlight (L), Grab text (G, OCR copied to the clipboard
 Image panel: rotate 90, flip, resize, brightness and contrast (live preview, Apply), border, drop shadow, grab text from the whole image (these merge annotations into the image).
 Crop tool (X): crop to an area, or Cut out a vertical or horizontal strip (the two sides join up).
 Files: save as .snapforge to keep annotations editable; open it from the tray menu, the recent strip or SnapMark.exe --edit.
-Next on the roadmap: scrolling capture, grouping, align tools, custom quick styles, edge effects and torn edges, eraser, combine images, library.
+Next on the roadmap: horizontal scrolling capture, grouping, align tools, custom quick styles, edge effects and torn edges, eraser, combine images, library.
 
 2.1 Annotation and markup tools
 

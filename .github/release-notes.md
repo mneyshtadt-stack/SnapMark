@@ -1,6 +1,11 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.11.4:** clearer Capture setting. In Settings › Capture, "After Capture & copy" is now **After each capture**, and the line under it explains the choice you picked: Show thumbnail, Open SnapForge (every capture opens in the editor) or Copy only.
+**New in 2.12.0:** scrolling capture.
+- **Capture a whole page, chat or list in one picture.** Choose **Scrolling capture** in the tray menu, or press **S** on the capture screen, then drag the part that scrolls or click a window. SnapMark scrolls it for you and joins the pictures, without repeating sticky headers or footers. It stops by itself at the end; press **Esc** or **Stop** to finish sooner. Works in browsers, web apps with a scrolling pane, feeds that load more as you scroll, and classic Windows lists and text boxes.
+- **Win shortcuts as hotkeys.** You can now set Win+Shift+S (and other Win shortcuts Windows keeps for itself) as a SnapMark hotkey, so it opens SnapMark instead of the Snipping Tool.
+- The tray menu's update status is no longer cut off.
+
+**2.11.4:** clearer Capture setting. In Settings › Capture, "After Capture & copy" is now **After each capture**, and the line under it explains the choice you picked: Show thumbnail, Open SnapForge (every capture opens in the editor) or Copy only.
 
 **2.11.3:** updating is reliable. After **Update now**, SnapMark always starts again by itself once the new version is installed (it could stay closed before), and it always installs the newest version (a check made earlier could install an older one). The floating widget can no longer start hidden.
 

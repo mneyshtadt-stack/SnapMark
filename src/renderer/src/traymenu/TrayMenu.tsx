@@ -41,7 +41,7 @@ export default function TrayMenu() {
   const check = async () => {
     setUpd({ text: 'Checking for updates…', busy: true })
     const r = await window.snap.checkUpdate()
-    setUpd(r.error ? { text: "Couldn't check for updates" } : r.newer ? { text: `Version ${r.latest} is available`, newer: true } : { text: 'SnapMark is up to date' })
+    setUpd(r.error ? { text: "Couldn't check for updates" } : r.newer ? { text: `Version ${r.latest} is available`, newer: true } : { text: `Up to date (${d.version})` })
   }
   const install = async () => {
     setUpd({ text: 'Downloading…', newer: true, busy: true })
@@ -65,7 +65,7 @@ export default function TrayMenu() {
           <Logo className="h-7 w-7 shrink-0" />
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="font-semibold">SnapMark</span>
-            <span className="truncate text-xs text-fg-2" role="status">{upd?.text ?? `Version ${d.version}`}</span>
+            <span className="text-xs leading-snug break-words text-fg-2" role="status">{upd?.text ?? `Version ${d.version}`}</span>
           </div>
           {/* the install runs in the main process, so it carries on if the menu closes */}
           <button
@@ -81,6 +81,7 @@ export default function TrayMenu() {
         {item('Capture & edit', ICONS.region, () => send('edit'), d.edit, true)}
         {item('Capture & copy', ICONS.copy, () => send('quick'), d.quick)}
         {item('Full screen', ICONS.full, () => send('full'), d.full)}
+        {item('Scrolling capture', ICONS.scroll, () => send('scroll'))}
         {item('Capture in 5 seconds', ICONS.timer, () => send('delay', 5))}
         {d.recent.length > 0 && (
           <>

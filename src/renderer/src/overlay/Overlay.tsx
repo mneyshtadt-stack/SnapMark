@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-type Shot = { dataUrl: string; scale: number; loupe: boolean; last: boolean }
+type Shot = { dataUrl: string; scale: number; loupe: boolean; last: boolean; scroll?: boolean }
 type Rect = { x: number; y: number; width: number; height: number }
 type Drag = { ax: number; ay: number; cx: number; cy: number; lx: number; ly: number }
 
@@ -26,7 +26,7 @@ export function selRect(d: Drag, shift: boolean, alt: boolean, ratio: number | n
 }
 
 /** Full-screen picker over a frozen screenshot of one display. Drag = region (captured on release), click = window under
- *  the cursor, F/Enter = whole screen, R = last region again, D = in 3 s, Esc or right-click = cancel.
+ *  the cursor, F/Enter = whole screen, R = last region again, D = in 3 s, S = scrolling capture on/off, Esc or right-click = cancel.
  *  While dragging: Shift square, Alt from the centre, Space moves the selection, 1-4 lock a ratio. */
 export default function Overlay() {
   const [shot, setShot] = useState<Shot>()
@@ -35,6 +35,7 @@ export default function Overlay() {
   const [ptr, setPtr] = useState<{ x: number; y: number } | null>(null)
   const [ratio, setRatio] = useState<{ label: string; r: number } | null>(null)
   const [hideLoupe, setHideLoupe] = useState(false)
+  const [scroll, setScroll] = useState(false) // the picked area or window is scrolled and joined into one tall picture
   const drag = useRef<Drag | null>(null)
   const keys = useRef({ shift: false, alt: false, space: false })
   const img = useRef<HTMLImageElement | null>(null)
@@ -53,6 +54,7 @@ export default function Overlay() {
       setMirror(null)
       setPtr(null)
       setRatio(null)
+      setScroll(!!s.scroll)
       setShot(s)
       requestAnimationFrame(() => requestAnimationFrame(() => window.snap.overlayReady()))
     }
@@ -79,6 +81,7 @@ export default function Overlay() {
       else if (e.code === 'KeyF' || e.key === 'Enter') window.snap.pickFull()
       else if (e.code === 'KeyR' && !drag.current && shot?.last) window.snap.pickLast()
       else if (e.code === 'KeyD' && !drag.current) window.snap.pickDelay()
+      else if (e.code === 'KeyS' && !e.repeat) setScroll((v) => !v)
       else if (e.code in RATIOS) setRatio(RATIOS[e.code])
       update()
     }
@@ -165,8 +168,8 @@ export default function Overlay() {
         drag.current = null
         window.snap.overlaySel(null)
         const r = selRect(d, e.shiftKey, e.altKey, ratio?.r ?? null)
-        if (r.width < 5 && r.height < 5) window.snap.pickWindow(e.clientX, e.clientY)
-        else window.snap.pickRegion(r)
+        if (r.width < 5 && r.height < 5) window.snap.pickWindow(e.clientX, e.clientY, scroll)
+        else window.snap.pickRegion(r, scroll)
       }}
     >
       {box ? (
@@ -179,7 +182,7 @@ export default function Overlay() {
               className="absolute rounded-sm bg-black/75 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-white tabular-nums"
               style={{ top: labelTop, left: labelLeft }}
             >
-              {px(box.width)} × {px(box.height)}{ratio ? ` · ${ratio.label}` : ''}
+              {px(box.width)} × {px(box.height)}{ratio ? ` · ${ratio.label}` : ''}{scroll ? ' · scrolling' : ''}
             </span>
           )}
         </div>
@@ -197,7 +200,11 @@ export default function Overlay() {
       {!box && (
         // the overlay is never in the picture (captures are cut from the screenshot), so the hint can sit on top
         <div className="fade-in pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-lg bg-black/75 px-3 py-1.5 text-xs whitespace-nowrap text-white shadow-[0_2px_8px_rgba(0,0,0,.35)]">
-          Drag an area or click a window · <b>F</b> full screen{shot.last && <> · <b>R</b> last area</>} · <b>D</b> in 3 s · <b>Esc</b> cancel
+          {scroll ? (
+            <>Scrolling capture: drag the area that scrolls, or click a window · <b>S</b> normal capture · <b>Esc</b> cancel</>
+          ) : (
+            <>Drag an area or click a window · <b>F</b> full screen{shot.last && <> · <b>R</b> last area</>} · <b>D</b> in 3 s · <b>S</b> scrolling · <b>Esc</b> cancel</>
+          )}
         </div>
       )}
       {/* keeps the loupe canvas mounted for the colour readout when hidden */}

@@ -34,6 +34,7 @@ export const ICONS = {
   forge: <><path d="M10.5 2.5l3 3L6 13H3v-3z" /><path d="M9 4l3 3" /></>,
   image: <><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><circle cx="5.5" cy="6" r="1.2" /><path d="M14.5 11l-4-4-6 6.5" /></>,
   timer: <><circle cx="8" cy="9" r="5.5" /><path d="M8 6v3l2 1.5M6.5 1.5h3" /></>,
+  scroll: <><rect x="3.5" y="1.5" width="9" height="13" rx="1.5" /><path d="M8 4.5v6.5M5.5 8.5L8 11l2.5-2.5" /></>,
   folder: <path d="M1.5 4.5v8h13v-7H8L6.5 3.5h-5z" />,
   settings: <><circle cx="8" cy="8" r="2.2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></>,
   close: <path d="M4 4l8 8M12 4l-8 8" />,

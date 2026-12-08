@@ -1,8 +1,13 @@
 // SnapMark hotkey helper. A low-level keyboard hook sees keys before other apps, so a hotkey
 // another app owns (e.g. PrintScreen) still reaches SnapMark; matching keys are swallowed.
 // stdin : set <edit|quick|full> <mods> <vk> | pause | resume | rect <x> <y> [skip pid] | grab <png path> | grabc <png path> | app
-//         (mods: Alt=1 Ctrl=2 Shift=4 Win=8; grabc also draws the mouse pointer; app = the foreground window's program name)
+//         | grabr <left> <top> <width> <height> <raw path> | wheel <x> <y> <delta> | cursor | move <x> <y> | record <on|off>
+//         (mods: Alt=1 Ctrl=2 Shift=4 Win=8; grabc also draws the mouse pointer; app = the foreground window's program name;
+//         grabr saves one area as raw 32-bit BGRA rows; wheel puts the pointer at x y and turns the wheel, 120 = one notch up)
 // stdout: hotkey <name> | rect <left> <top> <right> <bottom> | rect none | grabbed <left> <top> <width> <height> | app <name>
+//         | wheeled | cursor <x> <y> | moved | key <mods> <vk>
+//         (record on: the next Win+key is swallowed and reported as key, for the Settings box: Windows keeps Win+Shift+S
+//         and other Win shortcuts from ever reaching an app window)
 //         (all physical pixels; grab saves the whole virtual screen, exact size, as PNG)
 // Exits when stdin closes, i.e. when SnapMark exits.
 using System;
@@ -34,6 +39,11 @@ static class HotkeyHelper
     static readonly Dictionary<string, int[]> Keys = new Dictionary<string, int[]>();
     static readonly HashSet<int> Swallowed = new HashSet<int>();
     static bool paused;
+    static bool recording;
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+    // a key nobody uses, tapped while Win is down: Windows then doesn't open Start when Win is let go
+    static void MaskWin() { keybd_event(0xE8, 0, 0, IntPtr.Zero); keybd_event(0xE8, 0, 2, IntPtr.Zero); }
+    static readonly HashSet<int> ModifierVk = new HashSet<int> { 16, 17, 18, 91, 92, 160, 161, 162, 163, 164, 165 };
     static HookProc proc; // field keeps the delegate alive for the GC
 
     static void Send(string line) { lock (Gate) { Console.Out.WriteLine(line); Console.Out.Flush(); } }
@@ -53,6 +63,11 @@ static class HotkeyHelper
             if (msg == 0x100 || msg == 0x104) // WM_KEYDOWN, WM_SYSKEYDOWN
             {
                 if (Swallowed.Contains(vk)) return (IntPtr)1;
+                if (recording && !ModifierVk.Contains(vk))
+                {
+                    int m = Mods();
+                    if ((m & 8) != 0) { recording = false; Swallowed.Add(vk); MaskWin(); Send("key " + m + " " + vk); return (IntPtr)1; }
+                }
                 string hit = null;
                 lock (Gate)
                 {
@@ -63,7 +78,7 @@ static class HotkeyHelper
                             if (kv.Value[0] == mods && kv.Value[1] == vk) { hit = kv.Key; break; }
                     }
                 }
-                if (hit != null) { Swallowed.Add(vk); Send("hotkey " + hit); return (IntPtr)1; }
+                if (hit != null) { Swallowed.Add(vk); if ((Mods() & 8) != 0) MaskWin(); Send("hotkey " + hit); return (IntPtr)1; }
             }
             else if (Swallowed.Remove(vk)) return (IntPtr)1; // key-up (PrintScreen acts on key-up)
         }
@@ -130,6 +145,25 @@ static class HotkeyHelper
         return string.Format("grabbed {0} {1} {2} {3}", l, t, w, h);
     }
 
+    // one area as raw BGRA (no PNG encode or decode: scrolling capture grabs many frames)
+    static string GrabRaw(int l, int t, int w, int h, string path)
+    {
+        using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb))
+        {
+            using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(l, t, 0, 0, new Size(w, h));
+            var d = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            var bytes = new byte[w * h * 4];
+            for (int y = 0; y < h; y++) Marshal.Copy(d.Scan0 + y * d.Stride, bytes, y * w * 4, w * 4);
+            bmp.UnlockBits(d);
+            System.IO.File.WriteAllBytes(path, bytes);
+        }
+        return string.Format("grabbed {0} {1} {2} {3}", l, t, w, h);
+    }
+
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, int data, IntPtr extra);
+
     // the program in front when the capture starts, for the file name ("Outlook")
     static string ForegroundApp()
     {
@@ -157,11 +191,22 @@ static class HotkeyHelper
                 if (p[0] == "set" && p.Length == 4) lock (Gate) Keys[p[1]] = new[] { int.Parse(p[2]), int.Parse(p[3]) };
                 else if (p[0] == "pause") lock (Gate) paused = true;
                 else if (p[0] == "resume") lock (Gate) paused = false;
+                else if (p[0] == "record" && p.Length == 2) recording = p[1] == "on";
                 else if (p[0] == "rect" && p.Length >= 3)
                     Send(WindowRect(int.Parse(p[1]), int.Parse(p[2]), p.Length > 3 ? uint.Parse(p[3]) : 0));
                 else if (p[0] == "grab" && p.Length >= 2) Send(Grab(line.Trim().Substring(5), false));
                 else if (p[0] == "grabc" && p.Length >= 2) Send(Grab(line.Trim().Substring(6), true));
                 else if (p[0] == "app") Send(ForegroundApp());
+                else if (p[0] == "grabr" && p.Length >= 6)
+                    Send(GrabRaw(int.Parse(p[1]), int.Parse(p[2]), int.Parse(p[3]), int.Parse(p[4]), string.Join(" ", p, 5, p.Length - 5)));
+                else if (p[0] == "wheel" && p.Length == 4)
+                {
+                    SetCursorPos(int.Parse(p[1]), int.Parse(p[2]));
+                    mouse_event(0x0800, 0, 0, int.Parse(p[3]), IntPtr.Zero); // MOUSEEVENTF_WHEEL
+                    Send("wheeled");
+                }
+                else if (p[0] == "cursor") { POINT c; GetCursorPos(out c); Send("cursor " + c.X + " " + c.Y); }
+                else if (p[0] == "move" && p.Length == 3) { SetCursorPos(int.Parse(p[1]), int.Parse(p[2])); Send("moved"); }
             }
             catch (Exception e) { Send("error " + p[0] + " " + e.Message.Replace('\n', ' ')); }
         }

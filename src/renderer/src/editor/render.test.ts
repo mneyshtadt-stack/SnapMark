@@ -4,6 +4,7 @@ import { arrange, blockSize, bounds, dragFrame, drawOp, frame, hit, ink, moveOp,
 import { adjust, beautify, border, crop, cutOut, flip, resize, rotate90, shadow } from './image'
 import { captureName, freeName, hotkeyProblem, isNewer, keyName, parseConfig, widgetOrder, DEFAULT_CAPTURE, DEFAULT_KEYS } from '../../../shared/keys'
 import { selRect } from '../overlay/Overlay'
+import { matchFrames, Stitcher, type Frame } from '../../../shared/stitch'
 
 const blank = () => {
   const c = createCanvas(200, 200)
@@ -370,5 +371,112 @@ describe('2.11', () => {
     const out = beautify(src, { pad: 40, bg: 'ocean', radius: 12, shadow: true, aspect: null }, make)
     expect([out.width, out.height]).toEqual([280, 280])
     expect(beautify(src, { pad: 0, bg: 'none', radius: 0, shadow: false, aspect: 16 / 9 }, make).width).toBeGreaterThan(200)
+  })
+})
+
+describe('scrolling capture', () => {
+  // a page of W x PAGE pixels: text-like rows with blank gaps; the view shows HEADER + VIEW + FOOTER rows
+  const W = 60, PAGE = 900, VIEW = 150, HEADER = 24, FOOTER = 12, BAR = 6
+  const page = new Uint32Array(W * PAGE)
+  let seed = 7
+  const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 8)
+  for (let y = 0; y < PAGE; y++) for (let x = 0; x < W; x++) page[y * W + x] = y % 9 < 3 ? 0xffffffff : 0xff000000 | rnd()
+  const frame = (scroll: number): Frame => {
+    const h = HEADER + VIEW + FOOTER
+    const p = new Uint32Array(W * h)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < W; x++) {
+        const v = y < HEADER ? 0xff3366aa : y >= HEADER + VIEW ? 0xff222222 : page[(scroll + y - HEADER) * W + x]
+        // scrollbar: the thumb moves with the scroll position
+        const thumb = Math.round((scroll / (PAGE - VIEW)) * (h - 20))
+        p[y * W + x] = x >= W - BAR ? (y >= thumb && y < thumb + 20 ? 0xff888888 : 0xffeeeeee) : v
+      }
+    return { data: new Uint8Array(p.buffer), width: W, height: h }
+  }
+  const run = (steps: number[]) => {
+    const s = new Stitcher(frame(0), BAR)
+    let at = 0
+    for (const step of steps) {
+      at = Math.min(at + step, PAGE - VIEW) // the page stops at its end
+      const r = s.add(frame(at))
+      if (r === 'same') break
+      expect(typeof r).toBe('number')
+    }
+    return s.result()
+  }
+  const contentOk = (f: Frame) => {
+    const p = new Uint32Array(f.data.buffer, f.data.byteOffset, f.width * f.height)
+    expect(f.height).toBe(HEADER + PAGE + FOOTER)
+    for (let y = 0; y < PAGE; y++) for (let x = 0; x < W - BAR; x++) if (p[(y + HEADER) * W + x] !== page[y * W + x]) throw new Error(`row ${y} differs`)
+    expect(p[0]).toBe(0xff3366aa) // header once at the top
+    expect(p[(f.height - 1) * W]).toBe(0xff222222) // footer once at the bottom
+  }
+
+  it('joins frames with a sticky header, footer and moving scrollbar', () => {
+    contentOk(run([90, 90, 90, 90, 90, 90, 90, 90, 90, 90]))
+  })
+  it('handles uneven steps and stops when nothing moves', () => {
+    contentOk(run([40, 110, 7, 75, 120, 33, 99, 120, 120, 120, 120]))
+  })
+  it('finds the exact shift in flat colour bands (every row inside a band is the same)', () => {
+    const band = 45
+    const flat = (scroll: number): Frame => {
+      const p = new Uint32Array(W * 600) // a screen-tall area: a flat band at its edge narrows the search
+      for (let y = 0; y < 600; y++) p.fill(0xff000000 | (Math.floor((scroll + y) / band) * 40503), y * W, (y + 1) * W)
+      return { data: new Uint8Array(p.buffer), width: W, height: 600 }
+    }
+    for (const real of [13, 44, 60, 97, 300]) {
+      const m = matchFrames(flat(100), flat(100 + real), BAR)
+      expect(m && !m.same && m.shift).toBe(real)
+    }
+  })
+  // the same page with an animated box (like a GIF) at a fixed place in the view, changing every frame
+  const animated = (scroll: number, tick: number): Frame => {
+    const f = frame(scroll)
+    const p = new Uint32Array(f.data.buffer)
+    for (let y = HEADER + 40; y < HEADER + 70; y++) for (let x = 10; x < 40; x++) p[y * W + x] = 0xff000000 | Math.imul(tick + 1, x * 7919 + y * 104729)
+    return f
+  }
+  it('still matches with an animation in the area, and sees the end of the page despite it', () => {
+    const m = matchFrames(animated(100, 1), animated(160, 2), BAR)
+    expect(m && !m.same && m.shift).toBe(60)
+    expect(matchFrames(animated(PAGE - VIEW, 3), animated(PAGE - VIEW, 4), BAR)).toEqual({ same: true })
+  })
+  it('falls back to shades when the text is redrawn with slightly different pixels', () => {
+    const b = frame(170)
+    const p = new Uint32Array(b.data.buffer)
+    // nudge every non-white pixel by up to 3 levels per channel, as other anti-aliasing would
+    for (let i = 0; i < p.length; i++) if (p[i] !== 0xffffffff) p[i] = (p[i] & 0xfffcfcfc) | ((i % 4) * 0x010101)
+    const m = matchFrames(frame(100), b, BAR)
+    expect(m && !m.same && m.shift).toBe(70)
+  })
+  it('matches an app Windows stretches 1.5x, which scrolls by half pixels (no row repeats exactly)', () => {
+    // logical page: lines of "words" (dark runs) on white, 15 rows a line; frames are a 1.5x stretch with blending
+    const LW = 160
+    const word = (line: number, k: number) => (Math.imul(line * 31 + k, 2654435761) >>> 28) < 11 // words of a line, not repeating
+    // glyph-like strokes: half the pixels of a word, chosen per pixel so no row pattern repeats
+    const ink = (x: number, y: number) =>
+      y % 15 < 10 && word(Math.floor(y / 15), Math.floor(x / 9)) && x % 9 < 7 && Math.imul(Math.imul(x, 73856093) ^ Math.imul(y, 19349663), 2246822519) >>> 30 < 2 ? 40 : 255
+    const shot = (scroll: number): Frame => {
+      const w = LW * 1.5, h = 300
+      const p = new Uint32Array(w * h)
+      for (let y = 0; y < h; y++) {
+        const ly = scroll + y / 1.5, y0 = Math.floor(ly), t = ly - y0
+        for (let x = 0; x < w; x++) {
+          const lx = Math.floor(x / 1.5)
+          const v = Math.round(ink(lx, y0) * (1 - t) + ink(lx, y0 + 1) * t)
+          p[y * w + x] = 0xff000000 | (v * 0x010101)
+        }
+      }
+      return { data: new Uint8Array(p.buffer), width: w, height: h }
+    }
+    const m = matchFrames(shot(40), shot(85), BAR) // 45 logical rows = 67.5 px
+    expect(m && !m.same && Math.abs(m.shift - 67.5)).toBeLessThan(1)
+  })
+  it('reports no overlap when the step was bigger than the view', () => {
+    const s = new Stitcher(frame(0), BAR)
+    expect(s.add(frame(VIEW + 30))).toBe('none')
+    expect(s.add(frame(0))).toBe('same')
+    expect(matchFrames(frame(10), frame(10), BAR)).toEqual({ same: true })
   })
 })
