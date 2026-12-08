@@ -25,10 +25,14 @@ jobs:
           $v = (Get-Content package.json | ConvertFrom-Json).version
           if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match package.json version $v" }
       - run: npm run dist -- --publish never
+      - run: node scripts/update-manifest.mjs
       - name: Publish release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $exe = Get-ChildItem dist -Filter 'SnapMark-Setup-*.exe' | Select-Object -First 1
-          gh release create "${{ github.ref_name }}" $exe.FullName --title "SnapMark ${{ github.ref_name }}" --notes-file .github/release-notes.md
+          # the .asar and .json let an installed copy update only SnapMark's own code (see scripts/update-manifest.mjs)
+          $asar = Get-ChildItem dist -Filter 'SnapMark-app-*.asar' | Select-Object -First 1
+          $json = Get-ChildItem dist -Filter 'SnapMark-update-*.json' | Select-Object -First 1
+          gh release create "${{ github.ref_name }}" $exe.FullName $asar.FullName $json.FullName --title "SnapMark ${{ github.ref_name }}" --notes-file .github/release-notes.md

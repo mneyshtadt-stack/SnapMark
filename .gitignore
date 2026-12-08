@@ -3,3 +3,4 @@ out/
 bundle/
 dist/
 resources/*.exe
+resources/hotkey-helper.source

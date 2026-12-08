@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.13.0:** Paint tools in SnapForge.
+**New in 2.13.1:** faster updates.
+- **Update now downloads only what changed** – about 1 MB instead of the whole 120 MB setup, so updating takes seconds. When a release also changes the parts underneath (Electron or the hotkey helper), SnapMark downloads the full setup as before. This works from your next update onwards: updating to 2.13.1 itself is one last full download.
+
+**2.13.0:** Paint tools in SnapForge.
 - **Fill (F)** – click an area to fill it with the colour, like Paint's bucket. Your arrows and text stay editable.
 - **Eraser (E)** – paint over the picture in white.
 - **14 new shapes** – triangle, right triangle, diamond, pentagon, hexagon, arrows, 4-, 5- and 6-point stars, heart and lightning. Move, resize, rotate and recolour them like any shape.

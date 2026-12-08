@@ -9,6 +9,8 @@ files:
 extraResources:
   - from: resources/hotkey-helper.exe
     to: hotkey-helper.exe
+  - from: resources/hotkey-helper.source
+    to: hotkey-helper.source
   - from: build/icon.ico
     to: icon.ico
 win:

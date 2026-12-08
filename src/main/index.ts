@@ -53,8 +53,8 @@ function startsAtLogin() {
 }
 // reg.exe takes ~80 ms, too slow for every tray right-click: look it up once, then track our own changes
 let loginOn: boolean | undefined
-// a dev copy on a scratch profile (tests) must not change the real sign-in entry, which it shares with the installed app
-const TEST_PROFILE = !app.isPackaged && !!process.env.SNAPMARK_DATA
+// a test copy on a scratch profile (dev or packaged) must not change the real sign-in entry, which it shares with the installed app
+const TEST_PROFILE = !!process.env.SNAPMARK_DATA
 const setStartAtLogin = (on: boolean) => ((loginOn = on), TEST_PROFILE || app.setLoginItemSettings({ openAtLogin: on, enabled: on, ...LOGIN_ITEM }))
 const PRELOAD = join(__dirname, '../preload/index.js')
 const resource = (f: string) =>
@@ -1370,7 +1370,8 @@ ipcMain.on('open-link', (_e, which: string) => {
   if (url) shell.openExternal(url)
 })
 // Updates: latest GitHub release vs this build; "Update now" downloads its setup, checks the SHA-256 GitHub lists and runs it silently.
-type Release = { latest: string; newer: boolean; url?: string; size?: number; sha256?: string }
+type Asset = { url: string; size: number; sha256: string }
+type Release = { latest: string; newer: boolean; setup?: Asset; app?: Asset; manifest?: Asset }
 let release: Release | undefined // kept here so the renderer never chooses what gets downloaded and run
 async function checkRelease(): Promise<Release | { error: string }> {
   try {
@@ -1380,8 +1381,13 @@ async function checkRelease(): Promise<Release | { error: string }> {
     if (!r.ok) return { error: `GitHub answered ${r.status}` }
     const j = (await r.json()) as { tag_name?: string; assets?: { name: string; browser_download_url: string; size: number; digest?: string }[] }
     const latest = String(j.tag_name ?? '').replace(/^v/, '')
-    const a = j.assets?.find((x) => /^SnapMark-Setup-.*\.exe$/.test(x.name))
-    release = { latest, newer: isNewer(latest, app.getVersion()), url: a?.browser_download_url, size: a?.size, sha256: a?.digest?.replace(/^sha256:/, '') }
+    // trust boundary: only our own release assets, each with the hash GitHub published for it
+    const asset = (re: RegExp): Asset | undefined => {
+      const a = j.assets?.find((x) => re.test(x.name))
+      const sha256 = a?.digest?.replace(/^sha256:/, '')
+      return a?.browser_download_url.startsWith(`${RELEASES}/download/`) && sha256 && a.size ? { url: a.browser_download_url, size: a.size, sha256 } : undefined
+    }
+    release = { latest, newer: isNewer(latest, app.getVersion()), setup: asset(/^SnapMark-Setup-.*\.exe$/), app: asset(/^SnapMark-app-.*\.asar$/), manifest: asset(/^SnapMark-update-.*\.json$/) }
     return release
   } catch {
     return { error: 'No connection to GitHub' }
@@ -1392,34 +1398,79 @@ ipcMain.handle('check-update', async () => {
   return 'error' in r ? r : { latest: r.latest, newer: r.newer }
 })
 let updating = false
-async function installUpdate(progress: (pct: number) => void): Promise<string | undefined> {
-  // ask GitHub again: an older check may name a version that has since been replaced (2.11.1 got installed over 2.11.2)
-  const fresh = await checkRelease()
-  const u = 'error' in fresh ? release : fresh
-  if (!u?.newer) return 'No newer version'
-  // trust boundary: run only our own release asset, and only with the hash GitHub published for it
-  if (!u.url?.startsWith(`${RELEASES}/download/`) || !u.sha256 || !u.size) return (shell.openExternal(`${RELEASES}/latest`), 'Opened the download page')
-  if (updating) return 'Already updating'
-  if (!(await settleEditors(u.latest))) return 'Update postponed – save your SnapForge work first'
-  updating = true
-  const file = join(app.getPath('temp'), `SnapMark-Setup-${u.latest.replace(/[^\w.-]/g, '')}.exe`)
+/** Downloads a release asset to file, checking its size and SHA-256. */
+async function download(a: Asset, file: string, progress: (pct: number) => void) {
+  const r = await net.fetch(a.url)
+  if (!r.ok || !r.body) throw new Error(`Download failed (${r.status})`)
+  const hash = createHash('sha256')
+  const out = fs.createWriteStream(file)
+  const opened = new Promise<void>((res, rej) => (out.once('open', () => res()), out.once('error', rej)))
+  await opened // a resources folder we can't write to fails here, before anything is downloaded
+  const reader = r.body.getReader()
+  let got = 0
   try {
-    const r = await net.fetch(u.url)
-    if (!r.ok || !r.body) throw new Error(`Download failed (${r.status})`)
-    const hash = createHash('sha256')
-    const out = fs.createWriteStream(file)
-    const reader = r.body.getReader()
-    let got = 0
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
       hash.update(value)
       if (!out.write(value)) await new Promise((res) => out.once('drain', res))
       got += value.length
-      progress(Math.floor((got * 100) / u.size))
+      progress(Math.floor((got * 100) / a.size))
     }
+  } finally {
     await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())))
-    if (got !== u.size || hash.digest('hex') !== u.sha256) throw new Error('The download is damaged; try again')
+  }
+  if (got !== a.size || hash.digest('hex') !== a.sha256) throw new Error('The download is damaged; try again')
+}
+const NEW_ASAR = () => join(process.resourcesPath, 'app.asar.update')
+/** The small update: only SnapMark's own code (about 1 MB), when this install has the same Electron and helper files
+ *  as the release (its SnapMark-update-*.json says which). False = use the full setup. */
+async function smallUpdate(u: Release, progress: (pct: number) => void): Promise<boolean> {
+  if (!app.isPackaged || !u.app || !u.manifest) return false
+  const r = await net.fetch(u.manifest.url).catch(() => undefined)
+  const text = r?.ok ? Buffer.from(await r.arrayBuffer()) : undefined
+  if (!text || createHash('sha256').update(text).digest('hex') !== u.manifest.sha256) return false
+  const m = JSON.parse(text.toString('utf8')) as { version?: string; electron?: string; files?: Record<string, string> }
+  const same = (f: string, sha: string) => {
+    try { return createHash('sha256').update(fs.readFileSync(join(process.resourcesPath, f))).digest('hex') === sha } catch { return false }
+  }
+  if (m.version !== u.latest || m.electron !== process.versions.electron || !Object.entries(m.files ?? {}).every(([f, sha]) => same(f, sha))) return false
+  try {
+    await download(u.app, NEW_ASAR(), progress)
+  } catch (e) {
+    fs.rmSync(NEW_ASAR(), { force: true })
+    const code = (e as NodeJS.ErrnoException).code
+    if (code === 'EPERM' || code === 'EACCES') return false // per-machine install: the setup asks for admin rights
+    throw e
+  }
+  // app.asar is in use until SnapMark exits: a hidden PowerShell waits for that, swaps the file, fixes the version
+  // Windows shows in Installed apps (only our own uninstall entry) and starts SnapMark again
+  const script = [
+    'Wait-Process -Id $env:SM_PID -ErrorAction SilentlyContinue',
+    '$ok = $false',
+    'for ($i = 0; $i -lt 60 -and -not $ok; $i++) { try { Move-Item -LiteralPath $env:SM_NEW -Destination $env:SM_ASAR -Force -ErrorAction Stop; $ok = $true } catch { Start-Sleep -Milliseconds 250 } }',
+    'if ($ok) { Get-ChildItem HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall | ForEach-Object { $p = Get-ItemProperty $_.PSPath; if ($p.DisplayName -like "SnapMark*" -and "$($p.UninstallString)".Contains($env:SM_DIR)) { Set-ItemProperty $_.PSPath DisplayVersion $env:SM_VER; Set-ItemProperty $_.PSPath DisplayName "SnapMark $env:SM_VER" } } }',
+    'Start-Process -FilePath $env:SM_EXE'
+  ].join('\n')
+  spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], {
+    detached: true, stdio: 'ignore', windowsHide: true,
+    env: { ...process.env, SM_PID: String(process.pid), SM_NEW: NEW_ASAR(), SM_ASAR: join(process.resourcesPath, 'app.asar'), SM_DIR: dirname(process.execPath), SM_VER: u.latest, SM_EXE: process.execPath }
+  }).unref()
+  return true
+}
+async function installUpdate(progress: (pct: number) => void): Promise<string | undefined> {
+  // ask GitHub again: an older check may name a version that has since been replaced (2.11.1 got installed over 2.11.2)
+  const fresh = await checkRelease()
+  const u = 'error' in fresh ? release : fresh
+  if (!u?.newer) return 'No newer version'
+  if (!u.setup) return (shell.openExternal(`${RELEASES}/latest`), 'Opened the download page')
+  if (updating) return 'Already updating'
+  if (!(await settleEditors(u.latest))) return 'Update postponed – save your SnapForge work first'
+  updating = true
+  const file = join(app.getPath('temp'), `SnapMark-Setup-${u.latest.replace(/[^\w.-]/g, '')}.exe`)
+  try {
+    if (await smallUpdate(u, progress)) return (setTimeout(() => app.quit(), 500), undefined)
+    await download(u.setup, file, progress)
     // start (ShellExecute) so a per-machine install can ask for admin rights. We reopen SnapMark ourselves once the setup
     // exits: the installer's own --force-run relaunch (via Explorer) could hang and leave SnapMark closed after an update.
     spawn('cmd.exe', ['/d', '/c', `start "" /wait "${file}" /S & start "" "${process.execPath}"`], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref()
@@ -1457,6 +1508,7 @@ ipcMain.handle('install-update', (e) => installUpdate((pct) => e.sender.isDestro
 function offerUpdate() {
   // the setup an earlier "Update now" downloaded has done its job by now
   for (const f of fs.readdirSync(app.getPath('temp'))) if (/^SnapMark-Setup-.*\.exe$/.test(f)) try { fs.rmSync(join(app.getPath('temp'), f)) } catch { /* still in use: next start */ }
+  if (app.isPackaged) fs.rmSync(NEW_ASAR(), { force: true }) // a small update that never got swapped in
   checkRelease().then((r) => {
     if ('error' in r || !r.newer) return
     // the click opens Settings (Update now is there), it doesn't restart SnapMark on its own
