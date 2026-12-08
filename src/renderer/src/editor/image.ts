@@ -82,6 +82,46 @@ export function adjust(src: Canvas, brightness: number, contrast: number, make =
 }
 
 /** A solid frame of `size` px around the image. */
+/** Skew as in Paint: degrees -89..89 horizontally and vertically; the canvas grows to fit, new corners are white. */
+export function skew(src: Canvas, degX: number, degY: number, make = dom) {
+  const tx = Math.tan((degX * Math.PI) / 180), ty = Math.tan((degY * Math.PI) / 180)
+  const w = src.width, h = src.height
+  const c = make(Math.round(w + Math.abs(tx) * h), Math.round(h + Math.abs(ty) * w))
+  const x = ctx2d(c)
+  x.fillStyle = '#ffffff'
+  x.fillRect(0, 0, c.width, c.height)
+  x.setTransform(1, ty, tx, 1, tx < 0 ? -tx * h : 0, ty < 0 ? -ty * w : 0)
+  x.drawImage(src, 0, 0)
+  return c
+}
+
+/** Paint's Fill: the area of similar colour around x, y (4-connected, every channel within `tolerance`) takes `color`. */
+export function floodFill(src: Canvas, px: number, py: number, color: string, tolerance = 24, make = dom) {
+  const w = src.width, h = src.height
+  const c = make(w, h)
+  const x = ctx2d(c)
+  x.drawImage(src, 0, 0)
+  px = Math.floor(px); py = Math.floor(py)
+  if (px < 0 || py < 0 || px >= w || py >= h) return c
+  const img = x.getImageData(0, 0, w, h), d = img.data
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color)
+  const [r, g, b] = m ? [1, 2, 3].map((i) => parseInt(m[i], 16)) : [0, 0, 0]
+  const at = (py * w + px) * 4, sr = d[at], sg = d[at + 1], sb = d[at + 2], sa = d[at + 3]
+  const like = (i: number) => Math.abs(d[i] - sr) <= tolerance && Math.abs(d[i + 1] - sg) <= tolerance && Math.abs(d[i + 2] - sb) <= tolerance && Math.abs(d[i + 3] - sa) <= tolerance
+  const seen = new Uint8Array(w * h)
+  const stack = [py * w + px]
+  seen[py * w + px] = 1
+  while (stack.length) {
+    const p = stack.pop()!
+    const i = p * 4
+    d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255
+    const X = p % w
+    for (const q of [X > 0 ? p - 1 : -1, X < w - 1 ? p + 1 : -1, p - w, p + w]) if (q >= 0 && q < w * h && !seen[q]) { seen[q] = 1; if (like(q * 4)) stack.push(q) }
+  }
+  x.putImageData(img, 0, 0)
+  return c
+}
+
 export function border(src: Canvas, size: number, color: string, make = dom) {
   const c = make(src.width + size * 2, src.height + size * 2)
   const x = ctx2d(c)

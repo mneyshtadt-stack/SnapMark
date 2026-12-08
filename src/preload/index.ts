@@ -41,6 +41,8 @@ const api = {
   /** Starts a Windows drag of the picture (into a chat, mail or folder). Call from dragstart. */
   editorDrag: (dataUrl: string) => ipcRenderer.send('editor-drag', dataUrl),
   pinImage: (dataUrl: string) => ipcRenderer.send('pin-image', dataUrl),
+  printImage: (dataUrl: string): Promise<boolean> => ipcRenderer.invoke('print-image', dataUrl),
+  setWallpaper: (dataUrl: string): Promise<boolean> => ipcRenderer.invoke('set-wallpaper', dataUrl),
   ask: (o: { message: string; detail: string; ok: string }): Promise<boolean> => ipcRenderer.invoke('ask', o),
   ocr: (dataUrl: string, words = false): Promise<string> => ipcRenderer.invoke('ocr', dataUrl, words),
   recent: (): Promise<{ path: string; thumb: string }[]> => ipcRenderer.invoke('recent'),

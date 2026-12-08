@@ -75,7 +75,7 @@ SnapForge is SnapMark's editor: the workspace for annotating, editing, enhancing
 
 SNAPFORGE AT A GLANCE (version 2.4.0)
 Open it: Capture + edit (PrintScreen), the widget's SnapForge button, the tray menu (Open last capture / Open image in SnapForge), the recent-captures strip, SnapMark.exe --edit <image>, or drop an image file on the picture (opens in a new SnapForge window).
-Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, ellipse, line, solid fill), Stamp (K), Highlight (H), Redact (B), Step (S), Pen (P), Magnify (M), Spotlight (L), Crop (X), Grab text (G), Color picker (I), Measure (U).
+Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, rounded, ellipse, line and 14 Paint shapes, solid fill), Stamp (K), Step (S), Pen (P), Fill (F), Eraser (E), Highlight (H), Redact (B), Magnify (M), Spotlight (L), Crop (X), Grab text (G), Color picker (I), Measure (U).
 Saving (2.11.0): edits to a capture save by themselves and stay editable when you reopen it; other files use Save (Ctrl+S, over the file) and Save as (Ctrl+Shift+S); closing with unsaved changes asks Save / Don't save / Cancel. Header: Pin to screen, Drag (into a chat, mail or folder), Copy image.
 Objects: click to select, drag to move, Delete to remove, double-click text or a callout to edit it, restyle from the properties panel.
 Properties panel: quick styles as picture tiles (Shape: boxes, rounded boxes, ellipses, solid black/white; Text: colours with white outline and shadow, small and large; Callout: solid or white bubbles, with or without shadow; other tools: 12 colour presets), 10 colours plus a colour picker, size 1-30, opacity 10-100%, shape type (box, rounded box, ellipse, line) and fill, line style (solid, dashed, dotted), arrowheads (one end or both), step numbering (1 2 3, A B C, a b c, I II III), stamp symbol, magnification. Tool settings are remembered between sessions.
@@ -83,10 +83,10 @@ Keys: Ctrl+Z undo, Ctrl+Y redo, Ctrl+C copy (the selected objects, or the whole 
 Bottom bar: recent captures (hide/show), zoom, image size in pixels.
 Objects: also resize (handles), rotate (round handle), multi-select (Shift+click, drag a box, Ctrl+A), arrange (Front/Up/Down/Back), copy/paste/duplicate (Ctrl+C/V/D), nudge with arrow keys. Ctrl+A then Ctrl+X or Ctrl+C copies the whole annotated picture for pasting into other apps. Shortcuts follow the physical key, so they work with a Hebrew layout too.
 New tools: Magnify (M), Spotlight (L), Grab text (G, OCR copied to the clipboard).
-Image panel: rotate 90, flip, resize, brightness and contrast (live preview, Apply), border, drop shadow, grab text from the whole image (these merge annotations into the image).
+Image panel: rotate 90 or 180, flip, resize by percentage or pixels (linked or each side), skew in degrees, brightness and contrast (live preview, Apply), border, drop shadow, grab text from the whole image (these merge annotations into the image).
 Crop tool (X): crop to an area, or Cut out a vertical or horizontal strip (the two sides join up).
 Files: save as .snapforge to keep annotations editable; open it from the tray menu, the recent strip or SnapMark.exe --edit.
-Next on the roadmap: horizontal scrolling capture, grouping, align tools, custom quick styles, edge effects and torn edges, eraser, combine images, library.
+Next on the roadmap: horizontal scrolling capture, grouping, align tools, custom quick styles, edge effects and torn edges, pixel selection (rectangle and free-form), combine images, library.
 
 2.1 Annotation and markup tools
 
@@ -99,12 +99,13 @@ ARROW
 CALLOUT
 - [AVAILABLE] Add text boxes with pointers to explain a specific area (Callout: drag from the spot to the bubble).
 - [AVAILABLE] Choose from callout shapes (2.6.1): rounded, rectangle, oval, cloud, thought bubble, line.
-- [AVAILABLE] Format text and alignment (2.6.0): font family, bold, italic, underline, left/center/right, several lines (Shift+Enter).
+- [AVAILABLE] Format text and alignment (2.6.0): font family, bold, italic, underline, strikethrough (2.13.0), left/center/right, several lines (Shift+Enter).
 - [PARTIAL] Adjust pointer placement and shape: set when drawing and moved with the callout; reshaping it later is planned.
 - [AVAILABLE] Customize border, fill, and background (2.6.0): fill, outline and text colour, padding, shadow.
 
 SHAPES
-- [AVAILABLE] Draw rectangles, ellipses and lines.
+- [AVAILABLE] Draw rectangles, rounded rectangles, ellipses and lines.
+- [AVAILABLE] Paint shapes (2.13.0): triangle, right triangle, diamond, pentagon, hexagon, arrows (right, left, up, down), 4-, 5- and 6-point stars, heart, lightning; select, resize, rotate and restyle like any shape.
 - [AVAILABLE] Outline important regions.
 - [AVAILABLE] Add filled shapes (Solid fill).
 - [AVAILABLE] Customize color, thickness, fill and opacity.
@@ -181,15 +182,16 @@ Smart Move, Simplify, OCR, and Edit Text are intelligent image-processing featur
 
 2.3 Image manipulation and transformation
 - [AVAILABLE] Crop: remove unwanted edges and retain a selected area.
-- [AVAILABLE] Resize: change image dimensions (with Keep proportions).
-- [AVAILABLE] Rotate: rotate an image 90 degrees left or right.
+- [AVAILABLE] Resize: by percentage or pixels, with a link button to keep proportions (2.13.0).
+- [AVAILABLE] Skew: slant the picture horizontally and/or vertically in degrees (2.13.0).
+- [AVAILABLE] Rotate: rotate an image 90 degrees left or right, or 180 degrees.
 - [AVAILABLE] Flip: flip horizontally or vertically.
 - [AVAILABLE] Cut Out: remove a horizontal or vertical strip of an image (Crop tool, Cut out); the two sides join up.
 - [PLANNED] Cut-out Effects: torn or wave-style edges.
 - [PLANNED] Selection: select specific portions of an image.
 - [PLANNED] Magic Wand: select areas based on similar colors.
-- [PLANNED] Fill: fill selected areas with a color.
-- [PLANNED] Eraser: remove selected image content.
+- [AVAILABLE] Fill (2.13.0, F): click an area to fill it and similar colours around it, as in Paint; annotations stay editable.
+- [AVAILABLE] Eraser (2.13.0, E): paint over the picture in white, as in Paint (the stroke is an object: move or delete it).
 - [PLANNED] Background Removal: remove an image background.
 - [PLANNED] Transparency: create transparent areas.
 - [PLANNED] Canvas Snapping: align objects and annotations to the canvas.
@@ -279,7 +281,8 @@ Other export functions:
 - [AVAILABLE] Export images individually (Save as, Ctrl+S).
 - [PLANNED] Export multiple images.
 - [AVAILABLE] Copy images to the clipboard (Ctrl+C).
-- [PLANNED] Print images.
+- [AVAILABLE] Print images (2.13.0, Ctrl+P or the picture's right-click menu).
+- [AVAILABLE] Set as desktop background (2.13.0, picture's right-click menu).
 - [PLANNED] Send images to Microsoft Office applications.
 - [PLANNED] Save to cloud storage.
 
@@ -321,8 +324,8 @@ Other export functions:
    Planned: Smart Move, Simplify, Edit Text, Smart Redact, Edit Cursor.
 
 3. Image editing:
-   Available: crop, cut out, resize, rotate, flip.
-   Planned: selection, magic wand, fill, eraser, background removal.
+   Available: crop, cut out, resize (percent or pixels), skew, rotate 90/180, flip, fill, eraser, gridlines (Ctrl+G).
+   Planned: pixel selection, magic wand, background removal.
 
 4. Effects:
    Available: blur, spotlight, magnification, borders, shadows.

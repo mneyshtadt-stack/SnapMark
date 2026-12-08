@@ -1,6 +1,14 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.12.2:** capture fixes from a pixel-accuracy test.
+**New in 2.13.0:** Paint tools in SnapForge.
+- **Fill (F)** – click an area to fill it with the colour, like Paint's bucket. Your arrows and text stay editable.
+- **Eraser (E)** – paint over the picture in white.
+- **14 new shapes** – triangle, right triangle, diamond, pentagon, hexagon, arrows, 4-, 5- and 6-point stars, heart and lightning. Move, resize, rotate and recolour them like any shape.
+- **Resize by percentage or pixels**, with a link button that keeps the proportions, and the new size shown before you apply it.
+- **Skew** the picture in degrees, and **Rotate 180°**.
+- **Strikethrough** text, **gridlines** (Ctrl+G), **Print** (Ctrl+P) and **Set as desktop background** (right-click the picture).
+
+**2.12.2:** capture fixes from a pixel-accuracy test.
 - **You can keep working right after a capture.** The app you were in gets the keyboard back at once, and browsers and other apps (Edge, Chrome, Teams) keep updating. Before, typing went nowhere and a page or video could look frozen until SnapMark was closed.
 - **Exact sizes.** A captured area is now always exactly the size shown while you drag (it could be 1 pixel off on screens scaled to 150%).
 

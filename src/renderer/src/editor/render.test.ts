@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
-import { arrange, blockSize, bounds, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
-import { adjust, beautify, border, crop, cutOut, flip, resize, rotate90, shadow } from './image'
+import { arrange, blockSize, bounds, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, POLYS, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
+import { adjust, beautify, border, crop, cutOut, flip, floodFill, resize, rotate90, shadow, skew } from './image'
 import { captureName, freeName, hotkeyProblem, isNewer, keyName, parseConfig, widgetOrder, DEFAULT_CAPTURE, DEFAULT_KEYS } from '../../../shared/keys'
 import { selRect } from '../overlay/Overlay'
 import { matchFrames, Stitcher, type Frame } from '../../../shared/stitch'
@@ -209,6 +209,51 @@ describe('image operations', () => {
     expect(cutOut(c, 0, 30, false, make)!.height).toBe(20)
     expect(cutOut(c, 0, 99, true, make)).toBeNull() // too little left
     expect(cutOut(c, 5, 5, true, make)).toBeNull()
+  })
+  it('fills an area of similar colour like Paint, and stops at its edges', () => {
+    const c = make(20, 10)
+    const x = c.getContext('2d')!
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, 20, 10)
+    x.fillStyle = '#000000'; x.fillRect(10, 0, 1, 10) // a wall at column 10
+    x.fillStyle = '#fafafa'; x.fillRect(2, 2, 2, 2) // within tolerance: filled too
+    const out = floodFill(c, 1, 1, '#ff0000', 24, make)
+    const px = (X: number, Y: number) => Array.from(out.getContext('2d')!.getImageData(X, Y, 1, 1).data)
+    expect(px(0, 0)).toEqual([255, 0, 0, 255])
+    expect(px(3, 3)).toEqual([255, 0, 0, 255])
+    expect(px(9, 9)).toEqual([255, 0, 0, 255])
+    expect(px(10, 5)).toEqual([0, 0, 0, 255]) // the wall
+    expect(px(15, 5)).toEqual([255, 255, 255, 255]) // behind the wall
+    expect(Array.from(c.getContext('2d')!.getImageData(0, 0, 1, 1).data)).toEqual([255, 255, 255, 255]) // input untouched
+    expect(Array.from(floodFill(c, 1, 1, '#ff0000', 0, make).getContext('2d')!.getImageData(3, 3, 1, 1).data)).toEqual([250, 250, 250, 255]) // tolerance 0
+  })
+  it('skews like Paint: the canvas grows by tan(angle) x the other side', () => {
+    const c = make(100, 50)
+    const k = skew(c, 45, 0, make)
+    expect([k.width, k.height]).toEqual([150, 50])
+    const k2 = skew(c, 0, -30, make)
+    expect([k2.width, k2.height]).toEqual([100, Math.round(50 + Math.tan(Math.PI / 6) * 100)])
+    expect([skew(c, 0, 0, make).width, skew(c, 0, 0, make).height]).toEqual([100, 50])
+  })
+})
+
+describe('Paint shapes and strikethrough', () => {
+  it('draws every outline inside its box and keeps it in projects', () => {
+    for (const poly of POLYS) {
+      const b = blank()
+      drawOp(b.ctx, op('rect', [40, 40, 160, 160], { poly, fill: true }))
+      const px = (X: number, Y: number) => Array.from(b.ctx.getImageData(X, Y, 1, 1).data)
+      expect(px(10, 10), poly).toEqual([255, 255, 255, 255]) // outside the box
+      expect(px(190, 190), poly).toEqual([255, 255, 255, 255])
+      expect(Buffer.compare(b.pixels(), blank().pixels()), poly).not.toBe(0) // something was drawn
+    }
+    expect(sanitizeOps([op('rect', [0, 0, 9, 9], { poly: 'star5' }), op('rect', [0, 0, 9, 9], { poly: 'nope' as never }), op('ellipse', [0, 0, 9, 9], { poly: 'heart' })]).map((o) => o.poly)).toEqual(['star5', undefined, undefined])
+  })
+  it('strikes text through and keeps the flag', () => {
+    const a = blank(), b = blank()
+    drawOp(a.ctx, op('text', [20, 20], { text: 'Hello' }))
+    drawOp(b.ctx, op('text', [20, 20], { text: 'Hello', strike: true }))
+    expect(Buffer.compare(a.pixels(), b.pixels())).not.toBe(0)
+    expect(sanitizeOps([op('text', [0, 0], { text: 'x', strike: true })])[0].strike).toBe(true)
   })
 })
 

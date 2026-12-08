@@ -13,6 +13,7 @@ export interface Op {
   opacity?: number // 0..1, default 1
   fill?: boolean // rect, ellipse: solid
   round?: boolean // rect: rounded corners
+  poly?: Poly // rect: drawn as this outline inside its box (Paint's shape gallery)
   fx?: Fx // text: white outline and/or soft shadow; callout: shadow or both; default none
   hollow?: boolean // callout: white bubble with a coloured border
   rot?: number // radians, around the op's centre (kinds in canRotate)
@@ -29,6 +30,7 @@ export interface Op {
   bold?: boolean // text, callout: default true (SnapForge text was always bold)
   italic?: boolean
   under?: boolean // underline
+  strike?: boolean // strikethrough
   align?: Align // text default left, callout default center
   bg?: string // text: box fill (default none); callout: bubble fill (default the colour)
   line?: string // text, callout: box outline colour (default none; a hollow callout uses its colour)
@@ -40,6 +42,43 @@ export interface Op {
 /** How the Redact tool hides an area. Only solid is safe for text: pixelated or blurred large text can sometimes be read back. */
 export type Redact = 'solid' | 'pixel' | 'blur'
 export const REDACTS: Redact[] = ['solid', 'pixel', 'blur']
+/** Paint-style outlines drawn inside a rect op's box. */
+export type Poly = 'triangle' | 'right' | 'diamond' | 'pentagon' | 'hexagon' | 'arrowR' | 'arrowL' | 'arrowU' | 'arrowD' | 'star4' | 'star5' | 'star6' | 'heart' | 'lightning'
+export const POLYS: Poly[] = ['triangle', 'right', 'diamond', 'pentagon', 'hexagon', 'arrowR', 'arrowL', 'arrowU', 'arrowD', 'star4', 'star5', 'star6', 'heart', 'lightning']
+const regular = (n: number, star = 0) => Array.from({ length: n * (star ? 2 : 1) }, (_, i) => {
+  const a = -Math.PI / 2 + (i * Math.PI * 2) / (n * (star ? 2 : 1))
+  const r = star && i % 2 ? star : 1
+  return [0.5 + 0.5 * r * Math.cos(a), 0.5 + 0.5 * r * Math.sin(a)]
+})
+const ARROW_R = [[0, 0.3], [0.6, 0.3], [0.6, 0], [1, 0.5], [0.6, 1], [0.6, 0.7], [0, 0.7]]
+/** Corner points of each outline in a unit box (heart is drawn with curves instead). */
+export const POLY_PTS: Record<Exclude<Poly, 'heart'>, number[][]> = {
+  triangle: [[0.5, 0], [1, 1], [0, 1]],
+  right: [[0, 0], [1, 1], [0, 1]],
+  diamond: [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]],
+  pentagon: regular(5),
+  hexagon: [[0.25, 0], [0.75, 0], [1, 0.5], [0.75, 1], [0.25, 1], [0, 0.5]],
+  arrowR: ARROW_R,
+  arrowL: ARROW_R.map(([x, y]) => [1 - x, y]),
+  arrowU: ARROW_R.map(([x, y]) => [y, 1 - x]),
+  arrowD: ARROW_R.map(([x, y]) => [y, x]),
+  star4: regular(4, 0.38),
+  star5: regular(5, 0.38),
+  star6: regular(6, 0.55),
+  lightning: [[0.38, 0], [0.75, 0.33], [0.6, 0.4], [0.9, 0.68], [0.75, 0.74], [1, 1], [0.42, 0.79], [0.58, 0.72], [0.15, 0.48], [0.32, 0.41], [0, 0.18]]
+}
+/** Path of a Paint-style outline in box x, y, w, h. */
+export function polyPath(ctx: Ctx, poly: Poly, x: number, y: number, w: number, h: number) {
+  ctx.beginPath()
+  if (poly === 'heart') {
+    ctx.moveTo(x + w / 2, y + h)
+    ctx.bezierCurveTo(x - w * 0.1, y + h * 0.55, x, y + h * 0.05, x + w * 0.25, y + h * 0.05)
+    ctx.bezierCurveTo(x + w * 0.42, y + h * 0.05, x + w / 2, y + h * 0.2, x + w / 2, y + h * 0.28)
+    ctx.bezierCurveTo(x + w / 2, y + h * 0.2, x + w * 0.58, y + h * 0.05, x + w * 0.75, y + h * 0.05)
+    ctx.bezierCurveTo(x + w, y + h * 0.05, x + w * 1.1, y + h * 0.55, x + w / 2, y + h)
+  } else POLY_PTS[poly].forEach(([u, v], i) => (i ? ctx.lineTo(x + u * w, y + v * h) : ctx.moveTo(x + u * w, y + v * h)))
+  ctx.closePath()
+}
 /** Callout shapes: rounded box, box, oval, cloud, thought bubble (cloud with a trail of bubbles), box with a pointer line. */
 export type CShape = 'round' | 'rect' | 'ellipse' | 'cloud' | 'thought' | 'line'
 export const CSHAPES: CShape[] = ['round', 'rect', 'ellipse', 'cloud', 'thought', 'line']
@@ -113,6 +152,11 @@ function writeLines(ctx: Ctx, op: Op, b: Box, size: number, lines: string[], pad
       const w = ctx.measureText(l).width
       const x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2
       ctx.fillRect(x0, y + size * 1.02, w, Math.max(1, size / 14))
+    }
+    if (op.strike && l) {
+      const w = ctx.measureText(l).width
+      const x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2
+      ctx.fillRect(x0, y + size * 0.5, w, Math.max(1, size / 14))
     }
   })
 }
@@ -285,7 +329,8 @@ export function drawOp(ctx: Ctx, op: Op) {
   switch (kind) {
     case 'rect': {
       const [x, y, bw, bh] = box(p)
-      if (op.round) roundRect(ctx, x, y, bw, bh, Math.min(bw, bh) / 4)
+      if (op.poly) polyPath(ctx, op.poly, x, y, bw, bh)
+      else if (op.round) roundRect(ctx, x, y, bw, bh, Math.min(bw, bh) / 4)
       else (ctx.beginPath(), ctx.rect(x, y, bw, bh))
       if (op.fill) ctx.fill()
       else ctx.stroke()
@@ -634,7 +679,7 @@ export function sanitizeOps(data: unknown): Op[] {
   if (!Array.isArray(data)) return []
   return data.flatMap((o): Op[] => {
     if (!o || typeof o !== 'object') return []
-    const { kind, color, width, pts, text, n, opacity, fill, round, fx, hollow, rot, zoom, dash, heads, seq, shadow, s0, s1, curve, font, bold, italic, under, align, bg, line, tc, pad, shape, mode } = o as Record<string, unknown>
+    const { kind, color, width, pts, text, n, opacity, fill, round, fx, hollow, rot, zoom, dash, heads, seq, shadow, s0, s1, curve, font, bold, italic, under, strike, align, poly, bg, line, tc, pad, shape, mode } = o as Record<string, unknown>
     const col = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v)
     const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
     if (!KINDS.includes(kind as Kind) || typeof color !== 'string' || !num(width) || !Array.isArray(pts) || !pts.length || !pts.every(num)) return []
@@ -648,7 +693,8 @@ export function sanitizeOps(data: unknown): Op[] {
       ...(shadow === true && { shadow: true }), ...(curve === true && { curve: true }),
       ...(num(s0) && { s0: Math.min(4, Math.max(0, s0 as number)) }), ...(num(s1) && { s1: Math.min(4, Math.max(0, s1 as number)) }),
       ...(FONTS.includes(font as string) && { font: font as string }), ...(bold === false && { bold: false }),
-      ...(italic === true && { italic: true }), ...(under === true && { under: true }),
+      ...(italic === true && { italic: true }), ...(under === true && { under: true }), ...(strike === true && { strike: true }),
+      ...(kind === 'rect' && POLYS.includes(poly as Poly) && { poly: poly as Poly }),
       ...((align === 'left' || align === 'center' || align === 'right') && { align }),
       ...(col(bg) && { bg: bg as string }), ...(col(line) && { line: line as string }), ...(col(tc) && { tc: tc as string }),
       ...(num(pad) && { pad: Math.min(2, Math.max(0, pad as number)) }),

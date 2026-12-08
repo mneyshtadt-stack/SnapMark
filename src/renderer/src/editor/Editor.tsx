@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  arrange, box, canRotate, CSHAPES, dashable, drawOp, FONTS, frame, ink, moveOp, nextStep, opFont, REDACTS, render, resizeBy, sanitizeOps, shadowable, sized, textSize, topHit,
-  type Align, type Box, type CShape, type Dash, type Fx, type Kind, type Op, type Redact, type Seq
+  arrange, box, canRotate, CSHAPES, dashable, drawOp, FONTS, frame, ink, moveOp, nextStep, opFont, polyPath, POLYS, REDACTS, render, resizeBy, sanitizeOps, shadowable, sized, textSize, topHit,
+  type Align, type Box, type CShape, type Dash, type Fx, type Kind, type Op, type Poly, type Redact, type Seq
 } from './render'
 import Logo from '../Logo'
-import { adjust, adjustFilter, BACKDROPS, beautify, border, crop, cutOut, flatten, flip, resize, rotate90, shadow, type Beautify } from './image'
+import { adjust, adjustFilter, BACKDROPS, beautify, border, crop, cutOut, flatten, flip, floodFill, resize, rotate90, shadow, skew, type Beautify } from './image'
 
 // SnapForge: SnapMark's editor. Annotations stay editable objects until an image operation merges them in;
 // a .snapforge project keeps them editable on disk.
 type Tool =
   | 'select' | 'arrow' | 'text' | 'callout' | 'shape' | 'stamp' | 'highlight' | 'blur' | 'step' | 'pen'
-  | 'magnify' | 'spotlight' | 'crop' | 'ocr' | 'pick' | 'measure'
-type Shape = 'rect' | 'round' | 'ellipse' | 'line'
+  | 'magnify' | 'spotlight' | 'crop' | 'ocr' | 'pick' | 'measure' | 'fill' | 'eraser'
+type Shape = 'rect' | 'round' | 'ellipse' | 'line' | Poly
 type Style = {
   color: string; width: number; opacity: number; fill: boolean; dash: Dash; heads: 'end' | 'both'; seq: Seq; fx: Fx; hollow: boolean
   // rich properties: arrow shadow / head sizes / curve; text and callout font, alignment and box colours ('' = none or automatic)
   shadow: boolean; s0: number; s1: number; curve: boolean
-  font: string; bold: boolean; italic: boolean; under: boolean; align: Align | ''; bg: string; line: string; tc: string; pad: number // pad < 0: default
+  font: string; bold: boolean; italic: boolean; under: boolean; strike: boolean; align: Align | ''; bg: string; line: string; tc: string; pad: number // pad < 0: default
   cshape: CShape // callout bubble shape
   redact: Redact // Redact tool: solid box (default, safe), pixelate or blur
 }
@@ -44,6 +44,8 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'shape', label: 'Shape', key: 'R', icon: I(<><rect x="2.5" y="4" width="9" height="8" rx="1" /><circle cx="13" cy="12.5" r="4.5" /></>) },
   { id: 'stamp', label: 'Stamp', key: 'K', icon: I(<path d="M10 2.5l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 7.8l5-.7z" />) },
   { id: 'step', label: 'Step', key: 'S', icon: I(<><circle cx="10" cy="10" r="7" /><path d="M9 7.5l1.5-1v7" /></>) },
+  { id: 'fill', label: 'Fill', key: 'F', icon: I(<><path d="M4 9.5L9.5 4l6 6-5.5 5.5z" /><path d="M8 2.5L9.5 4" /><path d="M16.5 13.5c0 1.2.7 2.5 1.5 2.5s1-1.3 1-2.5l-1-2z" /></>) },
+  { id: 'eraser', label: 'Eraser', key: 'E', icon: I(<><path d="M8 16.5L3.5 12a1.5 1.5 0 0 1 0-2.1L10 3.4a1.5 1.5 0 0 1 2.1 0l4.5 4.5a1.5 1.5 0 0 1 0 2.1L10 16.5z" /><path d="M6.5 7l6.5 6.5M8 16.5h9" /></>) },
   { id: 'pen', label: 'Pen', key: 'P', icon: I(<path d="M3 15c3-1 3-6 6-6s2 5 5 5 3-4 3-4" />) },
   { id: 'highlight', label: 'Highlight', key: 'H', icon: I(<><path d="M12.5 3l4.5 4.5-6.5 6.5-4.5-4.5z" /><path d="M6 9.5L3 16.5h5l2-2" /></>) },
   { id: 'blur', label: 'Redact', key: 'B', icon: I(<><rect x="3" y="5" width="14" height="10" rx="1.5" /><path d="M6 8.5h8M6 11.5h5" strokeWidth="2.6" /></>) },
@@ -56,7 +58,7 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
 ]
 // rail groups: pick | draw | hide or emphasize | edit (a line between groups)
 const GROUP: Record<Tool, number> = {
-  select: 0, arrow: 1, text: 1, callout: 1, shape: 1, stamp: 1, step: 1, pen: 1,
+  select: 0, arrow: 1, text: 1, callout: 1, shape: 1, stamp: 1, step: 1, pen: 1, fill: 1, eraser: 1,
   highlight: 2, blur: 2, magnify: 2, spotlight: 2, crop: 3, ocr: 3, pick: 3, measure: 3
 }
 // one line under the tool name in the panel
@@ -65,10 +67,12 @@ const TIPS: Record<Tool, string> = {
   arrow: 'Drag on the picture to draw an arrow.',
   text: 'Click where the text goes, then type. Shift+Enter starts a new line.',
   callout: 'Drag from the spot to point at to where the bubble goes, then type.',
-  shape: 'Drag to draw a box, oval or line.',
+  shape: 'Drag to draw a box, oval, line or one of the shapes below.',
   stamp: 'Click to place a stamp.',
   step: 'Click to number the steps 1, 2, 3…',
   pen: 'Draw freehand.',
+  fill: 'Click an area to fill it, and the similar colours around it, with the colour, as in Paint.',
+  eraser: 'Drag to paint over the picture in white, as in Paint.',
   highlight: 'Drag over text to mark it.',
   blur: 'Drag over private details to hide them. Solid is the safe choice for text.',
   magnify: 'Drag to enlarge an area.',
@@ -89,8 +93,28 @@ export function captureLabel(path: string, now = new Date()) {
   return days === 0 ? `${m[4]}:${m[5]}` : days === 1 ? 'Yesterday' : `${+m[3]}.${+m[2]}`
 }
 const SHAPES: [Shape, string][] = [['rect', 'Box'], ['round', 'Rounded'], ['ellipse', 'Ellipse'], ['line', 'Line']]
+// Paint's shape gallery: drawn as rect ops with a poly outline
+const POLY_NAMES: Record<Poly, string> = {
+  triangle: 'Triangle', right: 'Right triangle', diamond: 'Diamond', pentagon: 'Pentagon', hexagon: 'Hexagon', arrowR: 'Right arrow', arrowL: 'Left arrow',
+  arrowU: 'Up arrow', arrowD: 'Down arrow', star4: 'Four-point star', star5: 'Five-point star', star6: 'Six-point star', heart: 'Heart', lightning: 'Lightning'
+}
+const isPoly = (s: string): s is Poly => (POLYS as string[]).includes(s)
+/** A small picture of a shape for its button. */
+function PolyIcon({ poly }: { poly: Poly }) {
+  const draw = (c: HTMLCanvasElement | null) => {
+    const g = c?.getContext('2d')
+    if (!c || !g) return
+    g.clearRect(0, 0, 40, 40)
+    g.lineWidth = 3
+    g.lineJoin = 'round'
+    g.strokeStyle = getComputedStyle(c).color
+    polyPath(g, poly, 4, 4, 32, 32)
+    g.stroke()
+  }
+  return <canvas width={40} height={40} className="h-5 w-5" ref={draw} />
+}
 /** The op fields a shape choice sets: a rounded-sm box is a rect with round corners. */
-const shapeOp = (s: Shape) => ({ kind: (s === 'round' ? 'rect' : s) as Kind, round: s === 'round' })
+const shapeOp = (s: Shape) => ({ kind: (s === 'round' || isPoly(s) ? 'rect' : s) as Kind, round: s === 'round', poly: isPoly(s) ? s : undefined })
 // Text tool quick styles: [colour, effect], each in a small and a large size
 const TEXT_QUICK: [string, Fx][] = [['#e5322d', 'both'], ['#7048e8', 'both'], ['#2f9e44', 'both'], ['#f08c00', 'both'], ['#1b1f24', 'both'], ['#57606a', 'outline'], ['#1b1f24', 'none'], ['#868e96', 'shadow']]
 const TEXT_QUICK_ALL = [4, 8].flatMap((width) => TEXT_QUICK.map(([color, fx]) => ({ color, fx, width })))
@@ -129,7 +153,7 @@ const HEADS: [Style['heads'], string][] = [['end', 'One end'], ['both', 'Both en
 const SEQS: [Seq, string][] = [['num', '1 2 3'], ['upper', 'A B C'], ['lower', 'a b c'], ['roman', 'I II III']]
 const DEFAULT_STYLE: Style = {
   color: '#e5322d', width: 4, opacity: 1, fill: false, dash: 'solid', heads: 'end', seq: 'num', fx: 'none', hollow: false,
-  shadow: false, s0: 1, s1: 1, curve: false, font: 'Arial', bold: true, italic: false, under: false, align: '', bg: '', line: '', tc: '', pad: -1, cshape: 'round',
+  shadow: false, s0: 1, s1: 1, curve: false, font: 'Arial', bold: true, italic: false, under: false, strike: false, align: '', bg: '', line: '', tc: '', pad: -1, cshape: 'round',
   redact: 'solid'
 }
 const REDACT_NAMES: [Redact, string][] = [['solid', 'Solid'], ['pixel', 'Pixelate'], ['blur', 'Blur']]
@@ -175,7 +199,7 @@ const HEX = /^#[0-9a-f]{6}$/i
 /** The op fields the style's text settings give a new text or callout (defaults left out). */
 function textFields(st: Style, kind: Kind): Partial<Op> {
   return {
-    ...(st.font !== 'Arial' && { font: st.font }), ...(!st.bold && { bold: false }), ...(st.italic && { italic: true }), ...(st.under && { under: true }),
+    ...(st.font !== 'Arial' && { font: st.font }), ...(!st.bold && { bold: false }), ...(st.italic && { italic: true }), ...(st.under && { under: true }), ...(st.strike && { strike: true }),
     ...(st.align && { align: st.align }), ...(st.bg && { bg: st.bg }), ...(st.line && { line: st.line }),
     ...(kind === 'callout' && st.tc && { tc: st.tc }), ...(st.pad >= 0 && { pad: st.pad }),
     ...(kind === 'callout' && st.cshape !== 'round' && { shape: st.cshape })
@@ -214,7 +238,7 @@ function savedSettings() {
   style.pad = style.pad < 0 ? -1 : Math.min(1.5, style.pad)
   if (!CSHAPES.includes(style.cshape)) style.cshape = 'round'
   if (!REDACTS.includes(style.redact)) style.redact = 'solid'
-  const shape = SHAPES.find(([id]) => id === s.shape)?.[0] ?? 'rect'
+  const shape: Shape = SHAPES.find(([id]) => id === s.shape)?.[0] ?? (isPoly(String(s.shape)) ? (s.shape as Poly) : 'rect')
   const stamp = STAMPS.find((x) => x === s.stamp) ?? '✔'
   // toolbar order the user dragged; unknown ids dropped, tools added later go at the end
   const ids = TOOLS.map((t) => t.id)
@@ -310,8 +334,10 @@ export default function Editor() {
   const loadedBase = useRef<HTMLCanvasElement | null>(null)
   const cutBlank = useRef<HTMLCanvasElement | null>(null) // the blank left by cutting the whole picture
   const [ocr, setOcr] = useState<{ busy: boolean; text: string; error?: string } | null>(null)
-  const [size, setSize] = useState({ w: '', h: '', lock: true })
+  const [size, setSize] = useState({ w: '', h: '', lock: true, pct: true }) // Resize fields: percent or pixels, as in Paint
   const [borderPx, setBorderPx] = useState(8)
+  const [skewDeg, setSkewDeg] = useState({ x: '0', y: '0' }) // Skew fields, degrees
+  const [grid, setGrid] = useState(false) // View gridlines (Ctrl+G), as in Paint
   const [adj, setAdj] = useState({ b: 0, c: 0 }) // brightness / contrast being previewed, -100..100
   const [menu, setMenu] = useState<{ x: number; y: number; obj?: boolean; recent?: Recent; bar?: boolean } | null>(null) // right-click menu
   const [order, setOrder] = useState<Tool[]>(init.order) // toolbar order, drag to change
@@ -383,7 +409,7 @@ export default function Editor() {
   }, [dirty, auto, path, typing])
   useEffect(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify({ style, shape, stamp, order })), [style, shape, stamp, order])
   useEffect(() => {
-    if (base) setSize((s) => ({ ...s, w: String(base.width), h: String(base.height) }))
+    if (base) setSize((s) => (s.pct ? { ...s, w: '100', h: '100' } : { ...s, w: String(base.width), h: String(base.height) }))
   }, [base])
 
   // Redraw: base + ops + the shape being dragged.
@@ -463,11 +489,11 @@ export default function Editor() {
       ...(o.kind === 'step' && { seq: o.seq ?? 'num' }), ...((o.kind === 'text' || o.kind === 'callout') && { fx: o.fx ?? 'none' }), ...(o.kind === 'callout' && { hollow: !!o.hollow }),
       ...(shadowable(o.kind) && { shadow: !!o.shadow }), ...(o.kind === 'arrow' && { s0: o.s0 ?? 1, s1: o.s1 ?? 1, curve: !!o.curve }),
       ...((o.kind === 'text' || o.kind === 'callout') && {
-        font: o.font ?? 'Arial', bold: o.bold !== false, italic: !!o.italic, under: !!o.under, align: o.align ?? '',
+        font: o.font ?? 'Arial', bold: o.bold !== false, italic: !!o.italic, under: !!o.under, strike: !!o.strike, align: o.align ?? '',
         bg: o.bg ?? '', line: o.line ?? '', tc: o.tc ?? '', pad: o.pad ?? -1, ...(o.kind === 'callout' && { cshape: o.shape ?? 'round' })
       })
     }))
-    if (isShape(o)) setShape(o.kind === 'rect' && o.round ? 'round' : (o.kind as Shape))
+    if (isShape(o)) setShape(o.kind === 'rect' && o.poly ? o.poly : o.kind === 'rect' && o.round ? 'round' : (o.kind as Shape))
     if (o.kind === 'stamp' && o.text) setStamp(o.text)
   }
   const add = (...added: Op[]) => {
@@ -658,16 +684,41 @@ export default function Editor() {
     commit(out, [])
     setSel([])
   }
+  /** the Resize fields as a pixel size; NaN when a field isn't a number */
+  const resizeTo = () => {
+    if (!base) return { w: NaN, h: NaN }
+    const a = Number(size.w.replace(',', '.')), b = Number(size.h.replace(',', '.'))
+    return size.pct ? { w: Math.round((base.width * a) / 100), h: Math.round((base.height * b) / 100) } : { w: Math.round(a), h: Math.round(b) }
+  }
   const applyResize = () => {
-    const w = Math.round(Number(size.w))
-    const h = Math.round(Number(size.h))
-    if (!(w >= 1 && h >= 1 && w <= 20000 && h <= 20000)) return flash('Enter a size from 1 to 20000 px')
+    const { w, h } = resizeTo()
+    if (!(w >= 1 && h >= 1 && w <= 20000 && h <= 20000)) return flash('The new size must be 1 to 20000 px on each side')
+    if (base && w === base.width && h === base.height) return
     applyImage((c) => resize(c, w, h))
   }
   const setSizeField = (field: 'w' | 'h', v: string) => {
-    if (!base || !size.lock || !Number(v)) return setSize({ ...size, [field]: v })
+    if (!base || !size.lock || !Number(v.replace(',', '.'))) return setSize({ ...size, [field]: v })
+    if (size.pct) return setSize({ ...size, w: v, h: v })
     const r = base.height / base.width
     setSize(field === 'w' ? { ...size, w: v, h: String(Math.round(Number(v) * r)) } : { ...size, h: v, w: String(Math.round(Number(v) / r)) })
+  }
+  const applySkew = () => {
+    const x = Number(skewDeg.x.replace(',', '.')), y = Number(skewDeg.y.replace(',', '.'))
+    if (!(Math.abs(x) <= 89 && Math.abs(y) <= 89)) return flash('Skew from -89° to 89°')
+    if (!x && !y) return
+    const t = (d: number) => Math.abs(Math.tan((d * Math.PI) / 180))
+    if (base && (base.width + t(x) * base.height > 20000 || base.height + t(y) * base.width > 20000)) return flash('That skew makes the picture too big')
+    applyImage((c) => skew(c, x, y))
+    setSkewDeg({ x: '0', y: '0' })
+  }
+  const setResizeMode = (pct: boolean) => {
+    if (!base || pct === size.pct) return
+    // carry the typed size over to the other unit
+    const { w, h } = resizeTo()
+    const ok = w >= 1 && h >= 1
+    const pw = ok ? (w / base.width) * 100 : 100, ph = ok ? (h / base.height) * 100 : 100
+    const r1 = (v: number) => String(Math.round(v * 10) / 10)
+    setSize({ ...size, pct, ...(pct ? { w: r1(pw), h: r1(ph) } : { w: String(ok ? w : base.width), h: String(ok ? h : base.height) }) })
   }
 
   const grabText = async (region: Box | null) => {
@@ -739,6 +790,8 @@ export default function Editor() {
         else if (k === 'd') duplicate()
         else if (k === 'a') selectAll()
         else if (k === 's' && e.shiftKey) saveAs()
+        else if (k === 'p') printPicture()
+        else if (k === 'g') setGrid(!grid)
         else if (k === 's') save()
         else if (k === '0') fit()
         else if (k === '1') setZoom(1)
@@ -764,6 +817,12 @@ export default function Editor() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+
+  const printPicture = () => base && window.snap.printImage(shown().toDataURL('image/png'))
+  const setWallpaper = async () => {
+    if (!base) return
+    flash((await window.snap.setWallpaper(shown().toDataURL('image/png'))) ? 'Set as your desktop background' : "Couldn't set the desktop background")
+  }
 
   // ---------- right-click menus ----------
   const hasClip = () => !!JSON.parse(localStorage.getItem(CLIP_KEY) ?? '[]').length
@@ -831,7 +890,8 @@ export default function Editor() {
           ]
         : [
             ['Cut', cutImage, false, 'Ctrl+X'], ['Copy image', copyImage, false, 'Ctrl+C'], ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
-            ['Save', save, false, 'Ctrl+S'], ['Save as…', saveAs, false, 'Ctrl+Shift+S'], ['Pin to screen', () => window.snap.pinImage(shown().toDataURL('image/png'))], null,
+            ['Save', save, false, 'Ctrl+S'], ['Save as…', saveAs, false, 'Ctrl+Shift+S'], ['Print…', printPicture, false, 'Ctrl+P'], ['Pin to screen', () => window.snap.pinImage(shown().toDataURL('image/png'))],
+            ['Set as desktop background', setWallpaper], null,
             ['Grab text from image', () => grabText(null)], ['Redact private details', redactText]
           ]
   useEffect(() => {
@@ -881,15 +941,18 @@ export default function Editor() {
       return setText({ x, y, value: '' })
     }
     if (tool === 'pick') return pickColor(x, y)
+    if (tool === 'fill') return base && commit(floodFill(base, x, y, style.color), ops) // the picture only: objects stay editable
     if (tool === 'step') return add({ kind: 'step', ...s, pts: [x, y], n: nextStep(ops), ...(style.seq !== 'num' && { seq: style.seq }) })
     if (tool === 'stamp') return add({ kind: 'stamp', ...s, pts: [x, y], text: stamp })
     e.currentTarget.setPointerCapture(e.pointerId)
     if (tool === 'measure') return setMeasure([x, y, x, y])
-    const kind: Kind = tool === 'crop' || tool === 'ocr' ? 'rect' : tool === 'shape' ? shapeOp(shape).kind : tool
+    if (tool === 'eraser') return setDraft({ kind: 'pen', color: '#ffffff', width: style.width * 3, opacity: 1, pts: [x, y, x, y] })
+    const kind: Kind = tool === 'crop' || tool === 'ocr' ? 'rect' : tool === 'shape' ? shapeOp(shape).kind : (tool as Kind)
     setDraft({
       kind, ...s, fill: tool === 'shape' && shape !== 'line' && style.fill, pts: [x, y, x, y],
       ...(kind === 'blur' && { mode: style.redact, color: '#1b1f24' }),
       ...(tool === 'shape' && shape === 'round' && { round: true }),
+      ...(tool === 'shape' && isPoly(shape) && { poly: shape }),
       ...(tool !== 'crop' && tool !== 'ocr' && dashable(kind) && style.dash !== 'solid' && { dash: style.dash }),
       ...(kind === 'arrow' && style.heads === 'both' && { heads: 'both' as const }),
       ...(kind === 'arrow' && style.heads === 'both' && style.s0 !== 1 && { s0: style.s0 }),
@@ -1032,12 +1095,12 @@ export default function Editor() {
   const quickArrow = quickFor('arrow', (o) => o.kind === 'arrow')
   // what the generic tiles picture: the tool, or under Select the selection's kind; none for tools without colour
   const quickKind: Kind | Tool | 'none' =
-    tool !== 'select' ? (['blur', 'crop', 'ocr', 'spotlight'].includes(tool) ? 'none' : tool)
+    tool !== 'select' ? (['blur', 'crop', 'ocr', 'spotlight', 'fill', 'eraser'].includes(tool) ? 'none' : tool)
     : selOps.length && selOps.every((o) => o.kind === selOps[0].kind) ? (['blur', 'spotlight'].includes(selOps[0].kind) ? 'none' : selOps[0].kind) : selOps.length ? 'rect' : 'none'
   // controls a tool ignores: blur, crop and grab text use no colour, size or opacity; spotlight only opacity
   const panelKinds: string[] = tool === 'select' ? [...new Set(selOps.map((o) => o.kind))] : [tool]
-  const noColor = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'spotlight', 'crop', 'ocr', 'pick', 'measure'].includes(k))
-  const noOpacity = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'crop', 'ocr', 'pick', 'measure'].includes(k))
+  const noColor = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'spotlight', 'crop', 'ocr', 'pick', 'measure', 'eraser'].includes(k))
+  const noOpacity = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'crop', 'ocr', 'pick', 'measure', 'fill', 'eraser'].includes(k))
   const showRedact = (tool === 'blur' && !selOps.length) || selOps.some((o) => o.kind === 'blur')
   const redactOf = selOps.find((o) => o.kind === 'blur')?.mode ?? (selOps.some((o) => o.kind === 'blur') ? 'pixel' : style.redact)
   const showSeq = (tool === 'step' && !selOps.length) || selOps.some((o) => o.kind === 'step')
@@ -1205,6 +1268,12 @@ export default function Editor() {
                 style={base ? { width: base.width * k, height: base.height * k, filter: adj.b || adj.c ? adjustFilter(adj.b, adj.c) : undefined } : undefined}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} onContextMenu={onContext}
               />
+              {grid && base && (() => {
+                // a line every 10, 20, 50… image pixels, whichever is at least 12 screen px apart
+                const step = [10, 20, 50, 100, 200, 500, 1000].find((v) => v * k >= 12) ?? 1000
+                const line = 'rgba(128,128,128,.45) 1px, transparent 1px'
+                return <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ backgroundImage: `linear-gradient(to right, ${line}), linear-gradient(to bottom, ${line})`, backgroundSize: `${step * k}px ${step * k}px` }} />
+              })()}
               {whole && <div className="pointer-events-none absolute inset-0 bg-accent/10 outline-2 outline-offset-2 outline-dashed outline-accent" />}
               {measure && (
                 <svg className="pointer-events-none absolute inset-0 overflow-visible" width="100%" height="100%" aria-hidden="true">
@@ -1331,6 +1400,10 @@ export default function Editor() {
               {I(<path d="M5 10h10M10 5v10" />)}
             </button>
             <button title="Fit to window · Ctrl+0" className="h-8 rounded-lg px-2.5 hover:bg-hover" onClick={fit}>Fit</button>
+            <button aria-label="Gridlines" aria-pressed={grid} title={`${grid ? 'Hide' : 'Show'} gridlines · Ctrl+G`} onClick={() => setGrid(!grid)}
+              className={`grid h-8 w-8 place-items-center rounded-lg ${grid ? 'bg-accent-soft text-accent' : 'hover:bg-hover'}`}>
+              {I(<path d="M3 7h14M3 13h14M7 3v14M13 3v14" />)}
+            </button>
             <span className="mx-1 h-4 w-px bg-line" />
             <span className="px-1.5 whitespace-nowrap tabular-nums text-fg-2">{base ? `${base.width} × ${base.height} px` : ''}</span>
           </div>
@@ -1528,6 +1601,15 @@ export default function Editor() {
                       </button>
                     ))}
                   </div>
+                  <div className="mt-2 grid grid-cols-7 gap-1">
+                    {POLYS.map((id) => (
+                      <button key={id} aria-label={`Shape: ${POLY_NAMES[id]}`} title={POLY_NAMES[id]} aria-pressed={shape === id}
+                        onClick={() => (setShape(id), restyle({}, shapeOp(id), isShape))}
+                        className={`grid h-9 place-items-center rounded-lg border ${shape === id ? 'border-accent bg-accent-soft text-accent' : 'border-line text-fg-2 hover:border-accent'}`}>
+                        <PolyIcon poly={id} />
+                      </button>
+                    ))}
+                  </div>
                   {shape !== 'line' && (
                     <label className="mt-2.5 flex cursor-pointer items-center gap-2">
                       <input type="checkbox" checked={style.fill} onChange={(e) => restyle({ fill: e.target.checked }, { fill: e.target.checked }, isShape)} className="h-4 w-4 accent-accent" />
@@ -1603,7 +1685,7 @@ export default function Editor() {
                     </select>
                   </label>
                   <div className="flex gap-1.5">
-                    {([['bold', 'B', 'Bold', 'font-bold'], ['italic', 'I', 'Italic', 'italic'], ['under', 'U', 'Underline', 'underline']] as const).map(([key, l, name, cls]) => (
+                    {([['bold', 'B', 'Bold', 'font-bold'], ['italic', 'I', 'Italic', 'italic'], ['under', 'U', 'Underline', 'underline'], ['strike', 'S', 'Strikethrough', 'line-through']] as const).map(([key, l, name, cls]) => (
                       <button key={key} aria-label={name} title={name} aria-pressed={style[key]}
                         onClick={() => restyleText({ [key]: !style[key] }, { [key]: key === 'bold' ? (style.bold ? false : undefined) : !style[key] || undefined })}
                         className={`h-8 w-9 rounded-lg border text-sm ${cls} ${style[key] ? 'border-accent bg-accent-soft text-accent' : 'border-line-strong hover:bg-hover'}`}>
@@ -1720,25 +1802,50 @@ export default function Editor() {
           <section>
             <h3 className={H3}>Image</h3>
             <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-4 gap-1">
+              <div className="grid grid-cols-5 gap-1">
                 <button className={SMALL} title="Rotate left" aria-label="Rotate left" onClick={() => applyImage((c) => rotate90(c, false))}>{I(<><path d="M4 8.5A6.5 6.5 0 1 1 6 14" /><path d="M4 4v4.5h4.5" /></>)}</button>
                 <button className={SMALL} title="Rotate right" aria-label="Rotate right" onClick={() => applyImage((c) => rotate90(c, true))}>{I(<><path d="M16 8.5A6.5 6.5 0 1 0 14 14" /><path d="M16 4v4.5h-4.5" /></>)}</button>
+                <button className={SMALL} title="Rotate 180°" aria-label="Rotate 180°" onClick={() => applyImage((c) => rotate90(rotate90(c, true), true))}>{I(<><path d="M5 10a5 5 0 1 0 5-5H7" /><path d="M9 2.5L6.5 5 9 7.5" /></>)}</button>
                 <button className={SMALL} title="Flip horizontally" aria-label="Flip horizontally" onClick={() => applyImage((c) => flip(c, true))}>{I(<><path d="M10 3v14" strokeDasharray="2 2" /><path d="M7.5 6L3 10l4.5 4zM12.5 6l4.5 4-4.5 4z" /></>)}</button>
                 <button className={SMALL} title="Flip vertically" aria-label="Flip vertically" onClick={() => applyImage((c) => flip(c, false))}>{I(<><path d="M3 10h14" strokeDasharray="2 2" /><path d="M6 7.5L10 3l4 4.5zM6 12.5l4 4.5 4-4.5z" /></>)}</button>
               </div>
               <div>
-                <div className={LABEL}>Resize (px)</div>
-                <div className="flex items-center gap-1.5">
-                  <input aria-label="Width" className={NUM} inputMode="numeric" value={size.w} onChange={(e) => setSizeField('w', e.target.value)} />
-                  <span className="text-fg-2">×</span>
-                  <input aria-label="Height" className={NUM} inputMode="numeric" value={size.h} onChange={(e) => setSizeField('h', e.target.value)} />
-                </div>
-                <div className="mt-1.5 flex items-center justify-between">
-                  <label className="flex cursor-pointer items-center gap-2 text-xs">
-                    <input type="checkbox" checked={size.lock} onChange={(e) => setSize({ ...size, lock: e.target.checked })} className="h-4 w-4 accent-accent" />
-                    Keep proportions
+                <div className={LABEL}>Resize</div>
+                <div className="mb-2">{seg([['pct', 'Percentage'], ['px', 'Pixels']], size.pct ? 'pct' : 'px', (v) => setResizeMode(v === 'pct'))}</div>
+                <div className="flex items-end gap-1.5">
+                  <label className="min-w-0 flex-1 text-xs text-fg-2">
+                    Horizontal
+                    <input aria-label="Horizontal" className={`${NUM} mt-1 text-fg`} inputMode="decimal" value={size.w}
+                      onChange={(e) => setSizeField('w', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && applyResize()} />
                   </label>
+                  <button aria-label="Keep proportions" title={size.lock ? 'Proportions kept: click to set each side on its own' : 'Keep proportions'} aria-pressed={size.lock}
+                    onClick={() => setSize({ ...size, lock: !size.lock, ...(size.lock || !base ? {} : size.pct ? { h: size.w } : { h: String(Math.round((Number(size.w) * base.height) / base.width)) }) })}
+                    className={`grid h-8 w-9 shrink-0 place-items-center rounded-lg border ${size.lock ? 'border-accent bg-accent-soft text-accent' : 'border-line-strong text-fg-2 hover:bg-hover'}`}>
+                    {I(size.lock ? <><path d="M8.5 11.5l3-3" /><path d="M9.5 6.5l1.5-1.5a3 3 0 0 1 4 4L13.5 10.5" /><path d="M10.5 13.5L9 15a3 3 0 0 1-4-4l1.5-1.5" /></>
+                      : <><path d="M9.5 6.5l1.5-1.5a3 3 0 0 1 4 4L13.5 10.5" /><path d="M10.5 13.5L9 15a3 3 0 0 1-4-4l1.5-1.5" /></>)}
+                  </button>
+                  <label className="min-w-0 flex-1 text-xs text-fg-2">
+                    Vertical
+                    <input aria-label="Vertical" className={`${NUM} mt-1 text-fg`} inputMode="decimal" value={size.h}
+                      onChange={(e) => setSizeField('h', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && applyResize()} />
+                  </label>
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-xs text-fg-2">
+                  <span>{(() => { const { w, h } = resizeTo(); return w >= 1 && h >= 1 ? `New size ${w} × ${h} px` : 'Enter a size' })()}</span>
                   <button className={SMALL} onClick={applyResize}>Resize</button>
+                </div>
+              </div>
+              <div>
+                <div className={LABEL}>Skew (degrees)</div>
+                <div className="flex items-end gap-1.5">
+                  {(['x', 'y'] as const).map((f) => (
+                    <label key={f} className="min-w-0 flex-1 text-xs text-fg-2">
+                      {f === 'x' ? 'Horizontal' : 'Vertical'}
+                      <input aria-label={`Skew ${f === 'x' ? 'horizontal' : 'vertical'}`} className={`${NUM} mt-1 text-fg`} inputMode="decimal" value={skewDeg[f]}
+                        onChange={(e) => setSkewDeg({ ...skewDeg, [f]: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && applySkew()} />
+                    </label>
+                  ))}
+                  <button className={`${SMALL} shrink-0`} onClick={applySkew}>Skew</button>
                 </div>
               </div>
               <div>

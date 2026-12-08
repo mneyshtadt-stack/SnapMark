@@ -690,6 +690,36 @@ ipcMain.on('pin-image', (_e, dataUrl: string) => {
   if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png;base64,')) pinImage(nativeImage.createFromDataURL(dataUrl))
 })
 
+// SnapForge Print… (Ctrl+P): the picture alone on a page, through the Windows print dialog
+ipcMain.handle('print-image', async (_e, dataUrl: string) => {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return false
+  const dir = join(app.getPath('temp'), 'SnapMark', 'print')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(join(dir, 'picture.png'), Buffer.from(dataUrl.slice(22), 'base64'))
+  fs.writeFileSync(join(dir, 'print.html'), '<!doctype html><title>SnapMark</title><style>@page{margin:12mm}html,body{margin:0}img{display:block;max-width:100%;max-height:100vh;margin:auto;object-fit:contain}</style><img src="picture.png">')
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
+  try {
+    await win.loadFile(join(dir, 'print.html'))
+    return await new Promise<boolean>((done) => win.webContents.print({}, (ok) => done(ok)))
+  } finally {
+    win.destroy()
+  }
+})
+// SnapForge Set as desktop background: a new file each time (Windows caches the old one), older ones removed
+ipcMain.handle('set-wallpaper', async (_e, dataUrl: string) => {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return false
+  const dir = join(app.getPath('userData'), 'wallpaper')
+  fs.mkdirSync(dir, { recursive: true })
+  for (const f of fs.readdirSync(dir)) fs.rmSync(join(dir, f), { force: true })
+  const file = join(dir, `SnapMark wallpaper ${Date.now()}.png`)
+  fs.writeFileSync(file, Buffer.from(dataUrl.slice(22), 'base64'))
+  if (TEST_PROFILE) return true // tests check the file; a dev test run must not change the real desktop
+  // SPI_SETDESKWALLPAPER (20), saved to the profile and broadcast (3); the path comes in an env var, never in the script
+  const script = "Add-Type -Namespace W -Name P -MemberDefinition '[DllImport(\"user32.dll\", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);'; " +
+    'if (-not [W.P]::SystemParametersInfo(20, 0, $env:SNAPMARK_WALLPAPER, 3)) { exit 1 }'
+  return new Promise<boolean>((done) => execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, SNAPMARK_WALLPAPER: file }, windowsHide: true }, (err) => done(!err)))
+})
+
 // ---------- windows ----------
 
 // SnapForge windows: the file each one edits (it may write only there, or to a path picked in Save as) and unsaved state
