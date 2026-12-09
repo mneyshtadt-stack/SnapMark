@@ -343,6 +343,9 @@ export default function Editor() {
   const [panel, setPanel] = useState<'tool' | 'image'>('tool') // right panel tab
   const rail = useRef<HTMLElement>(null)
   useEffect(() => setPanel('tool'), [tool]) // picking a tool shows its settings
+  const [borderColor, setBorderColor] = useState('#1b1f24') // Image > Add border
+  const [loupe, setLoupe] = useState<{ x: number; y: number; cx: number; cy: number } | null>(null) // Color picker magnifier: image and screen position
+  const loupeCv = useRef<HTMLCanvasElement>(null)
   const [adj, setAdj] = useState({ b: 0, c: 0 }) // brightness / contrast being previewed, -100..100
   const [menu, setMenu] = useState<{ x: number; y: number; obj?: boolean; recent?: Recent; bar?: boolean; file?: boolean } | null>(null) // right-click menu
   const [order, setOrder] = useState<Tool[]>(init.order) // toolbar order, drag to change
@@ -790,6 +793,34 @@ export default function Editor() {
     }
   }
   /** Colour picker: the pixel under the click, with annotations, copied as #RRGGBB and used for drawing. */
+  const LOUPE_N = 11, LOUPE_Z = 12
+  const loupeHex = (() => {
+    if (!loupe || !canvas.current) return ''
+    const d = canvas.current.getContext('2d')!.getImageData(loupe.x, loupe.y, 1, 1).data
+    return `#${[d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase()
+  })()
+  useEffect(() => {
+    const c = loupeCv.current
+    if (!c || !loupe || !canvas.current) return
+    const g = c.getContext('2d')!
+    const h = (LOUPE_N - 1) / 2
+    g.imageSmoothingEnabled = false
+    g.fillStyle = '#fff'
+    g.fillRect(0, 0, c.width, c.height)
+    g.drawImage(canvas.current, loupe.x - h, loupe.y - h, LOUPE_N, LOUPE_N, 0, 0, c.width, c.height)
+    g.strokeStyle = 'rgba(128,128,128,.35)'
+    g.lineWidth = 1
+    for (let i = 1; i < LOUPE_N; i++) {
+      g.beginPath(); g.moveTo(i * LOUPE_Z + 0.5, 0); g.lineTo(i * LOUPE_Z + 0.5, c.height); g.stroke()
+      g.beginPath(); g.moveTo(0, i * LOUPE_Z + 0.5); g.lineTo(c.width, i * LOUPE_Z + 0.5); g.stroke()
+    }
+    g.lineWidth = 2
+    g.strokeStyle = '#000'
+    g.strokeRect(h * LOUPE_Z, h * LOUPE_Z, LOUPE_Z, LOUPE_Z)
+    g.strokeStyle = '#fff'
+    g.strokeRect(h * LOUPE_Z - 2, h * LOUPE_Z - 2, LOUPE_Z + 4, LOUPE_Z + 4)
+  }, [loupe, ops, base])
+  useEffect(() => { if (tool !== 'pick') setLoupe(null) }, [tool])
   const pickColor = (x: number, y: number) => {
     const d = canvas.current!.getContext('2d')!.getImageData(x, y, 1, 1).data
     const hex = `#${[d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`
@@ -1025,6 +1056,10 @@ export default function Editor() {
 
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current
+    if (tool === 'pick' && !d) {
+      const [x, y] = pos(e)
+      setLoupe({ x, y, cx: e.clientX, cy: e.clientY })
+    }
     const [x, y] = d || draft ? pos(e) : [0, 0]
     if (d?.mode === 'move') {
       if (!d.moved && Math.abs(x - d.x0) + Math.abs(y - d.y0) < 3) return
@@ -1195,10 +1230,12 @@ export default function Editor() {
     <div>
       <div className={LABEL}>{label}</div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <button aria-label={`${label}: ${none}`} aria-pressed={!value} onClick={() => pick('')}
-          className={`h-6 rounded-full border px-2 text-xs ${!value ? 'border-accent bg-accent-soft text-accent' : 'border-line-strong hover:bg-hover'}`}>
-          {none}
-        </button>
+        {none && (
+          <button aria-label={`${label}: ${none}`} aria-pressed={!value} onClick={() => pick('')}
+            className={`h-6 rounded-full border px-2 text-xs ${!value ? 'border-accent bg-accent-soft text-accent' : 'border-line-strong hover:bg-hover'}`}>
+            {none}
+          </button>
+        )}
         {['#ffffff', '#1b1f24', '#e5322d', '#f08c00', '#f5c400', '#2f9e44', '#1f6feb'].map((c) => (
           <button key={c} aria-label={`${label}: ${c}`} aria-pressed={value === c} onClick={() => pick(c)}
             className={`h-6 w-6 rounded-full border ${value === c ? 'ring-2 ring-accent ring-offset-1' : ''} ${c === '#ffffff' ? 'border-line-strong' : 'border-transparent'}`}
@@ -1331,6 +1368,7 @@ export default function Editor() {
                 // the checkerboard shows through transparent parts of the picture (Fill/Eraser Transparent, Beautify shadow)
                 style={base ? { width: base.width * k, height: base.height * k, filter: adj.b || adj.c ? adjustFilter(adj.b, adj.c) : undefined, background: 'repeating-conic-gradient(#e3e5e8 0 25%, #fff 0 50%) 0 0 / 16px 16px' } : undefined}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} onContextMenu={onContext}
+                onPointerLeave={() => setLoupe(null)}
               />
               {grid && base && (() => {
                 // a line every 10, 20, 50… image pixels, whichever is at least 12 screen px apart
@@ -1956,10 +1994,11 @@ export default function Editor() {
               </div>
               <div>
                 <div className={LABEL}>Border and shadow</div>
+                <div className="mb-2">{colorRow('Border color', borderColor, '', setBorderColor)}</div>
                 <div className="flex items-center gap-1.5">
                   <input aria-label="Border size in pixels" className={`${NUM} !w-16`} type="number" min={1} max={200} value={borderPx} onChange={(e) => setBorderPx(Math.max(1, Math.min(200, Number(e.target.value) || 1)))} />
-                  <button className={`${SMALL} flex-1`} title="Border in the current color" onClick={() => applyImage((c) => border(c, borderPx, style.color))}>
-                    <span className="mr-1.5 inline-block h-3 w-3 rounded-sm" style={{ background: style.color }} />Add border
+                  <button className={`${SMALL} flex-1`} title="Border in the color above" onClick={() => applyImage((c) => border(c, borderPx, borderColor))}>
+                    <span className="mr-1.5 inline-block h-3 w-3 rounded-sm border border-line-strong" style={{ background: borderColor }} />Add border
                   </button>
                 </div>
                 <button className={`${SMALL} mt-1.5 w-full`} onClick={() => applyImage((c) => shadow(c))}>Add shadow</button>
@@ -1991,7 +2030,7 @@ export default function Editor() {
                       ))}
                     </div>
                   </div>
-                  <button className={`${SMALL} w-full border-accent bg-accent font-semibold text-white hover:bg-accent-hover`} onClick={() => applyImage((c) => beautify(c, pretty))}>Apply background</button>
+                  <button className={`${SMALL} w-full !border-accent !bg-accent font-semibold text-white hover:!bg-accent-hover`} onClick={() => applyImage((c) => beautify(c, pretty))}>Apply background</button>
                 </div>
               </div>
               <button className={`${SMALL} w-full`} onClick={() => grabText(null)}>Grab text from the whole image</button>
@@ -2006,6 +2045,20 @@ export default function Editor() {
         </aside>
       </div>
 
+      {loupe && tool === 'pick' && (() => {
+        const w = LOUPE_N * LOUPE_Z
+        const left = loupe.cx + 24 + w > innerWidth ? loupe.cx - 24 - w : loupe.cx + 24
+        const top = loupe.cy + 24 + w + 28 > innerHeight ? loupe.cy - 24 - w - 28 : loupe.cy + 24
+        return (
+          <div aria-hidden="true" className="pointer-events-none fixed z-50 overflow-hidden rounded-lg border border-line-strong bg-surface shadow-lg" style={{ left, top }}>
+            <canvas ref={loupeCv} width={w} height={w} className="block" />
+            <div className="flex items-center gap-1.5 px-2 py-1 font-mono text-xs">
+              <span className="inline-block h-3 w-3 rounded-sm border border-line-strong" style={{ background: loupeHex }} />
+              {loupeHex}<span className="ml-auto text-fg-3">{loupe.x}, {loupe.y}</span>
+            </div>
+          </div>
+        )
+      })()}
       {menu && (
         <div
           role="menu"

@@ -200,12 +200,12 @@ Smart Move, Simplify, OCR, and Edit Text are intelligent image-processing featur
 
 2.4 Image effects and visual enhancement
 - [AVAILABLE] Redact: hide selected areas with a solid box, pixelation or a real blur.
-- [AVAILABLE] Color picker (I, 2.11.0): copies a pixel's colour as #RRGGBB and uses it for drawing.
+- [AVAILABLE] Color picker (I, 2.11.0): copies a pixel's colour as #RRGGBB and uses it for drawing. 2.15.1: a magnifier follows the pointer (11 x 11 pixels, the picked one outlined, hex and position).
 - [AVAILABLE] Measure (U, 2.11.0): pixel distance and width x height, Shift keeps it straight.
 - [AVAILABLE] Beautify (2.11.0): padding, gradient or solid background, rounded corners, shadow, Auto/16:9/1:1.
 - [AVAILABLE] Spotlight: emphasize a selected region while dimming surrounding content.
 - [AVAILABLE] Magnification: enlarge a specific image section.
-- [AVAILABLE] Borders: add a solid border in any colour and size.
+- [AVAILABLE] Borders: add a solid border in any colour and size (2.15.1: its own Border color swatches and custom colour).
 - [PLANNED] Edge Effects: apply visual effects to image edges.
 - [AVAILABLE] Shadow: apply a soft drop shadow (transparent margin, keep as PNG).
 - [AVAILABLE] Color Fill: apply colors to selected objects and annotations.
