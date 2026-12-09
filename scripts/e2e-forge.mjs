@@ -1,6 +1,6 @@
 // End-to-end test of SnapForge in the running dev app, through the Chrome DevTools Protocol (see SnapMark.md).
 // usage: node scripts/e2e-forge.mjs <port> [onlyStepsRegex]   (open scripts/e2e-forge.png in the app first)
-setTimeout(() => { console.log('TIMEOUT'); process.exit(2) }, 280000)
+setTimeout(() => { console.log('TIMEOUT'); process.exit(2) }, 420000)
 const [port, only] = process.argv.slice(2)
 const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json()
 const page = pages.find((p) => p.url.includes('view=editor') && !p.title.endsWith('Untitled')) ?? pages.find((p) => p.url.includes('view=editor')) // skip the pre-loaded spare editor
@@ -77,7 +77,9 @@ const clickC = async ([x, y], mods = 0, count = 1) => {
 }
 const clickImg = async (x, y, mods = 0) => clickC(await at(x, y), mods)
 const press = async (q) => {
-  const p = await ev(`__el(${JSON.stringify(q)})`)
+  let p = await ev(`__el(${JSON.stringify(q)})`)
+  // the right panel has Tool and Image tabs: a control on the hidden tab isn't in the page until that tab is shown
+  for (const tab of ['Image tools', 'Tool settings']) if (!p) (await clickC(await ev(`__el('${tab}')`)), (p = await ev(`__el(${JSON.stringify(q)})`)))
   if (!p) throw new Error('no element ' + q)
   await clickC(p)
 }

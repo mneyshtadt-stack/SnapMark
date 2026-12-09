@@ -329,7 +329,7 @@ export default function Editor() {
   const [measure, setMeasure] = useState<number[] | null>(null)
   const [pretty, setPretty] = useState<Beautify>({ pad: 48, bg: 'ocean', radius: 12, shadow: true, aspect: null })
   const [zoomMenu, setZoomMenu] = useState(false)
-  const [compact, setCompact] = useState(() => innerHeight < 760)
+  const [railH, setRailH] = useState(() => innerHeight - 160) // the tool rail's height: labels, icons only, or columns of icons
   const loading = useRef(true)
   const loadedBase = useRef<HTMLCanvasElement | null>(null)
   const cutBlank = useRef<HTMLCanvasElement | null>(null) // the blank left by cutting the whole picture
@@ -340,8 +340,11 @@ export default function Editor() {
   const [grid, setGrid] = useState(false) // View gridlines (Ctrl+G), as in Paint
   const [clear, setClear] = useState(false) // Fill and Eraser make the picture transparent (PNG) instead of colour / white
   const [bgBusy, setBgBusy] = useState('') // Remove background: what it is doing, '' = idle
+  const [panel, setPanel] = useState<'tool' | 'image'>('tool') // right panel tab
+  const rail = useRef<HTMLElement>(null)
+  useEffect(() => setPanel('tool'), [tool]) // picking a tool shows its settings
   const [adj, setAdj] = useState({ b: 0, c: 0 }) // brightness / contrast being previewed, -100..100
-  const [menu, setMenu] = useState<{ x: number; y: number; obj?: boolean; recent?: Recent; bar?: boolean } | null>(null) // right-click menu
+  const [menu, setMenu] = useState<{ x: number; y: number; obj?: boolean; recent?: Recent; bar?: boolean; file?: boolean } | null>(null) // right-click menu
   const [order, setOrder] = useState<Tool[]>(init.order) // toolbar order, drag to change
   const [dropAt, setDropAt] = useState<{ id: Tool; after: boolean } | null>(null)
   const [whole, setWhole] = useState(false) // Ctrl+A marks the whole picture, as in Windows
@@ -390,10 +393,11 @@ export default function Editor() {
     window.snap.init().then((d?: Start) => d && load(d)) // a pre-loaded spare window gets its picture later, by onEditorOpen
     window.snap.onEditorOpen((d) => (load(d), refreshRecent()))
     refreshRecent()
-    const onResize = () => setCompact(innerHeight < 760)
+    // the rail also shrinks when the recent strip opens, so watch the rail itself, not the window
+    const ro = new ResizeObserver(() => rail.current && setRailH(rail.current.clientHeight))
+    if (rail.current) ro.observe(rail.current)
     window.addEventListener('focus', refreshRecent)
-    window.addEventListener('resize', onResize)
-    return () => (window.removeEventListener('focus', refreshRecent), window.removeEventListener('resize', onResize))
+    return () => (window.removeEventListener('focus', refreshRecent), ro.disconnect())
   }, [])
   // every change after the picture loaded counts as an edit
   useEffect(() => {
@@ -824,6 +828,8 @@ export default function Editor() {
         else if (k === 'a') selectAll()
         else if (k === 's' && e.shiftKey) saveAs()
         else if (k === 'p') printPicture()
+        else if (k === 'o') openPicture()
+        else if (k === 'n') newPicture()
         else if (k === 'g') setGrid(!grid)
         else if (k === 's') save()
         else if (k === '0') fit()
@@ -852,6 +858,9 @@ export default function Editor() {
   })
 
   const printPicture = () => base && window.snap.printImage(shown().toDataURL('image/png'))
+  // File menu: both open in this window unless it has unsaved edits (then a new one, so nothing is lost)
+  const openPicture = () => window.snap.trayMenu('editor-open')
+  const newPicture = () => window.snap.trayMenu('new')
   const setWallpaper = async () => {
     if (!base) return
     flash((await window.snap.setWallpaper(shown().toDataURL('image/png'))) ? 'Set as your desktop background' : "Couldn't set the desktop background")
@@ -905,6 +914,13 @@ export default function Editor() {
   // built at render time, so the actions see the selection the right-click made
   const menuItems: MenuItem[] = !menu
     ? []
+    : menu.file
+      ? [
+          ['New', newPicture, false, 'Ctrl+N'], ['Open…', openPicture, false, 'Ctrl+O'], null,
+          ['Save', save, !!path && !dirty, 'Ctrl+S'], ['Save as…', saveAs, false, 'Ctrl+Shift+S'], null,
+          ['Print…', printPicture, false, 'Ctrl+P'], null,
+          ['Open captures folder', () => window.snap.trayMenu('library')], ['Settings…', () => window.snap.trayMenu('settings')]
+        ]
     : menu.bar
       ? [['Reset toolbar order', () => setOrder(TOOLS.map((t) => t.id)), order.every((id, i) => id === TOOLS[i].id)]]
     : menu.recent
@@ -1195,11 +1211,22 @@ export default function Editor() {
     </div>
   )
 
+  // tool rail: labels when they fit, else icons, else icons in columns (a small window), so no tool hides behind a scroll
+  const seps = order.filter((id, i) => i > 0 && GROUP[order[i - 1]] !== GROUP[id]).length
+  const railMode = order.length * 50 + seps * 9 + 16 <= railH ? 'labels' : order.length * 42 + seps * 9 + 16 <= railH ? 'icons' : 'columns'
+  const cols = Math.max(2, Math.ceil((order.length * 42) / Math.max(1, railH - 16)))
+  const rows = railMode === 'columns' ? Math.max(4, Math.ceil(order.length / cols)) : 0
+
   return (
     <div className="flex h-full flex-col bg-surface-2/85 text-sm text-fg select-none">
       {/* header: file and its save state, undo/redo, save, drag out, pin and copy */}
       <div className="flex shrink-0 items-center gap-3 border-b border-line bg-surface/80 px-3 py-2">
         <Logo className="h-8 w-8 shrink-0" />
+        <button className={`${BTN} !h-9 !px-3`} aria-haspopup="menu" aria-expanded={!!menu?.file} title="New, open, save and print"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu(menu?.file ? null : { x: r.left, y: r.bottom + 4, file: true }) }}>
+          File{I(<path d="M6 8l4 4 4-4" />)}
+        </button>
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-sm font-semibold">{path ? basename(path) : 'Untitled'}</span>
           <span className={`truncate text-xs ${dirty && !auto ? 'text-accent-fg' : 'text-fg-2'}`} title={path} aria-live="polite">{status}</span>
@@ -1239,13 +1266,15 @@ export default function Editor() {
       <div className="flex min-h-0 flex-1">
         {/* tool rail */}
         <nav
+          ref={rail}
           aria-label="Tools"
-          className={`flex ${compact ? 'w-14' : 'w-[84px]'} shrink-0 flex-col items-center gap-0.5 overflow-y-auto [scrollbar-width:thin] border-r border-line bg-surface/80 py-2`}
+          className={`${rows ? 'grid grid-flow-col justify-center gap-0.5 px-2' : 'flex flex-col items-center gap-0.5'} shrink-0 overflow-y-auto [scrollbar-width:thin] border-r border-line bg-surface/80 py-2 ${railMode === 'labels' ? 'w-[84px]' : rows ? '' : 'w-14'}`}
+          style={rows ? { gridTemplateRows: `repeat(${rows}, 40px)`, alignContent: 'start' } : undefined}
           onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, bar: true }))}
         >
           {order.map((id) => TOOLS.find((t) => t.id === id)!).map((t, i, all) => (
             <span key={t.id} className="contents">
-              {i > 0 && GROUP[all[i - 1].id] !== GROUP[t.id] && <span className="my-1 h-px w-10 shrink-0 bg-line" />}
+              {!rows && i > 0 && GROUP[all[i - 1].id] !== GROUP[t.id] && <span className="my-1 h-px w-10 shrink-0 bg-line" />}
               <button
                 title={`${t.label} · ${t.key}\nDrag to reorder (right-click to reset)`}
                 aria-label={`${t.label} (${t.key})`}
@@ -1269,12 +1298,12 @@ export default function Editor() {
                   }
                 }}
                 onDragEnd={() => ((dragTool.current = null), setDropAt(null))}
-                className={`flex ${compact ? 'h-10 w-10' : 'h-12 w-[68px]'} shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg text-xs whitespace-nowrap ${
+                className={`flex ${railMode === 'labels' ? 'h-12 w-[68px]' : 'h-10 w-10'} shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg text-xs whitespace-nowrap ${
                   tool === t.id ? 'bg-accent-soft font-semibold text-accent-fg' : 'text-fg-2 hover:bg-hover hover:text-fg'
                 } ${dropAt?.id === t.id && dragTool.current !== t.id ? (dropAt.after ? 'shadow-[inset_0_-3px_0_var(--color-accent)]' : 'shadow-[inset_0_3px_0_var(--color-accent)]') : ''}`}
               >
                 {t.icon}
-                {!compact && t.label}
+                {railMode === 'labels' && t.label}
               </button>
             </span>
           ))}
@@ -1445,7 +1474,17 @@ export default function Editor() {
         </div>
 
         {/* properties */}
-        <aside className="flex w-[300px] shrink-0 flex-col gap-6 overflow-y-auto border-l border-line bg-surface/80 p-5">
+        <aside className="flex w-[300px] shrink-0 flex-col gap-6 overflow-y-auto scroll-pt-20 border-l border-line bg-surface/80 px-5 pb-5">
+          {/* stays at the top while the panel scrolls */}
+          <div className="sticky -top-px z-10 -mx-5 -mt-px -mb-3 bg-surface px-5 pt-[21px] pb-3">
+            <div role="tablist" aria-label="Panel" className="flex gap-1 rounded-lg bg-sunken p-1">
+              {([['tool', 'Tool', 'Tool settings'], ['image', 'Image', 'Image tools']] as const).map(([v, label, aria]) => (
+                <button key={v} role="tab" aria-selected={panel === v} aria-label={aria} className={`flex-1 ${SEG(panel === v)}`}
+                  onClick={(e) => (setPanel(v), (e.currentTarget.closest('aside')!.scrollTop = 0))}>{label}</button>
+              ))}
+            </div>
+          </div>
+          {panel === 'tool' && (<>
           <div>
             <h2 className="m-0 text-xl font-semibold">{TOOLS.find((t) => t.id === tool)!.label}</h2>
             <p className="mt-1 mb-0 text-xs leading-snug text-fg-2">
@@ -1841,8 +1880,11 @@ export default function Editor() {
             </div>
           </section>
 
+          </>)}
+          {panel === 'image' && (
           <section>
-            <h3 className={H3}>Image</h3>
+            <h2 className="mt-0 mb-1 text-xl font-semibold">Image</h2>
+            <p className="mt-0 mb-4 text-xs leading-snug text-fg-2">Changes to the whole picture. Each is one undo step.</p>
             <div className="flex flex-col gap-3">
               <div className="grid grid-cols-5 gap-1">
                 <button className={SMALL} title="Rotate left" aria-label="Rotate left" onClick={() => applyImage((c) => rotate90(c, false))}>{I(<><path d="M4 8.5A6.5 6.5 0 1 1 6 14" /><path d="M4 4v4.5h4.5" /></>)}</button>
@@ -1956,6 +1998,7 @@ export default function Editor() {
               <p className="m-0 text-xs text-fg-2">Image changes merge annotations into the picture (Undo brings them back).</p>
             </div>
           </section>
+          )}
 
           <p className="mt-auto text-xs leading-relaxed text-fg-3">
             {auto ? 'Edits to a capture save by themselves and stay editable.' : 'Save as .snapforge to keep annotations editable.'} Ctrl+wheel zooms.

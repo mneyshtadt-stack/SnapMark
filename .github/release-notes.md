@@ -1,6 +1,11 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.14.3:** SnapForge has its own icon.
+**New in 2.15.0:** a tidier SnapForge.
+- **File menu** at the top left: New, Open… (Ctrl+O), Save, Save as…, Print, captures folder and Settings. Ctrl+N starts a blank picture.
+- **Image has its own tab.** The right panel now has Tool and Image tabs: rotate, resize, skew, adjust, Remove background, border and Beautify live on Image, so you no longer scroll past the tool settings to reach them. The tabs stay at the top while you scroll.
+- **The toolbar fits small windows.** It shows labels when there is room, icons when there is less, and two or three columns of icons in a small window, so no tool hides behind a scroll bar.
+
+**2.14.3:** SnapForge has its own icon.
 - **A SnapForge icon in the tray** next to SnapMark's: click it to open the editor with your last capture, or a blank canvas.
 - **SnapForge shortcuts in the Start menu and on the desktop**, so you can pin SnapForge to the taskbar. Delete one and it stays deleted.
 

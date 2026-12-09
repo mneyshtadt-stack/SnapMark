@@ -1184,8 +1184,10 @@ function recentCaptures(n: number) {
 function openForge() {
   const [last] = recentCaptures(1)
   if (last) openInEditor(last)
-  else openEditor(nativeImage.createFromBitmap(Buffer.alloc(800 * 600 * 4, 255), { width: 800, height: 600 }), '')
+  else openBlank()
 }
+/** a blank white 800x600 picture (File > New) */
+const openBlank = () => openEditor(nativeImage.createFromBitmap(Buffer.alloc(800 * 600 * 4, 255), { width: 800, height: 600 }), '')
 /** Start menu and desktop shortcuts "SnapForge" (SnapMark.exe --forge), made once: one the user deletes stays deleted.
  *  The app makes them, not the installer, so quick updates (no installer) add them too; the uninstaller removes them. */
 function makeForgeShortcuts() {
@@ -1243,6 +1245,7 @@ ipcMain.on('tray-menu', (_e, action: string, value?: unknown) => {
   else if (action === 'editor-last') (close(), openLastCapture())
   else if (action === 'editor-open') (close(), openImageFile())
   else if (action === 'forge') (close(), openForge())
+  else if (action === 'new') (close(), openBlank())
   else if (action === 'settings') (close(), openSettings())
   else if (action === 'login') {
     setStartAtLogin(value === true)
