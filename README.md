@@ -2,7 +2,7 @@
 
 <h1 align="center">SnapMark</h1>
 
-<p align="center"><b>Capture, mark up and share your screen on Windows.</b><br>Free and open source. No account, no ads, no tracking.</p>
+<p align="center"><b>Screen capture and a full image editor for Windows.</b><br>Capture with one key, then mark up, retouch and polish in <b>SnapForge</b>.<br>Free and open source. No account, no ads, no tracking.</p>
 
 <p align="center">
   <a href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mneyshtadt-stack/SnapMark?label=release&color=2f6fed"></a>
@@ -20,26 +20,51 @@
 
 <p align="center"><img src="docs/demo.gif" width="860" alt="Marking up a screenshot in SnapForge: a numbered step, an arrow, a box, text and a redacted email, then Copy image"></p>
 
-## Highlights
+## Two apps in one
 
-### Capture
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### SnapMark captures
+
+One key for an area, a window, the whole screen or a **whole scrolling page**. Every capture is copied to the clipboard and saved, ready to paste.
+
+</td>
+<td width="50%" valign="top">
+
+### SnapForge edits
+
+A **full image editor**, not just a markup layer: 18 tools, AI background removal, resize, skew, colour adjust and Beautify. It opens your captures **and any picture on your PC**.
+
+</td>
+</tr>
+</table>
+
+## SnapForge, the editor
+
+<p align="center"><img src="docs/snapforge-editor.png" width="860" alt="SnapForge with a report marked up: a numbered step, a red box round the title, a yellow highlight, a blue callout and an arrow, with the tool bar on the left and arrow settings on the right"></p>
+
+SnapForge has its own Start menu entry, desktop shortcut and tray icon, so you can use it as an everyday image editor. Open a PNG, JPG, BMP, GIF or WebP with **File › Open** (Ctrl+O) or drag it onto the window, or start from a blank canvas (Ctrl+N).
+
+- **Annotate.** Arrows (curved, two heads, shadow), text in any font, callouts in six shapes, numbered steps that count themselves, stamps, highlight, magnify and spotlight.
+- **Paint and draw.** Pen, fill and eraser, rectangles, ellipses, lines and 14 more shapes (stars, arrows, heart, lightning), a color picker, a measuring tool and gridlines.
+- **Edit the whole picture.** The Image tab has crop and cut out, rotate and flip, resize by percent or pixels, skew, brightness and contrast, border and shadow.
+- **AI on your PC.** **Remove background** cuts out the subject in seconds, and Fill and Eraser can make any area see-through (saved as a transparent PNG). Nothing is uploaded.
+- **Hide what's private.** Redact with a solid box, pixelate or blur, and let SnapForge find emails, phone numbers, IP addresses, card numbers and keys for you.
+- **Grab text.** Copy the text out of any picture with the OCR built into Windows.
+- **Beautify.** Background, padding, rounded corners and a shadow for screenshots that look good in docs and slides.
+- **Works like a real editor.** Every mark stays an object you can select, move, restyle, copy, duplicate and put in front or behind. Undo and redo, quick styles, a toolbar you can reorder, and projects (`.snapforge`) that stay editable when you reopen them.
+
+<p align="center"><img src="docs/snapforge-image.png" width="860" alt="The Image tab in SnapForge: rotate and flip, resize, skew, brightness and contrast, Remove background, border and shadow, and Beautify"></p>
+
+## Capture with SnapMark
 
 - **One key to capture.** PrintScreen picks an area or a window, Ctrl+PrintScreen copies straight to the clipboard, Shift+PrintScreen takes the whole screen. Any of them can be changed, including Win shortcuts such as Win+Shift+S.
 - **Scrolling capture.** Capture a whole web page, chat or list in one picture. SnapMark scrolls it for you and joins the pictures, without repeating sticky headers or footers.
 - **Precise selection.** A magnifier shows the pixel position and colour. Square, from-the-centre and fixed-ratio selections, repeat the last area, or wait 3 seconds. Works across monitors and display scaling.
 
-### Edit in SnapForge
-
-- **Mark it up.** Arrow, text, callout, shapes, stamps, highlight, numbered steps, pen, magnify, spotlight, crop, color picker and measure.
-- **Remove background.** AI cuts out the subject on your PC, and Fill and Eraser can make areas see-through (saved as transparent PNG).
-- **Paint tools.** Fill, eraser and 14 shapes (stars, arrows, heart, lightning and more). Resize by percentage or pixels, skew, rotate, gridlines and print.
-- **Hide what's private.** Redact with a solid box, pixelate or blur, and let SnapMark find emails, phone numbers, IP addresses, card numbers and keys for you.
-- **Grab text.** Copy the text out of any capture with the OCR built into Windows.
-- **Beautify.** Background, padding, rounded corners and a shadow for screenshots that look good in docs and slides.
-
-<p align="center"><img src="docs/snapforge-editor.png" width="860" alt="SnapForge, SnapMark's editor, with a numbered step, a box, a highlight, a callout and an ellipse on a report"></p>
-
-### Share and keep
+## Share and keep
 
 - **Share in a second.** Every capture is copied and saved with a readable name, like `SnapMark 2026-12-07 16.02.56 – Chrome.png`. A thumbnail in the corner lets you drag it into a chat or mail, or edit, copy or pin it.
 - **Never lose work.** Edits to a capture save themselves and stay editable when you reopen it.
@@ -68,7 +93,7 @@ Tip: open Start, right-click **SnapMark** and choose **Pin to taskbar** to keep 
 | 1 · 2 · 3 · 4 | 16:9 · 4:3 · 1:1 · free |
 | Esc or right-click | Cancel |
 
-SnapForge shows each tool's key in its tooltip (for example A arrow, T text, S step, F fill, E eraser, I color picker, U measure). Ctrl+O opens a picture, Ctrl+N starts a blank one, Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+C copies the picture or the selected objects, Ctrl+G shows gridlines, Ctrl+P prints.
+**In SnapForge**, each tool's key is in its tooltip (for example A arrow, T text, S step, F fill, E eraser, I color picker, U measure). Ctrl+O opens a picture, Ctrl+N starts a blank one, Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+C copies the picture or the selected objects, Ctrl+G shows gridlines, Ctrl+P prints.
 
 ## Privacy
 

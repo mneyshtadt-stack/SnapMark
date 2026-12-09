@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SnapMark – Free Screenshot and Annotation Tool for Windows</title>
-<meta name="description" content="SnapMark is a free, open-source screenshot tool for Windows 10 and 11. Capture an area, window, full screen or a whole scrolling page, then add arrows, text, steps, highlights and redaction. No account, no ads.">
+<title>SnapMark – Free Screenshot Tool and Image Editor for Windows</title>
+<meta name="description" content="SnapMark is a free, open-source screenshot tool for Windows 10 and 11. Capture an area, window, full screen or a whole scrolling page, then edit it in SnapForge, a full image editor: arrows, text, steps, shapes, AI background removal, resize, skew and Beautify. No account, no ads.">
 <link rel="canonical" href="https://mneyshtadt-stack.github.io/SnapMark/">
 <link rel="icon" href="logo.png">
 <meta name="theme-color" content="#2f6fed">
 <meta property="og:type" content="website">
-<meta property="og:title" content="SnapMark – Free Screenshot and Annotation Tool for Windows">
-<meta property="og:description" content="Capture, mark up and share your screen. Free and open source, no account, no ads.">
+<meta property="og:title" content="SnapMark – Free Screenshot Tool and Image Editor for Windows">
+<meta property="og:description" content="Capture your screen with one key, then edit it in SnapForge, a full image editor. Free and open source, no account, no ads.">
 <meta property="og:url" content="https://mneyshtadt-stack.github.io/SnapMark/">
 <meta property="og:image" content="https://mneyshtadt-stack.github.io/SnapMark/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -152,7 +152,7 @@ footer a:hover{color:var(--ink)}
     <a class="brand" href="#"><img src="logo.png" alt="">SnapMark</a>
     <nav aria-label="Main">
       <a href="#features">Features</a>
-      <a href="#editor">Editor</a>
+      <a href="#editor">SnapForge editor</a>
       <a href="#shortcuts">Shortcuts</a>
       <a href="#faq">FAQ</a>
       <a href="https://github.com/mneyshtadt-stack/SnapMark">GitHub</a>
@@ -164,9 +164,9 @@ footer a:hover{color:var(--ink)}
 <main>
 <div class="hero">
   <div class="wrap">
-    <a class="badge" href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest"><span>New</span>Remove background and transparent PNGs in version 2.14</a>
-    <h1><span class="nw">Capture it.</span> <span class="nw">Mark it up.</span><br><em>Share it in seconds.</em></h1>
-    <p class="lead">A free screenshot and annotation tool for Windows. Press PrintScreen, add arrows, text and steps, hide what's private, and drop it into any chat.</p>
+    <a class="badge" href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest"><span>New</span>SnapForge 2.15: File menu, Image tab and a toolbar that fits any window</a>
+    <h1><span class="nw">Capture it.</span> <span class="nw">Perfect it.</span><br><em>Share it in seconds.</em></h1>
+    <p class="lead">A free screenshot tool with a full image editor built in. Press PrintScreen, then mark up, retouch, remove the background and polish it in SnapForge, and drop it into any chat.</p>
     <div class="cta">
       <a class="btn dl" id="dl" href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest"><svg width="20" height="20"><use href="#i-win"/></svg>Download for Windows</a>
       <a class="btn ghost" href="https://github.com/mneyshtadt-stack/SnapMark"><svg width="20" height="20"><use href="#i-star"/></svg>Star on GitHub</a>
@@ -181,6 +181,24 @@ footer a:hover{color:var(--ink)}
     </ul>
   </div>
 </div>
+
+<section class="alt" id="editor">
+  <div class="wrap">
+    <span class="eyebrow">Two apps in one</span>
+    <h2>SnapForge: a real image editor, built in</h2>
+    <p class="sub">SnapMark captures. SnapForge edits, and not just screenshots: it has its own Start menu entry and opens any PNG, JPG, BMP, GIF or WebP on your PC.</p>
+    <div class="demo"><img src="snapforge-editor.png" alt="SnapForge with a report marked up: a numbered step, a red box round the title, a yellow highlight, a blue callout and an arrow, with the tool bar on the left and arrow settings on the right" width="1920" height="1056" loading="lazy"></div>
+    <ul class="points" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
+      <li><b>18 tools</b><span>Arrows, text, callouts, steps, shapes, stamps, pen, fill, eraser, highlight, magnify, spotlight, crop and measure.</span></li>
+      <li><b>Remove background</b><span>AI cuts out the subject on your PC, and saves a transparent PNG. Nothing is uploaded.</span></li>
+      <li><b>Edit the whole picture</b><span>Rotate, flip, resize, skew, brightness and contrast, border, shadow and Beautify, on their own Image tab.</span></li>
+      <li><b>Hide what's private</b><span>Redact, pixelate or blur, and let SnapForge find emails, phone numbers and keys.</span></li>
+      <li><b>Every mark stays editable</b><span>Select, move, restyle, copy and reorder objects, even after you reopen a project.</span></li>
+      <li><b>Copy, drag or save</b><span>Paste into a chat, drag into an email, or save as PNG, JPG, WebP or a project.</span></li>
+    </ul>
+    <div class="demo"><img src="snapforge-image.png" alt="The Image tab in SnapForge: rotate and flip, resize, skew, brightness and contrast, Remove background, border and shadow, and Beautify" width="1920" height="1056" loading="lazy"></div>
+  </div>
+</section>
 
 <section id="features">
   <div class="wrap">
@@ -202,19 +220,6 @@ footer a:hover{color:var(--ink)}
   </div>
 </section>
 
-<section class="alt" id="editor">
-  <div class="wrap">
-    <span class="eyebrow">The editor</span>
-    <h2>Meet SnapForge</h2>
-    <p class="sub">Every capture opens in a full editor. Pick a tool on the left, tune it on the right, and copy the result with one click.</p>
-    <div class="demo"><img src="snapforge-editor.png" alt="The SnapForge editor: a report screenshot marked up with numbered steps, a red box, a highlight, a blue callout and an ellipse, with the tool bar on the left and arrow styles on the right" width="1920" height="1014" loading="lazy"></div>
-    <ul class="points">
-      <li><b>Quick styles</b><span>One click for a ready-made colour, weight and arrowhead.</span></li>
-      <li><b>Stays editable</b><span>Reopen a capture later and move or change every mark.</span></li>
-      <li><b>Copy, drag or save</b><span>Paste into a chat, drag into an email, or save as a file.</span></li>
-    </ul>
-  </div>
-</section>
 
 <section>
   <div class="wrap">
