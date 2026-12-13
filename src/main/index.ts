@@ -17,7 +17,7 @@ import FORGE_ICON from '../../build/forge.ico?asset' // inside app.asar, so quic
 const REPO = 'https://github.com/mneyshtadt-stack/SnapMark'
 const RELEASES = `${REPO}/releases`
 // the only pages the help buttons may open
-const LINKS: Record<string, () => string> = {
+const LINKS: Record<string, (page?: string) => string> = {
   notes: () => `${RELEASES}/tag/v${app.getVersion()}`,
   issues: () => `${REPO}/issues/new?labels=bug&body=${encodeURIComponent(`SnapMark ${app.getVersion()}, Windows ${process.getSystemVersion()}
 
@@ -29,7 +29,9 @@ Steps:
 1. `)}`,
   idea: () => `${REPO}/issues/new?labels=enhancement`,
   repo: () => REPO,
-  releases: () => RELEASES
+  releases: () => RELEASES,
+  // a wiki page and heading, e.g. 'SnapForge-tool-buttons#arrow-a'; anything else opens the wiki's start
+  help: (page = '') => `${REPO}/wiki/${/^[A-Za-z-]+(#[a-z0-9-]+)?$/.test(page) ? page : ''}`
 }
 
 app.setPath('userData', process.env.SNAPMARK_DATA || join(app.getPath('appData'), 'SnapMark')) // same folder as v1, so config.json carries over; SNAPMARK_DATA lets a test copy run beside the installed app
@@ -1472,8 +1474,8 @@ ipcMain.handle('settings-data', () => settingsData())
 const widgetKeys = () => HOTKEYS.map((k) => [k, shortKey(config[k])] as [string, string])
 const HOTKEY_LABEL: Record<HotkeyName, string> = { edit: 'Capture & edit', quick: 'Capture & copy', full: 'Full screen' }
 // help buttons: only the fixed GitHub pages
-ipcMain.on('open-link', (_e, which: string) => {
-  const url = LINKS[which]?.()
+ipcMain.on('open-link', (_e, which: string, page?: string) => {
+  const url = LINKS[which]?.(typeof page === 'string' ? page : undefined)
   if (url) shell.openExternal(url)
 })
 // Updates: latest GitHub release vs this build; "Update now" downloads its setup, checks the SHA-256 GitHub lists and runs it silently.

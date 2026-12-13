@@ -872,6 +872,7 @@ export default function Editor() {
         else return
       } else if ((k === 'delete' || k === 'backspace') && sel.length) (remove(), flash(`${sel.length > 1 ? `${sel.length} objects` : 'Object'} deleted`, { undo: true }))
       else if (k === 'escape') (select([]), setMeasure(null), setZoomMenu(false))
+      else if (k === 'f1') help()
       else if (k.startsWith('arrow') && sel.length) {
         const step = e.shiftKey ? 10 : 1
         const dx = k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0
@@ -888,6 +889,11 @@ export default function Editor() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  // the wiki's button reference: the current tool's section, or the Image tab page (headings are "Arrow (A)" -> #arrow-a)
+  const help = () => {
+    const t = TOOLS.find((x) => x.id === tool)!
+    window.snap.openLink('help', panel === 'image' ? 'SnapForge-Image-tab-buttons' : `SnapForge-tool-buttons#${t.label.toLowerCase().replace(/ /g, '-')}-${t.key.toLowerCase()}`)
+  }
   const printPicture = () => base && window.snap.printImage(shown().toDataURL('image/png'))
   // File menu: both open in this window unless it has unsaved edits (then a new one, so nothing is lost)
   const openPicture = () => window.snap.trayMenu('editor-open')
@@ -1296,6 +1302,10 @@ export default function Editor() {
           <button className={`${BTN} !h-9 !border-accent !bg-accent !px-4 font-semibold text-white hover:!bg-accent-hover`} onClick={copyImage} title="Copy image · Ctrl+C">
             {I(<><rect x="7" y="7" width="10" height="10" rx="1.5" /><path d="M13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7" /></>)}
             Copy image
+          </button>
+          <button aria-label="Help" title={`Help: ${panel === 'image' ? 'the Image tab' : `the ${TOOLS.find((t) => t.id === tool)!.label} tool`}, every button explained (opens the SnapMark wiki) · F1`}
+            className={ICON_BTN} onClick={help}>
+            {I(<><circle cx="10" cy="10" r="7.5" /><path d="M7.8 7.8a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.5v.4" /><path d="M10 14.6h.01" strokeWidth="2.4" /></>)}
           </button>
         </div>
       </div>

@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.3:**
+**New in 2.15.4:**
+- **Help in SnapForge.** A ? button at the right of the top bar (or F1) opens the SnapMark wiki at the tool you are using, or at the Image tab, with every button explained.
+
+**2.15.3:**
 - **The right version in Windows' Installed apps.** After a quick update, Settings › Apps › Installed apps kept showing the version of the last full install (for example 2.13.2). SnapMark now corrects it each time it starts.
 
 **2.15.2:**

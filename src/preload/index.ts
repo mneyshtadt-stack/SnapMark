@@ -64,7 +64,7 @@ const api = {
   hotkeysPause: (on: boolean) => ipcRenderer.send('hotkeys-pause', on),
   /** a Win+key pressed while a hotkey box is focused (Windows never delivers those to the page) */
   onHotkeyKey: (cb: (k: [number, number]) => void) => ipcRenderer.on('hotkey-key', (_e, k) => cb(k)),
-  openLink: (which: 'notes' | 'issues' | 'idea' | 'repo' | 'releases') => ipcRenderer.send('open-link', which),
+  openLink: (which: 'notes' | 'issues' | 'idea' | 'repo' | 'releases' | 'help', page?: string) => ipcRenderer.send('open-link', which, page),
   trayMenu: (action: string, value?: unknown) => ipcRenderer.send('tray-menu', action, value),
   traySize: (h: number) => ipcRenderer.send('tray-size', h),
   onTrayData: (cb: (d: unknown) => void) => ipcRenderer.on('tray-data', (_e, d) => cb(d)),
