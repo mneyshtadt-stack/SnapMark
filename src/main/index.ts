@@ -45,19 +45,65 @@ const LOGIN_ITEM = {
   name: 'com.snapmark.app',
   path: app.isPackaged ? process.execPath : join(process.env.LOCALAPPDATA ?? '', 'Programs', 'snapmark', 'SnapMark.exe')
 }
-function startsAtLogin() {
+// Start at sign-in is a scheduled task with a logon trigger, not the Run key: Explorer starts Run entries one at a time
+// and stops for good when one never reports ready (2026-12-13: it stalled on Claude, so SnapMark never started).
+// A logon task for your own account needs no admin rights. One per Windows user, as tasks are per machine.
+const LOGIN_TASK = `SnapMark - ${process.env.USERNAME ?? 'user'}`
+const quiet = { stdio: 'ignore' as const, windowsHide: true }
+const hasRunValue = () => {
   try {
-    execFileSync('reg', ['query', RUN_KEY, '/v', LOGIN_ITEM.name], { stdio: 'ignore', windowsHide: true })
+    execFileSync('reg', ['query', RUN_KEY, '/v', LOGIN_ITEM.name], quiet)
     return true
   } catch {
     return false // reg exits 1 when the value is missing
   }
 }
+function startsAtLogin() {
+  try {
+    execFileSync('schtasks', ['/query', '/tn', LOGIN_TASK], quiet)
+    return true
+  } catch {
+    return hasRunValue() // an install from before 2.15.2 (moved to the task by moveLoginToTask)
+  }
+}
+const xmlText = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+function loginTaskXml() {
+  const user = xmlText(`${process.env.USERDOMAIN}\\${process.env.USERNAME}`)
+  return `<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Starts SnapMark when you sign in (Settings, Start with Windows).</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${user}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>${user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>4</Priority>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>${xmlText(LOGIN_ITEM.path)}</Command></Exec></Actions>
+</Task>`
+}
+function writeLoginTask(on: boolean) {
+  try {
+    if (on) {
+      const f = join(app.getPath('temp'), 'snapmark-login-task.xml')
+      fs.writeFileSync(f, '\ufeff' + loginTaskXml(), 'utf16le')
+      execFileSync('schtasks', ['/create', '/tn', LOGIN_TASK, '/xml', f, '/f'], quiet)
+      fs.rmSync(f, { force: true })
+    } else execFileSync('schtasks', ['/delete', '/tn', LOGIN_TASK, '/f'], quiet)
+  } catch {
+    // off and no task yet: nothing to delete
+  }
+  app.setLoginItemSettings({ openAtLogin: false, ...LOGIN_ITEM }) // the old Run value never comes back
+}
+// once: an install that starts from the Run key (the installer writes it, older versions used it) moves to the task
+const moveLoginToTask = () => app.isPackaged && !TEST_PROFILE && hasRunValue() && writeLoginTask(true)
 // reg.exe takes ~80 ms, too slow for every tray right-click: look it up once, then track our own changes
 let loginOn: boolean | undefined
 // a test copy on a scratch profile (dev or packaged) must not change the real sign-in entry, which it shares with the installed app
 const TEST_PROFILE = !!process.env.SNAPMARK_DATA
-const setStartAtLogin = (on: boolean) => ((loginOn = on), TEST_PROFILE || app.setLoginItemSettings({ openAtLogin: on, enabled: on, ...LOGIN_ITEM }))
+const setStartAtLogin = (on: boolean) => ((loginOn = on), TEST_PROFILE || writeLoginTask(on))
 const PRELOAD = join(__dirname, '../preload/index.js')
 const resource = (f: string) =>
   app.isPackaged ? join(process.resourcesPath, f) : join(app.getAppPath(), f === 'icon.ico' ? 'build' : 'resources', f)
@@ -1653,5 +1699,6 @@ else {
     if (file) openInEditor(file)
     else if (process.argv.includes('--forge')) openForge()
     makeForgeShortcuts()
+    setTimeout(moveLoginToTask, 5000)
   })
 }

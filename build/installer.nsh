@@ -74,7 +74,8 @@
 !endif
 
 ; Start at sign-in: a fresh install turns it on; an update keeps the user's choice (tray / settings toggle).
-; The value name and quoted path match what Electron's app.setLoginItemSettings writes.
+; The value name and quoted path match what Electron's app.setLoginItemSettings writes. On its first start
+; the app moves it to a logon task (moveLoginToTask in src/main/index.ts), which can't get stuck behind other apps.
 !macro customInstall
   ${ifNot} ${isUpdated}
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.snapmark.app" '"$INSTDIR\SnapMark.exe"'
@@ -101,6 +102,10 @@
 !macro customUnInstall
   ${ifNot} ${isUpdated}
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.snapmark.app"
+    ; Start with Windows since 2.15.2: a logon task per user (LOGIN_TASK in src/main/index.ts)
+    ReadEnvStr $1 USERNAME
+    nsExec::Exec 'schtasks /delete /tn "SnapMark - $1" /f'
+    Pop $1
     ; the SnapForge shortcuts SnapMark makes on first start (makeForgeShortcuts); without the marker a reinstall makes them again
     Delete "$APPDATA\Microsoft\Windows\Start Menu\Programs\SnapForge.lnk"
     Delete "$DESKTOP\SnapForge.lnk"

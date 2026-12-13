@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.1:**
+**New in 2.15.2:**
+- **Starts reliably with Windows.** SnapMark now starts at sign-in from its own scheduled task instead of the Windows startup list. Windows starts that list one app at a time, and when one app never finishes starting, every app after it is skipped. Your Start with Windows setting moves over by itself after this update; no admin rights needed.
+
+**2.15.1:**
 - **Color picker magnifier.** With the color picker (I), a zoom window follows the pointer: 11 x 11 pixels, the one you will pick outlined, with its colour code and position.
 - **Border color.** Image › Border and shadow has its own colour swatches (and a custom colour), so the border no longer takes the drawing colour.
 - **Fixed:** the Apply background button under Beautify showed as an empty white box.
