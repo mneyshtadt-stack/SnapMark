@@ -75,9 +75,10 @@ export const FEATURES: Feature[] = [
   C('Grab all text in the picture (OCR)', 'grabAll', 'grab text ocr whole image all copy text read', 'Image tab › Grab text from the whole image'),
   // commands
   C('Open a picture', 'open', 'open file load image picture browse', 'File › Open… · Ctrl+O'),
+  C('Mark up a PDF', 'open', 'pdf document mark up annotate sign open', 'File › Open… › your PDF · Ctrl+O'),
   C('New blank picture', 'new', 'new blank empty canvas start', 'File › New · Ctrl+N'),
   C('Save', 'save', 'save store keep', 'Top bar › Save · Ctrl+S'),
-  C('Save as PNG, JPG, WebP or project', 'saveAs', 'save as export png jpg jpeg webp snapforge project format', 'Top bar › Save as… · Ctrl+Shift+S'),
+  C('Save as PNG, JPG, WebP, PDF or project', 'saveAs', 'save as export png jpg jpeg webp pdf snapforge project format', 'Top bar › Save as… · Ctrl+Shift+S'),
   C('Print', 'print', 'print printer paper', 'File › Print… · Ctrl+P'),
   C('Copy image', 'copy', 'copy clipboard image paste share', 'Top bar › Copy image · Ctrl+C'),
   C('Pin to screen', 'pin', 'pin float on top always keep sticky', 'Top bar › Pin to screen'),

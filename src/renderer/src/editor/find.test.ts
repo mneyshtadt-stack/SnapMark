@@ -15,6 +15,7 @@ describe('find a feature', () => {
     expect(names('eyedrop')).toContain('Color picker (eyedropper)')
     expect(names('wallpaper')).toEqual(['Set as desktop background'])
   })
+  it('finds PDF mark-up and PDF saving', () => expect(names('pdf').slice(0, 2)).toEqual(['Mark up a PDF', 'Save as PNG, JPG, WebP, PDF or project']))
   it('needs every word to match', () => expect(names('arrow zzz')).toEqual([]))
   it('returns nothing for an empty query', () => expect(findFeatures('  ')).toEqual([]))
   it('caps the list', () => expect(findFeatures('a', FEATURES, 5).length).toBeLessThanOrEqual(5))

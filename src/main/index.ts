@@ -1689,10 +1689,13 @@ async function smallUpdate(u: Release, progress: (pct: number) => void): Promise
   // Windows shows in Installed apps (only our own uninstall entry) and starts SnapMark again
   const script = [
     'Wait-Process -Id $env:SM_PID -ErrorAction SilentlyContinue',
+    // its GPU and window processes outlive it by seconds; a new SnapMark started beside them drew blank windows
+    'for ($i = 0; $i -lt 60 -and (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:SM_EXE }); $i++) { Start-Sleep -Milliseconds 250 }',
     '$ok = $false',
     'for ($i = 0; $i -lt 60 -and -not $ok; $i++) { try { Move-Item -LiteralPath $env:SM_NEW -Destination $env:SM_ASAR -Force -ErrorAction Stop; $ok = $true } catch { Start-Sleep -Milliseconds 250 } }',
     'if ($ok) { Get-ChildItem HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall | ForEach-Object { $p = Get-ItemProperty $_.PSPath; if ($p.DisplayName -like "SnapMark*" -and "$($p.UninstallString)".Contains($env:SM_DIR)) { Set-ItemProperty $_.PSPath DisplayVersion $env:SM_VER; Set-ItemProperty $_.PSPath DisplayName "SnapMark $env:SM_VER" } } }',
-    'Start-Process -FilePath $env:SM_EXE'
+    // through Explorer: started like a double-click, with Explorer's environment instead of the old SnapMark's
+    'Start-Process -FilePath explorer.exe -ArgumentList (\'"\' + $env:SM_EXE + \'"\')'
   ].join('\n')
   // via cmd's start: PowerShell spawned detached has no console and exits at once, and a non-detached child dies with
   // SnapMark (Node's job object); start gives it its own console, hidden by -WindowStyle

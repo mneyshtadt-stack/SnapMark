@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.8:**
+**New in 2.15.9:**
+- **Updates restart SnapMark cleanly.** After a quick update, the widget and the Settings window could come back blank until SnapMark was restarted. The update now waits until the old SnapMark has fully closed and starts the new one the same way as a double-click. (The update that installs 2.15.9 still uses the old restart; if the windows are blank after it, quit SnapMark from the tray and start it again.)
+- **Find a feature knows PDFs:** type *pdf* in SnapForge's search field.
+
+**2.15.8:**
 - **Mark up PDFs.** Open a PDF in SnapForge (File › Open, drag it in, or Explorer › Open with › SnapForge). Its pages show one under another, ready for every tool. **Save as › PDF** writes *name (marked up).pdf* with the same pages and page sizes; the original stays as it is. The saved pages are pictures, so their text can't be selected. Long PDFs open their first pages (about 14 A4 pages); password-protected PDFs can't be opened.
 - **Arrow keys in the recent captures strip.** Click a capture, then Left/Right step to the next one and open it; Home and End jump to the first and last.
 - **The top bar no longer wraps** in a narrow SnapForge window: Save as and Copy image stay on one line, and the search field shrinks instead.
