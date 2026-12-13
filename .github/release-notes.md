@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.5:**
+**New in 2.15.6:**
+- **Grab text works on small boxes.** A tight box around one word, a number or a short line now reads the text instead of finding nothing ([#1](https://github.com/mneyshtadt-stack/SnapMark/issues/1)).
+
+**2.15.5:**
 - **Find a feature.** SnapForge has a search field at the top (Ctrl+F). Type what you want to do, such as *background*, *text*, *blur* or *resize*, and pick a result: SnapForge opens the right tool or tab and points at the button. Simple commands such as Open, Print and Gridlines run straight away.
 - **Search every feature on the web:** [Find a feature](https://mneyshtadt-stack.github.io/SnapMark/find.html) shows where to click for all 120+ things SnapMark can do.
 

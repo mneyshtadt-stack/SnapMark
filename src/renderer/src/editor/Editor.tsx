@@ -5,7 +5,7 @@ import {
 } from './render'
 import Logo from '../Logo'
 import { FEATURES, findFeatures, POPULAR, type Feature } from './find'
-import { adjust, adjustFilter, BACKDROPS, beautify, border, crop, cutOut, erase, flatten, flip, floodFill, resize, rotate90, shadow, skew, type Beautify } from './image'
+import { adjust, adjustFilter, BACKDROPS, beautify, border, crop, cutOut, erase, flatten, flip, floodFill, forOcr, resize, rotate90, shadow, skew, type Beautify } from './image'
 
 // SnapForge: SnapMark's editor. Annotations stay editable objects until an image operation merges them in;
 // a .snapforge project keeps them editable on disk.
@@ -738,7 +738,7 @@ export default function Editor() {
     if (!img) return
     setOcr({ busy: true, text: '' })
     try {
-      const found = await window.snap.ocr(img.toDataURL('image/png'))
+      const found = await window.snap.ocr(forOcr(img).toDataURL('image/png'))
       setOcr({ busy: false, text: found })
       if (found) {
         await navigator.clipboard.writeText(found)

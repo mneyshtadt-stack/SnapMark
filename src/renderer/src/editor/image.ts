@@ -32,6 +32,20 @@ export function crop(src: Canvas, x: number, y: number, w: number, h: number, ma
   return c
 }
 
+/** Windows OCR reads nothing from a small, tight crop: enlarge it (up to 4x, text about 100 px tall) and add a margin in its corner colour. */
+export function forOcr(src: Canvas, make = dom) {
+  const k = Math.max(1, Math.min(4, Math.round(100 / src.height), Math.floor(9000 / Math.max(src.width, src.height))))
+  const m = 10 * k
+  const c = make(src.width * k + 2 * m, src.height * k + 2 * m)
+  const x = ctx2d(c)
+  const [r, g, b] = ctx2d(src).getImageData(0, 0, 1, 1).data
+  x.fillStyle = `rgb(${r},${g},${b})`
+  x.fillRect(0, 0, c.width, c.height)
+  x.imageSmoothingQuality = 'high'
+  x.drawImage(src, m, m, src.width * k, src.height * k)
+  return c
+}
+
 export function rotate90(src: Canvas, clockwise: boolean, make = dom) {
   const c = make(src.height, src.width)
   const x = ctx2d(c)

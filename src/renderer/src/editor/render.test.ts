@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
 import { arrange, blockSize, bounds, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, POLYS, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
-import { adjust, applyMask, beautify, border, crop, cutOut, erase, maskInput, flip, floodFill, resize, rotate90, shadow, skew } from './image'
+import { adjust, applyMask, beautify, border, crop, cutOut, erase, forOcr, maskInput, flip, floodFill, resize, rotate90, shadow, skew } from './image'
 import { captureName, freeName, hotkeyProblem, isNewer, keyName, parseConfig, widgetOrder, DEFAULT_CAPTURE, DEFAULT_KEYS } from '../../../shared/keys'
 import { selRect } from '../overlay/Overlay'
 import { matchFrames, Stitcher, type Frame } from '../../../shared/stitch'
@@ -183,6 +183,9 @@ describe('image operations', () => {
     expect(shadow(src, make).width).toBe(88)
     expect(crop(src, 30, 10, 50, 50, make)!.width).toBe(10)
     expect(crop(src, 39, 0, 5, 5, make)).toBeNull()
+    // a small crop is enlarged 4x with a margin; a big image only gets the margin
+    expect([forOcr(make(44, 16), make).width, forOcr(make(44, 16), make).height]).toEqual([256, 144])
+    expect(forOcr(make(800, 600), make).width).toBe(820)
   })
   it('adjusts brightness and contrast like CSS, keeping alpha', () => {
     const c = make(2, 1)

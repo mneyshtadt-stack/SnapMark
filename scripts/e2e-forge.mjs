@@ -667,6 +667,12 @@ await step('ocr', async () => {
   let s
   for (let i = 0; i < 60; i++) { await sleep(500); s = await S(); if (s.ocr && !s.ocr.busy) break }
   check('grab text: reads the dragged area', /Quarterly Report/i.test(s.ocr?.text ?? ''), s.ocr)
+  // a tight box around one small word or number (GitHub issue 1: small boxes read nothing)
+  for (const [want, box] of [['Revenue', [41, 180, 137, 201]], ['12', [235, 181, 260, 201]]]) {
+    await drag(...box)
+    for (let i = 0; i < 60; i++) { await sleep(500); s = await S(); if (s.ocr && !s.ocr.busy) break }
+    check(`grab text: small box reads "${want}"`, s.ocr?.text === want, s.ocr)
+  }
   await press('Grab text from the whole image')
   for (let i = 0; i < 60; i++) { await sleep(500); s = await S(); if (s.ocr && !s.ocr.busy) break }
   check('grab text: whole image', /Revenue/i.test(s.ocr?.text ?? ''), s.ocr)
