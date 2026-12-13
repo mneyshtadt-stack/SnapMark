@@ -47,7 +47,7 @@ A **full image editor**, not just a markup layer: 18 tools, AI background remova
 
 <p align="center"><img src="docs/snapforge-editor.png" width="860" alt="SnapForge with a report marked up: a numbered step, a red box round the title, a yellow highlight, a blue callout and an arrow, with the tool bar on the left and arrow settings on the right"></p>
 
-SnapForge has its own Start menu entry, desktop shortcut and tray icon, so you can use it as an everyday image editor. Open a PNG, JPG, BMP, GIF or WebP with **File › Open** (Ctrl+O) or drag it onto the window, or start from a blank canvas (Ctrl+N).
+SnapForge has its own Start menu entry, desktop shortcut and tray icon, so you can use it as an everyday image editor. Open a PNG, JPG, BMP, GIF, TIFF, WebP or a PDF with **File › Open** (Ctrl+O), drag it onto the window, or right-click it in File Explorer › Open with › SnapForge, or start from a blank canvas (Ctrl+N). Mark up a PDF and **Save as › PDF** to get a marked-up copy with the same pages.
 
 - **Annotate.** Arrows (curved, two heads, shadow), text in any font, callouts in six shapes, numbered steps that count themselves, stamps, highlight, magnify and spotlight.
 - **Paint and draw.** Pen, fill and eraser, rectangles, ellipses, lines and 14 more shapes (stars, arrows, heart, lightning), a color picker, a measuring tool and gridlines.

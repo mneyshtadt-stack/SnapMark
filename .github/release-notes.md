@@ -1,6 +1,11 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.7:**
+**New in 2.15.8:**
+- **Mark up PDFs.** Open a PDF in SnapForge (File › Open, drag it in, or Explorer › Open with › SnapForge). Its pages show one under another, ready for every tool. **Save as › PDF** writes *name (marked up).pdf* with the same pages and page sizes; the original stays as it is. The saved pages are pictures, so their text can't be selected. Long PDFs open their first pages (about 14 A4 pages); password-protected PDFs can't be opened.
+- **Arrow keys in the recent captures strip.** Click a capture, then Left/Right step to the next one and open it; Home and End jump to the first and last.
+- **The top bar no longer wraps** in a narrow SnapForge window: Save as and Copy image stay on one line, and the search field shrinks instead.
+
+**2.15.7:**
 - **Open with SnapForge from File Explorer.** Right-click any picture › Open with › SnapForge.
 - **Every picture type opens:** PNG, JPEG, BMP, GIF, TIFF, ICO and WebP, plus HEIC and AVIF when Windows has their extensions. Types SnapForge can't save back are saved as PNG.
 

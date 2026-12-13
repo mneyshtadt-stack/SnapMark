@@ -12,6 +12,7 @@ import {
   type Capture, type Config, type Hotkey, type HotkeyName, type WidgetStyle
 } from '../shared/keys'
 import { Stitcher, type Frame } from '../shared/stitch'
+import { jpegPdf, pagesFor, parseLayout, type PdfLayout } from '../shared/pdf'
 import FORGE_ICON from '../../build/forge.ico?asset' // inside app.asar, so quick updates bring it too
 
 const REPO = 'https://github.com/mneyshtadt-stack/SnapMark'
@@ -792,6 +793,7 @@ function makeEditor() {
   win.on('closed', () => {
     startData.delete(id)
     allowedSavePath.delete(id)
+    pdfLayout.delete(id)
     editorFile.delete(id)
     dirty.delete(id)
     autoSaving.delete(id)
@@ -829,7 +831,7 @@ const prepareEditor = () => {
 }
 
 /** Opens a picture in SnapForge: in the last SnapForge window when it has nothing unsaved, else in a new one. */
-function openEditor(image: NativeImage, file: string, ops?: unknown) {
+function openEditor(image: NativeImage, file: string, ops?: unknown, layout?: PdfLayout) {
   // already open in a window: show that one, so two windows never save over each other
   const open = file && BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible() && editorFile.get(w.webContents.id)?.toLowerCase() === file.toLowerCase())
   if (open) {
@@ -849,6 +851,8 @@ function openEditor(image: NativeImage, file: string, ops?: unknown) {
   const id = win.webContents.id
   editorFile.set(id, file)
   allowedSavePath.delete(id)
+  if (layout) pdfLayout.set(id, layout)
+  else pdfLayout.delete(id)
   startData.set(id, data)
   if (!reuse) {
     win.setBounds({
@@ -1157,10 +1161,75 @@ async function openInEditor(file: string) {
     if (!project) return notify(`SnapMark can't open ${basename(file)}: not a SnapForge project.`)
     return openEditor(project.image, file, project.ops)
   }
+  if (/\.pdf$/i.test(file)) {
+    const pdf = await renderPdf(file)
+    if (!pdf) return notify(`SnapMark can't open ${basename(file)}. A password-protected PDF can't be opened.`)
+    if (pdf.layout.pages.length < pdf.total) notify(`Opened pages 1–${pdf.layout.pages.length} of ${pdf.total} of ${basename(file)}.`)
+    return openEditor(pdf.image, file, undefined, pdf.layout)
+  }
   let image = nativeImage.createFromPath(file)
   if (image.isEmpty()) image = nativeImage.createFromBuffer((await decodeWithWindows(file)) ?? Buffer.alloc(0))
   if (image.isEmpty()) return notify(`SnapMark can't open ${basename(file)}.`)
   openEditor(image, file)
+}
+// A PDF as one picture of its pages under each other, drawn by Windows' own PDF renderer (Windows.Data.Pdf). It prints
+// a line "y height widthPt heightPt" for each page it drew and "of N" for the page count.
+const PDF_SCRIPT = String.raw`
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+Add-Type -AssemblyName System.Drawing
+$ext = [System.WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
+$asOp = ($ext | ? { $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation?1' })[0]
+$asAction = ($ext | ? { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]
+function Await($op, $type) { $t = $asOp.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }
+function Done($action) { $asAction.Invoke($null, @($action)).Wait(-1) | Out-Null }
+[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime] | Out-Null
+[Windows.Data.Pdf.PdfDocument,Windows.Data.Pdf,ContentType=WindowsRuntime] | Out-Null
+[Windows.Storage.Streams.InMemoryRandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime] | Out-Null
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:SNAPMARK_IN)) ([Windows.Storage.StorageFile])
+$doc = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
+# as wide as $maxW and at most $maxH tall: narrower for many pages (down to $minW), then only the pages that fit
+$maxW = 1600; $minW = 1000; $maxH = 20000; $gap = 24
+$sizes = 0..($doc.PageCount - 1) | % { $doc.GetPage($_).Size }
+$tall = 0; $sizes | % { $tall += $_.Height / $_.Width }
+$w = [int][Math]::Max($minW, [Math]::Min($maxW, ($maxH - $gap * $sizes.Count) / $tall))
+$pages = @(); $y = 0
+foreach ($i in 0..($sizes.Count - 1)) {
+  $h = [int][Math]::Round($w * $sizes[$i].Height / $sizes[$i].Width)
+  if ($i -gt 0 -and $y + $h -gt $maxH) { break }
+  $pages += ,@($i, $y, $h); $y += $h + $gap
+}
+$out = New-Object Drawing.Bitmap $w, ($y - $gap)
+$g = [Drawing.Graphics]::FromImage($out); $g.Clear([Drawing.Color]::FromArgb(200, 204, 210))
+foreach ($p in $pages) {
+  $page = $doc.GetPage($p[0])
+  $o = New-Object Windows.Data.Pdf.PdfPageRenderOptions; $o.DestinationWidth = $w; $o.DestinationHeight = $p[2]
+  $s = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
+  Done ($page.RenderToStreamAsync($s, $o))
+  $img = [Drawing.Image]::FromStream([IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($s.GetInputStreamAt(0)))
+  $g.DrawImage($img, 0, $p[1], $w, $p[2]); $img.Dispose(); $s.Dispose()
+  '{0} {1} {2} {3}' -f $p[1], $p[2], ($sizes[$p[0]].Width * 0.75), ($sizes[$p[0]].Height * 0.75) # Size is in 1/96 inch
+}
+"of $($sizes.Count)"
+$out.Save($env:SNAPMARK_OUT, [Drawing.Imaging.ImageFormat]::Png)
+`
+const pdfLayout = new Map<number, PdfLayout>() // an editor showing a PDF: where its pages are, for Save as PDF
+function renderPdf(file: string): Promise<{ image: NativeImage; layout: PdfLayout; total: number } | null> {
+  const out = join(app.getPath('temp'), `snapmark-pdf-${process.pid}-${Date.now()}.png`)
+  const encoded = Buffer.from(PDF_SCRIPT, 'utf16le').toString('base64')
+  return new Promise((done) =>
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      { env: { ...process.env, SNAPMARK_IN: file, SNAPMARK_OUT: out }, windowsHide: true, timeout: 120000 }, (err, stdout) => {
+        let result = null
+        try {
+          const image = err ? null : nativeImage.createFromPath(out)
+          const { width, height } = image?.getSize() ?? { width: 0, height: 0 }
+          const layout = image && !image.isEmpty() ? parseLayout(stdout, width, height) : null
+          if (image && layout) result = { image, layout, total: Number(/of (\d+)/.exec(stdout)?.[1]) || layout.pages.length }
+        } catch { /* nothing usable written */ }
+        fs.rmSync(out, { force: true })
+        done(result)
+      })
+  )
 }
 // Every picture type Windows can read (BMP, GIF, TIFF, ICO, WebP; HEIC and AVIF with their Store extensions) as PNG
 // bytes, through the Windows Imaging Component; null when it can't. Only for what nativeImage can't read (PNG, JPEG).
@@ -1280,7 +1349,7 @@ function makeForgeShortcuts() {
 // updates and moved installs get it too; the uninstaller removes it (build/installer.nsh).
 const OPEN_WITH = 'HKCU\\Software\\Classes\\SnapMark.Edit'
 const PICTURE_TYPES = ['.png', '.jpg', '.jpeg', '.jpe', '.jfif', '.bmp', '.dib', '.gif', '.tif', '.tiff', '.ico', '.webp', '.heic', '.heif', '.avif']
-const OPEN_WITH_TYPES = [...PICTURE_TYPES, '.snapforge']
+const OPEN_WITH_TYPES = [...PICTURE_TYPES, '.pdf', '.snapforge']
 function registerOpenWith() {
   if (!app.isPackaged || TEST_PROFILE) return
   const command = `"${process.execPath}" --edit "%1"`
@@ -1314,7 +1383,7 @@ async function openImageFile() {
     title: 'Open image in SnapForge',
     defaultPath: fs.existsSync(LIBRARY) ? LIBRARY : app.getPath('pictures'),
     properties: ['openFile'],
-    filters: [{ name: 'Images and SnapForge projects', extensions: [...PICTURE_TYPES.map((t) => t.slice(1)), 'snapforge'] }]
+    filters: [{ name: 'Images, PDFs and SnapForge projects', extensions: [...PICTURE_TYPES.map((t) => t.slice(1)), 'pdf', 'snapforge'] }]
   })
   if (!r.canceled && r.filePaths[0]) openInEditor(r.filePaths[0])
 }
@@ -1401,10 +1470,10 @@ ipcMain.handle('open-file', (_e, file: unknown) => {
 })
 ipcMain.handle('save-dialog', async (e, defaultPath: string) => {
   const win = BrowserWindow.fromWebContents(e.sender)!
-  const r = await dialog.showSaveDialog(win, {
-    defaultPath,
-    filters: [{ name: 'PNG', extensions: ['png'] }, { name: 'JPEG', extensions: ['jpg', 'jpeg'] }, { name: 'WebP', extensions: ['webp'] }, { name: 'SnapForge project (keeps annotations editable)', extensions: ['snapforge'] }]
-  })
+  const pdf = { name: 'PDF', extensions: ['pdf'] }
+  const filters = [{ name: 'PNG', extensions: ['png'] }, { name: 'JPEG', extensions: ['jpg', 'jpeg'] }, { name: 'WebP', extensions: ['webp'] }, pdf, { name: 'SnapForge project (keeps annotations editable)', extensions: ['snapforge'] }]
+  // the first type is the dialog's default: PDF for a PDF
+  const r = await dialog.showSaveDialog(win, { defaultPath, filters: /\.pdf$/i.test(String(defaultPath)) ? [pdf, ...filters.filter((f) => f !== pdf)] : filters })
   if (r.canceled || !r.filePath) return null
   allowedSavePath.set(e.sender.id, r.filePath)
   return r.filePath
@@ -1458,7 +1527,16 @@ ipcMain.handle('write-image', (e, path: string, dataUrl: string) => {
   if (allowedSavePath.get(e.sender.id) !== path) throw new Error('Path was not chosen in the save dialog')
   const m = /^data:image\/(png|jpeg|webp);base64,(.+)$/.exec(dataUrl)
   if (!m) throw new Error('Not an image')
-  fs.writeFileSync(path, Buffer.from(m[2], 'base64'))
+  if (/\.pdf$/i.test(path)) {
+    // each page a JPEG: the opened PDF's pages while the picture keeps its size, else the whole picture as one page
+    const image = nativeImage.createFromBuffer(Buffer.from(m[2], 'base64'))
+    const { width, height } = image.getSize()
+    const pages = pagesFor(pdfLayout.get(e.sender.id), width, height).map((p) => {
+      const page = image.crop({ x: 0, y: p.y, width, height: p.h })
+      return { jpeg: page.toJPEG(90), w: width, h: p.h, ptW: p.ptW, ptH: p.ptH }
+    })
+    fs.writeFileSync(path, jpegPdf(pages))
+  } else fs.writeFileSync(path, Buffer.from(m[2], 'base64'))
   editorFile.set(e.sender.id, path)
 })
 // SnapForge's recent-captures strip
@@ -1494,6 +1572,7 @@ ipcMain.handle('open-recent', (e, file: string) => {
   startData.set(e.sender.id, data)
   editorFile.set(e.sender.id, file)
   allowedSavePath.delete(e.sender.id)
+  pdfLayout.delete(e.sender.id)
   return data
 })
 // Settings apply at once (no Save button). Hotkeys come back with an error instead of being applied when they clash or are unsafe.

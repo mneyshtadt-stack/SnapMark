@@ -598,10 +598,10 @@ export default function Editor() {
   // ---------- files ----------
   /** The flattened picture in the file's own type (PNG, or JPEG on white). */
   const encoded = (p: string) => {
-    const type = /\.jpe?g$/i.test(p) ? 'image/jpeg' : /\.webp$/i.test(p) ? 'image/webp' : 'image/png'
+    const type = /\.(jpe?g|pdf)$/i.test(p) ? 'image/jpeg' : /\.webp$/i.test(p) ? 'image/webp' : 'image/png'
     let out = canvas.current!
     if (type === 'image/jpeg') {
-      // JPEG has no alpha: transparent parts would turn black, so put the picture on white first
+      // JPEG (and PDF pages, which are JPEG) has no alpha: transparent parts would turn black, so put the picture on white first
       out = document.createElement('canvas')
       out.width = canvas.current!.width
       out.height = canvas.current!.height
@@ -664,8 +664,10 @@ export default function Editor() {
   }, [])
   const saveAs = async (): Promise<boolean> => {
     if (!canvas.current || !base) return false
-    // a GIF, BMP, TIFF… can't be written back: suggest the same name as PNG
-    const p = await window.snap.saveDialog(path && !/\.(png|jpe?g|webp|snapforge)$/i.test(path) ? path.replace(/\.[^.\\/]+$/, '.png') : path)
+    // a GIF, BMP, TIFF… can't be written back: suggest the same name as PNG; a PDF is saved beside the original (its text stays there)
+    const p = await window.snap.saveDialog(
+      /\.pdf$/i.test(path) ? (/ \(marked up\)\.pdf$/i.test(path) ? path : path.replace(/\.pdf$/i, ' (marked up).pdf'))
+        : path && !/\.(png|jpe?g|webp|snapforge)$/i.test(path) ? path.replace(/\.[^.\\/]+$/, '.png') : path)
     if (!p) return false
     if (/\.snapforge$/i.test(p)) await window.snap.writeProject(p, projectJson())
     else await window.snap.writeImage(p, encoded(p))
@@ -980,7 +982,17 @@ export default function Editor() {
     else if (cur && e.ctrlKey && k === 'c') copyCapture(cur)
     else if (cur && e.ctrlKey && k === 'o') window.snap.captureAction(cur.path, 'window')
     else if (cur && e.ctrlKey && k === 'e') window.snap.captureAction(cur.path, 'folder')
-    else return
+    else if (['arrowleft', 'arrowright', 'home', 'end'].includes(k) && recent.length) {
+      // step through the captures like a picture viewer: focus and open the next one
+      const i = cur ? recent.indexOf(cur) : recent.findIndex((x) => x.path === path)
+      const j = k === 'home' ? 0 : k === 'end' ? recent.length - 1 : Math.max(0, Math.min(recent.length - 1, i + (k === 'arrowleft' ? -1 : 1)))
+      const next = recent[j]
+      const el = e.currentTarget.querySelector<HTMLElement>(`[data-path="${CSS.escape(next.path)}"]`)
+      el?.focus()
+      el?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      setPicked([next.path])
+      openRecent(next.path)
+    } else return
     e.preventDefault()
     e.stopPropagation()
   }
@@ -1311,7 +1323,7 @@ export default function Editor() {
           <span className="truncate text-sm font-semibold">{path ? basename(path) : 'Untitled'}</span>
           <span className={`truncate text-xs ${dirty && !auto ? 'text-accent-fg' : 'text-fg-2'}`} title={path} aria-live="polite">{status}</span>
         </div>
-        <div className="ml-2 flex gap-1">
+        <div className="ml-2 flex shrink-0 gap-1">
           <button aria-label="Undo" title="Undo · Ctrl+Z" className={ICON_BTN} onClick={undo} disabled={!past.length}>
             {I(<path d="M7.5 5.5L3.5 9.5l4 4M3.5 9.5h9a4 4 0 0 1 0 8h-2" />)}
           </button>
@@ -1320,7 +1332,7 @@ export default function Editor() {
           </button>
         </div>
         {/* Find a feature: type what you want to do (Ctrl+F) */}
-        <div className="relative mx-2 max-w-[340px] min-w-[150px] flex-1">
+        <div className="relative mx-2 max-w-[340px] min-w-[120px] flex-1">
           <div className={`flex h-9 items-center gap-2 rounded-lg border px-2.5 text-fg-2 ${finder ? 'border-accent bg-surface' : 'border-line-strong bg-sunken hover:border-fg-3'}`}>
             {I(<><circle cx="8.5" cy="8.5" r="5.5" /><path d="M12.5 12.5L17 17" /></>)}
             <input ref={findInput} aria-label="Find a feature" placeholder="Find a feature…" value={finder?.q ?? ''}
@@ -1337,7 +1349,7 @@ export default function Editor() {
                 else if (e.key === 'ArrowUp' && found.length) (e.preventDefault(), setFinder({ ...finder, i: (finder.i - 1 + found.length) % found.length }))
                 else if (e.key === 'Enter' && found[finder.i]) (e.preventDefault(), goFeature(found[finder.i]))
               }} />
-            {!finder && <kbd className="shrink-0 rounded-sm border border-line px-1 text-[11px] text-fg-3">Ctrl+F</kbd>}
+            {!finder && <kbd className="hidden shrink-0 min-[1150px]:inline rounded-sm border border-line px-1 text-[11px] text-fg-3">Ctrl+F</kbd>}
           </div>
           {finder && (
             // pointerdown is cancelled so the field keeps focus (and the list stays) until a result is clicked
@@ -1362,7 +1374,7 @@ export default function Editor() {
             </div>
           )}
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap">
           {!auto && (
             <button className={`${BTN} !h-9 !px-4`} onClick={save} disabled={!!path && !dirty} title={path ? 'Save over the file · Ctrl+S' : 'Save · Ctrl+S'}>Save</button>
           )}
@@ -1446,7 +1458,7 @@ export default function Editor() {
             const f = e.dataTransfer.files[0]
             if (!f) return
             e.preventDefault()
-            window.snap.openFile(f).catch(() => flash(`SnapForge can’t open ${f.name}. Try a PNG, JPG, BMP, GIF, WebP or .snapforge file.`, { error: true }))
+            window.snap.openFile(f).catch(() => flash(`SnapForge can’t open ${f.name}. Try a picture, a PDF or a .snapforge file.`, { error: true }))
           }}
           onWheel={(e) => e.ctrlKey && setZoomClamped(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))}
         >

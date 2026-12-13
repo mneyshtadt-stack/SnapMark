@@ -128,6 +128,7 @@
     DeleteRegValue HKCU "Software\Classes\.heic\OpenWithProgids" "SnapMark.Edit"
     DeleteRegValue HKCU "Software\Classes\.heif\OpenWithProgids" "SnapMark.Edit"
     DeleteRegValue HKCU "Software\Classes\.avif\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "SnapMark.Edit"
     DeleteRegValue HKCU "Software\Classes\.snapforge\OpenWithProgids" "SnapMark.Edit"
     ; keep this list in step with OPEN_WITH_TYPES
   ${endIf}
