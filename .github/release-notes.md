@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.2:**
+**New in 2.15.3:**
+- **The right version in Windows' Installed apps.** After a quick update, Settings › Apps › Installed apps kept showing the version of the last full install (for example 2.13.2). SnapMark now corrects it each time it starts.
+
+**2.15.2:**
 - **Starts reliably with Windows.** SnapMark now starts at sign-in from its own scheduled task instead of the Windows startup list. Windows starts that list one app at a time, and when one app never finishes starting, every app after it is skipped. Your Start with Windows setting moves over by itself after this update; no admin rights needed.
 
 **2.15.1:**

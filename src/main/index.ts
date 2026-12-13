@@ -1617,6 +1617,20 @@ async function settleEditors(version: string) {
 ipcMain.handle('install-update', (e) => installUpdate((pct) => e.sender.isDestroyed() || e.sender.send('update-progress', pct)))
 /** At start, before any Update now: an earlier update's setup has done its job, and a small update that never got
  *  swapped in is stale. (Later, it could delete a download in progress: the setup then never runs.) */
+// Windows' Installed apps list shows the version the last full installer wrote; a quick update (app.asar only) leaves
+// it behind (2.13.2 shown while 2.15.1 ran). The key is electron-builder's per-user entry, a UUID made from the appId.
+const UNINSTALL_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\a609cb7c-52d5-5948-88f5-c7fd05157e67'
+function syncInstalledVersion() {
+  const v = app.getVersion()
+  try {
+    const now = execFileSync('reg', ['query', UNINSTALL_KEY, '/v', 'DisplayVersion'], { encoding: 'utf8', windowsHide: true })
+    if (now.trim().split(/\s+/).at(-1) === v) return
+    execFileSync('reg', ['add', UNINSTALL_KEY, '/v', 'DisplayVersion', '/d', v, '/f'], quiet)
+    execFileSync('reg', ['add', UNINSTALL_KEY, '/v', 'DisplayName', '/d', `SnapMark ${v}`, '/f'], quiet)
+  } catch {
+    // no entry (a portable or dev copy): nothing to correct
+  }
+}
 function cleanUpdateFiles() {
   for (const f of fs.readdirSync(app.getPath('temp'))) if (/^SnapMark-Setup-.*\.exe$/.test(f)) try { fs.rmSync(join(app.getPath('temp'), f)) } catch { /* still in use: next start */ }
   fs.rmSync(NEW_ASAR(), { force: true })
@@ -1694,7 +1708,7 @@ else {
     setTimeout(() => trayMenu || makeTrayMenu(), 2000)
     setTimeout(prepareEditor, 3000) // SnapForge opens at once after the first capture too
     setTimeout(prepareSettings, 4000)
-    if (app.isPackaged) (cleanUpdateFiles(), setTimeout(offerUpdate, 10000))
+    if (app.isPackaged) (cleanUpdateFiles(), setTimeout(offerUpdate, 10000), TEST_PROFILE || setTimeout(syncInstalledVersion, 6000))
     const file = editArg(process.argv)
     if (file) openInEditor(file)
     else if (process.argv.includes('--forge')) openForge()
