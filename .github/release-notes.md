@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.4:**
+**New in 2.15.5:**
+- **Find a feature.** SnapForge has a search field at the top (Ctrl+F). Type what you want to do, such as *background*, *text*, *blur* or *resize*, and pick a result: SnapForge opens the right tool or tab and points at the button. Simple commands such as Open, Print and Gridlines run straight away.
+- **Search every feature on the web:** [Find a feature](https://mneyshtadt-stack.github.io/SnapMark/find.html) shows where to click for all 120+ things SnapMark can do.
+
+**2.15.4:**
 - **Help in SnapForge.** A ? button at the right of the top bar (or F1) opens the SnapMark wiki at the tool you are using, or at the Image tab, with every button explained.
 
 **2.15.3:**

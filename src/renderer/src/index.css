@@ -48,3 +48,6 @@ html, body, #root { height: 100%; margin: 0; font-family: var(--font-sans); back
 }
 @keyframes fade-in { from { opacity: 0 } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(8px) scale(.97) } }
+/* Find a feature (SnapForge, Ctrl+K): the control it points at */
+.find-flash { border-radius: 8px; animation: find-flash 1.8s ease-out; }
+@keyframes find-flash { 0%, 60% { box-shadow: 0 0 0 3px var(--color-accent), 0 0 0 7px color-mix(in srgb, var(--color-accent) 30%, transparent) } 100% { box-shadow: 0 0 0 0 transparent } }

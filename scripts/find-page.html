@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find a feature – SnapMark</title>
+<meta name="description" content="Search everything SnapMark and its editor SnapForge can do, and see exactly where to click: remove background, grab text, blur, resize, scrolling capture and more.">
+<link rel="canonical" href="https://mneyshtadt-stack.github.io/SnapMark/find.html">
+<link rel="icon" href="logo.png">
+<meta name="theme-color" content="#2f6fed">
+<style>
+:root{--accent:#2f6fed;--accent-soft:#eaf1ff;--ink:#141a26;--muted:#5b6476;--line:#e4e8f0;--bg:#ffffff;--bg-alt:#f6f8fc;--card:#ffffff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--accent:#5b8dff;--accent-soft:#1a2540;--ink:#e8ecf4;--muted:#9aa4b8;--line:#262d3b;--bg:#0e121a;--bg-alt:#131824;--card:#161c29}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg-alt)}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 20px}
+header{background:var(--bg);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:12px;height:60px}
+header img{width:30px;height:30px}
+header .name{font-weight:700;color:var(--ink);text-decoration:none}
+header nav{margin-left:auto;display:flex;gap:18px;font-size:15px}
+h1{font-size:32px;line-height:1.2;margin:36px 0 6px}
+.lead{color:var(--muted);margin:0 0 20px}
+.search{position:sticky;top:0;z-index:5;padding:12px 0;background:var(--bg-alt)}
+.box{display:flex;align-items:center;gap:10px;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:0 16px;height:56px}
+.box:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.box input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:18px;color:var(--ink)}
+.box svg{color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.chips button{font:inherit;font-size:14px;padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.chips button:hover{border-color:var(--accent)}
+.count{color:var(--muted);font-size:14px;margin:14px 0 8px}
+.res{display:flex;flex-direction:column;gap:8px;padding-bottom:48px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.item .t{font-weight:600}
+.item .w{color:var(--muted);font-size:15px;margin-top:2px}
+.item .m{display:flex;gap:8px;margin-top:6px;font-size:13px;color:var(--muted)}
+.tag{background:var(--bg-alt);border:1px solid var(--line);border-radius:6px;padding:0 6px}
+kbd{font:12px Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 5px;background:var(--bg)}
+mark{background:color-mix(in srgb,var(--accent) 22%,transparent);color:inherit;border-radius:3px}
+.none{background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:18px;color:var(--muted)}
+footer{color:var(--muted);font-size:14px;padding:24px 0 40px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <img src="logo.png" alt=""><a class="name" href="./">SnapMark</a>
+  <nav><a href="./">Home</a><a href="https://github.com/mneyshtadt-stack/SnapMark/wiki">Wiki</a><a href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest">Download</a></nav>
+</div></header>
+<main class="wrap">
+  <h1>Find a feature</h1>
+  <p class="lead">Type what you want to do. You'll see exactly where to click in SnapMark and its editor SnapForge. In SnapForge itself, use the search field at the top (<kbd>Ctrl</kbd>+<kbd>F</kbd>).</p>
+  <div class="search">
+    <label class="box">
+      <svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5L17 17"/></svg>
+      <input id="q" type="search" placeholder="For example: remove background, grab text, blur, scrolling…" autocomplete="off" autofocus aria-label="Find a feature">
+    </label>
+    <div class="chips" aria-label="Popular searches"></div>
+  </div>
+  <div class="count" id="count" aria-live="polite"></div>
+  <div class="res" id="res"></div>
+</main>
+<footer class="wrap">Every row comes from the wiki's <a href="https://github.com/mneyshtadt-stack/SnapMark/wiki/Find-a-feature">Find a feature</a> page. Every button is explained in the <a href="https://github.com/mneyshtadt-stack/SnapMark/wiki/Button-reference">Button reference</a>. Missing something? <a href="https://github.com/mneyshtadt-stack/SnapMark/issues/new?labels=enhancement">Suggest it</a>.</footer>
+<script>
+const ROWS = /*ROWS*/[]
+const POPULAR = ['remove background', 'grab text', 'blur', 'scrolling', 'crop', 'resize', 'border', 'hotkey']
+const q = document.getElementById('q'), res = document.getElementById('res'), count = document.getElementById('count')
+const plain = (h) => h.replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/g, ' ').toLowerCase()
+ROWS.forEach((r) => (r.text = plain(`${r.t} ${r.w} ${r.s}`), (r.words = r.text.split(/[^a-z0-9]+/))))
+// highlight the typed words in a piece of HTML, outside its tags
+const hl = (h, ws) => ws.length ? h.replace(/(<[^>]+>)|([^<]+)/g, (m, tag, txt) => tag || txt.replace(new RegExp(`(${ws.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi'), '<mark>$1</mark>')) : h
+function show() {
+  const ws = q.value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  // every typed word must start a word, or appear in the task; tasks that match in their name come first
+  const hits = !ws.length ? ROWS : ROWS.filter((r) => ws.every((w) => r.words.some((x) => x.startsWith(w)) || plain(r.t).includes(w)))
+    .map((r) => [ws.filter((w) => plain(r.t).split(/[^a-z0-9]+/).some((x) => x.startsWith(w))).length, r]).sort((a, b) => b[0] - a[0]).map((x) => x[1])
+  count.textContent = ws.length ? `${hits.length} ${hits.length === 1 ? 'feature' : 'features'} found` : `All {{COUNT}} features`
+  res.innerHTML = hits.length ? hits.map((r) => `<div class="item"><div class="t">${hl(r.t, ws)}</div><div class="w">${hl(r.w, ws)}</div>
+    <div class="m"><span class="tag">${r.s}</span>${r.k ? `<span>Key: <kbd>${r.k}</kbd></span>` : ''}</div></div>`).join('')
+    : `<div class="none">Nothing found for “${q.value.replace(/[<>&]/g, '')}”. Try another word, or browse the <a href="https://github.com/mneyshtadt-stack/SnapMark/wiki/Find-a-feature">full list</a>.</div>`
+  history.replaceState(null, '', ws.length ? `#${encodeURIComponent(q.value)}` : location.pathname)
+}
+document.querySelector('.chips').innerHTML = POPULAR.map((p) => `<button type="button">${p}</button>`).join('')
+document.querySelector('.chips').addEventListener('click', (e) => e.target.tagName === 'BUTTON' && ((q.value = e.target.textContent), show(), q.focus()))
+q.addEventListener('input', show)
+q.value = decodeURIComponent(location.hash.slice(1))
+show()
+</script>
+</body>
+</html>

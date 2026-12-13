@@ -4,6 +4,7 @@ import {
   type Align, type Box, type CShape, type Dash, type Fx, type Kind, type Op, type Poly, type Redact, type Seq
 } from './render'
 import Logo from '../Logo'
+import { FEATURES, findFeatures, POPULAR, type Feature } from './find'
 import { adjust, adjustFilter, BACKDROPS, beautify, border, crop, cutOut, erase, flatten, flip, floodFill, resize, rotate90, shadow, skew, type Beautify } from './image'
 
 // SnapForge: SnapMark's editor. Annotations stay editable objects until an image operation merges them in;
@@ -862,6 +863,7 @@ export default function Editor() {
         else if (k === 'o') openPicture()
         else if (k === 'n') newPicture()
         else if (k === 'g') setGrid(!grid)
+        else if (k === 'f' || k === 'k') (findInput.current?.focus(), findInput.current?.select())
         else if (k === 's') save()
         else if (k === '0') fit()
         else if (k === '1') setZoom(1)
@@ -893,6 +895,40 @@ export default function Editor() {
   const help = () => {
     const t = TOOLS.find((x) => x.id === tool)!
     window.snap.openLink('help', panel === 'image' ? 'SnapForge-Image-tab-buttons' : `SnapForge-tool-buttons#${t.label.toLowerCase().replace(/ /g, '-')}-${t.key.toLowerCase()}`)
+  }
+  // ---------- Find a feature (Ctrl+F, also Ctrl+K) ----------
+  const [finder, setFinder] = useState<{ q: string; i: number } | null>(null) // open while the top bar's search field has focus
+  const findInput = useRef<HTMLInputElement>(null)
+  const found = finder ? (finder.q.trim() ? findFeatures(finder.q) : POPULAR.map((n) => FEATURES.find((f) => f.name === n)!)) : []
+  // flash the control a feature lives on: found by its aria-label, else by its visible text
+  const point = (t: string) => {
+    const el = [...document.querySelectorAll<HTMLElement>('[aria-label]')].find((e) => e.getAttribute('aria-label') === t)
+      ?? [...document.querySelectorAll<HTMLElement>('button, label')].find((e) => e.textContent?.trim() === t)
+    if (!el) return
+    const box = el.closest('label') ?? el
+    box.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    el.focus({ preventScroll: true })
+    box.classList.remove('find-flash')
+    void box.offsetWidth // restart the animation when the same control is found twice
+    box.classList.add('find-flash')
+    setTimeout(() => box.classList.remove('find-flash'), 2000)
+  }
+  const goFeature = (f: Feature) => {
+    setFinder(null)
+    findInput.current?.blur()
+    if (f.run) {
+      const run: Record<NonNullable<Feature['run']>, () => unknown> = {
+        open: openPicture, new: newPicture, save, saveAs, print: printPicture, copy: copyImage,
+        pin: () => canvas.current && window.snap.pinImage(shown().toDataURL('image/png')), wallpaper: setWallpaper,
+        folder: () => window.snap.trayMenu('library'), settings: () => window.snap.trayMenu('settings'),
+        grid: () => setGrid(!grid), fit, actual: () => setZoom(1), recent: () => setShowRecent(!showRecent), undo, redo, help,
+        redactAuto: () => (setPanel('tool'), setTool('blur'), redactText()), grabAll: () => (setPanel('tool'), grabText(null))
+      }
+      return void run[f.run]()
+    }
+    if (f.tool) (setPanel('tool'), setTool(f.tool as Tool), select([]))
+    if (f.panel) setPanel('image')
+    if (f.target) setTimeout(() => point(f.target!), 150)
   }
   const printPicture = () => base && window.snap.printImage(shown().toDataURL('image/png'))
   // File menu: both open in this window unless it has unsaved edits (then a new one, so nothing is lost)
@@ -1281,6 +1317,49 @@ export default function Editor() {
           <button aria-label="Redo" title="Redo · Ctrl+Y" className={ICON_BTN} onClick={redo} disabled={!future.length}>
             {I(<path d="M12.5 5.5l4 4-4 4M16.5 9.5h-9a4 4 0 0 0 0 8h2" />)}
           </button>
+        </div>
+        {/* Find a feature: type what you want to do (Ctrl+F) */}
+        <div className="relative mx-2 max-w-[340px] min-w-[150px] flex-1">
+          <div className={`flex h-9 items-center gap-2 rounded-lg border px-2.5 text-fg-2 ${finder ? 'border-accent bg-surface' : 'border-line-strong bg-sunken hover:border-fg-3'}`}>
+            {I(<><circle cx="8.5" cy="8.5" r="5.5" /><path d="M12.5 12.5L17 17" /></>)}
+            <input ref={findInput} aria-label="Find a feature" placeholder="Find a feature…" value={finder?.q ?? ''}
+              role="combobox" aria-expanded={!!finder && found.length > 0} aria-controls="find-list" aria-activedescendant={finder && found.length ? `find-${finder.i}` : undefined}
+              title="Type what you want to do, for example background, text, blur or resize · Ctrl+F"
+              className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-fg-3 focus-visible:outline-none"
+              onFocus={() => !finder && setFinder({ q: '', i: 0 })}
+              onBlur={() => setFinder(null)}
+              onChange={(e) => setFinder({ q: e.target.value, i: 0 })}
+              onKeyDown={(e) => {
+                if (!finder) return
+                if (e.key === 'Escape') (e.preventDefault(), setFinder(null), e.currentTarget.blur())
+                else if (e.key === 'ArrowDown' && found.length) (e.preventDefault(), setFinder({ ...finder, i: (finder.i + 1) % found.length }))
+                else if (e.key === 'ArrowUp' && found.length) (e.preventDefault(), setFinder({ ...finder, i: (finder.i - 1 + found.length) % found.length }))
+                else if (e.key === 'Enter' && found[finder.i]) (e.preventDefault(), goFeature(found[finder.i]))
+              }} />
+            {!finder && <kbd className="shrink-0 rounded-sm border border-line px-1 text-[11px] text-fg-3">Ctrl+F</kbd>}
+          </div>
+          {finder && (
+            // pointerdown is cancelled so the field keeps focus (and the list stays) until a result is clicked
+            <div className="pop-in absolute top-11 left-0 z-50 w-[420px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-line-strong bg-surface text-fg shadow-[0_12px_40px_rgba(16,24,40,.25)]"
+              onPointerDown={(e) => e.preventDefault()}>
+              <div className="px-4 pt-2.5 pb-1 text-xs text-fg-2">{finder.q.trim() ? 'Features' : 'Popular · or type what you want to do'}</div>
+              <div id="find-list" role="listbox" className="max-h-[360px] overflow-y-auto p-1.5 pt-0">
+                {found.map((f, i) => (
+                  <button key={f.name} id={`find-${i}`} role="option" aria-selected={i === finder.i} onClick={() => goFeature(f)} onPointerMove={() => i !== finder.i && setFinder({ ...finder, i })}
+                    className={`flex w-full flex-col items-start rounded-lg px-3 py-2 text-left ${i === finder.i ? 'bg-accent-soft' : ''}`}>
+                    <span className="text-sm font-semibold">{f.name}</span>
+                    <span className="text-xs text-fg-2">{f.where}</span>
+                  </button>
+                ))}
+                {finder.q.trim() && !found.length && (
+                  <div className="px-3 py-3 text-sm text-fg-2">
+                    Nothing found for “{finder.q.trim()}”. Try another word, or{' '}
+                    <button className="text-accent-fg underline" onClick={() => (setFinder(null), findInput.current?.blur(), window.snap.openLink('help', 'Find-a-feature'))}>see every feature in the wiki</button>.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
         <div className="ml-auto flex items-center gap-2">
           {!auto && (

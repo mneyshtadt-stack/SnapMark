@@ -14,6 +14,8 @@
 <p align="center">
   <a href="https://github.com/mneyshtadt-stack/SnapMark/releases/latest"><b>Download for Windows</b></a> ·
   <a href="https://mneyshtadt-stack.github.io/SnapMark/">Website</a> ·
+  <a href="https://mneyshtadt-stack.github.io/SnapMark/find.html">Find a feature</a> ·
+  <a href="https://github.com/mneyshtadt-stack/SnapMark/wiki">Wiki</a> ·
   <a href="https://github.com/mneyshtadt-stack/SnapMark/releases">Release notes</a> ·
   <a href="https://github.com/mneyshtadt-stack/SnapMark/issues/new/choose">Report a problem</a>
 </p>
@@ -93,7 +95,7 @@ Tip: open Start, right-click **SnapMark** and choose **Pin to taskbar** to keep 
 | 1 · 2 · 3 · 4 | 16:9 · 4:3 · 1:1 · free |
 | Esc or right-click | Cancel |
 
-**In SnapForge**, each tool's key is in its tooltip (for example A arrow, T text, S step, F fill, E eraser, I color picker, U measure). F1 opens help for the current tool, Ctrl+O opens a picture, Ctrl+N starts a blank one, Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+C copies the picture or the selected objects, Ctrl+G shows gridlines, Ctrl+P prints.
+**In SnapForge**, each tool's key is in its tooltip (for example A arrow, T text, S step, F fill, E eraser, I color picker, U measure). Ctrl+F finds a feature, F1 opens help for the current tool, Ctrl+O opens a picture, Ctrl+N starts a blank one, Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+C copies the picture or the selected objects, Ctrl+G shows gridlines, Ctrl+P prints.
 
 ## Privacy
 
