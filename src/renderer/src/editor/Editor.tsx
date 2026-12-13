@@ -664,7 +664,8 @@ export default function Editor() {
   }, [])
   const saveAs = async (): Promise<boolean> => {
     if (!canvas.current || !base) return false
-    const p = await window.snap.saveDialog(path)
+    // a GIF, BMP, TIFF… can't be written back: suggest the same name as PNG
+    const p = await window.snap.saveDialog(path && !/\.(png|jpe?g|webp|snapforge)$/i.test(path) ? path.replace(/\.[^.\\/]+$/, '.png') : path)
     if (!p) return false
     if (/\.snapforge$/i.test(p)) await window.snap.writeProject(p, projectJson())
     else await window.snap.writeImage(p, encoded(p))

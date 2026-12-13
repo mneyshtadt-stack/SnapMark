@@ -111,5 +111,24 @@
     Delete "$DESKTOP\SnapForge.lnk"
     Delete "$APPDATA\SnapMark\forge-shortcuts.txt"
     Delete "$APPDATA\SnapMark\snapforge.ico"
+    ; Explorer's Open with › SnapForge (registerOpenWith in src/main/index.ts)
+    DeleteRegKey HKCU "Software\Classes\SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.png\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.jpg\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.jpeg\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.jpe\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.jfif\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.bmp\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.dib\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.gif\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.tif\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.tiff\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.ico\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.webp\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.heic\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.heif\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.avif\OpenWithProgids" "SnapMark.Edit"
+    DeleteRegValue HKCU "Software\Classes\.snapforge\OpenWithProgids" "SnapMark.Edit"
+    ; keep this list in step with OPEN_WITH_TYPES
   ${endIf}
 !macroend

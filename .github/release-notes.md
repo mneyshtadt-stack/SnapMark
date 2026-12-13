@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.6:**
+**New in 2.15.7:**
+- **Open with SnapForge from File Explorer.** Right-click any picture › Open with › SnapForge.
+- **Every picture type opens:** PNG, JPEG, BMP, GIF, TIFF, ICO and WebP, plus HEIC and AVIF when Windows has their extensions. Types SnapForge can't save back are saved as PNG.
+
+**2.15.6:**
 - **Grab text works on small boxes.** A tight box around one word, a number or a short line now reads the text instead of finding nothing ([#1](https://github.com/mneyshtadt-stack/SnapMark/issues/1)).
 
 **2.15.5:**

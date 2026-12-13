@@ -1151,15 +1151,41 @@ function openTrayMenu() {
 }
 
 /** Opens an image file in the editor; the editor's Save as starts from that file's name. */
-function openInEditor(file: string) {
+async function openInEditor(file: string) {
   if (/\.snapforge$/i.test(file)) {
     const project = readProject(file)
     if (!project) return notify(`SnapMark can't open ${basename(file)}: not a SnapForge project.`)
     return openEditor(project.image, file, project.ops)
   }
-  const image = nativeImage.createFromPath(file)
+  let image = nativeImage.createFromPath(file)
+  if (image.isEmpty()) image = nativeImage.createFromBuffer((await decodeWithWindows(file)) ?? Buffer.alloc(0))
   if (image.isEmpty()) return notify(`SnapMark can't open ${basename(file)}.`)
   openEditor(image, file)
+}
+// Every picture type Windows can read (BMP, GIF, TIFF, ICO, WebP; HEIC and AVIF with their Store extensions) as PNG
+// bytes, through the Windows Imaging Component; null when it can't. Only for what nativeImage can't read (PNG, JPEG).
+const DECODE_SCRIPT = String.raw`
+Add-Type -AssemblyName PresentationCore
+$d = [Windows.Media.Imaging.BitmapDecoder]::Create([Uri]::new($env:SNAPMARK_IN), 'IgnoreColorProfile', 'OnLoad')
+$e = New-Object Windows.Media.Imaging.PngBitmapEncoder
+# an icon holds several sizes: take the largest (other types: the first frame of an animation or a multi-page TIFF)
+$f = $d.Frames[0]; foreach ($x in $d.Frames) { if ($x.PixelWidth -gt $f.PixelWidth) { $f = $x } }
+$e.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($f))
+$s = [IO.File]::Create($env:SNAPMARK_OUT); $e.Save($s); $s.Dispose()
+`
+function decodeWithWindows(file: string): Promise<Buffer | null> {
+  const out = join(app.getPath('temp'), `snapmark-open-${process.pid}-${Date.now()}.png`)
+  const encoded = Buffer.from(DECODE_SCRIPT, 'utf16le').toString('base64')
+  return new Promise((done) =>
+    // the paths go in environment variables, so they are never parsed as script
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      { env: { ...process.env, SNAPMARK_IN: file, SNAPMARK_OUT: out }, windowsHide: true, timeout: 30000 }, (err) => {
+        let png: Buffer | null = null
+        try { if (!err) png = fs.readFileSync(out) } catch { /* nothing written */ }
+        fs.rmSync(out, { force: true })
+        done(png)
+      })
+  )
 }
 
 /** A .snapforge project: {app: 'SnapForge', version: 1, image: PNG data URL, ops: [...]}. The editor re-checks the ops. */
@@ -1250,6 +1276,33 @@ function makeForgeShortcuts() {
     fs.writeFileSync(done, new Date().toISOString())
   } catch { /* no shortcut is no reason to stop SnapMark */ }
 }
+// Explorer's right-click › Open with › SnapForge for pictures and projects. Per user (HKCU), written at start so quick
+// updates and moved installs get it too; the uninstaller removes it (build/installer.nsh).
+const OPEN_WITH = 'HKCU\\Software\\Classes\\SnapMark.Edit'
+const PICTURE_TYPES = ['.png', '.jpg', '.jpeg', '.jpe', '.jfif', '.bmp', '.dib', '.gif', '.tif', '.tiff', '.ico', '.webp', '.heic', '.heif', '.avif']
+const OPEN_WITH_TYPES = [...PICTURE_TYPES, '.snapforge']
+function registerOpenWith() {
+  if (!app.isPackaged || TEST_PROFILE) return
+  const command = `"${process.execPath}" --edit "%1"`
+  try {
+    // up to date when it opens this SnapMark.exe and lists the same types (a later version may add some)
+    const now = execFileSync('reg', ['query', OPEN_WITH, '/s'], { encoding: 'utf8', windowsHide: true })
+    if (now.includes(command) && now.includes(OPEN_WITH_TYPES.join(' '))) return
+  } catch { /* not there yet */ }
+  try {
+    const icon = join(app.getPath('userData'), 'snapforge.ico')
+    fs.copyFileSync(FORGE_ICON, icon)
+    const add = (key: string, value: string[]) => execFileSync('reg', ['add', key, ...value, '/f'], quiet)
+    add(OPEN_WITH, ['/ve', '/d', 'SnapForge picture'])
+    add(OPEN_WITH, ['/v', 'Types', '/d', OPEN_WITH_TYPES.join(' ')])
+    add(`${OPEN_WITH}\\DefaultIcon`, ['/ve', '/d', icon])
+    add(`${OPEN_WITH}\\Application`, ['/v', 'ApplicationName', '/d', 'SnapForge'])
+    add(`${OPEN_WITH}\\Application`, ['/v', 'ApplicationIcon', '/d', icon])
+    add(`${OPEN_WITH}\\shell\\open`, ['/v', 'FriendlyAppName', '/d', 'SnapForge'])
+    add(`${OPEN_WITH}\\shell\\open\\command`, ['/ve', '/d', command])
+    for (const ext of OPEN_WITH_TYPES) add(`HKCU\\Software\\Classes\\${ext}\\OpenWithProgids`, ['/v', 'SnapMark.Edit', '/t', 'REG_NONE'])
+  } catch { /* no Open with entry is no reason to stop SnapMark */ }
+}
 function openLastCapture() {
   const [last] = recentCaptures(1)
   if (!last) return notify('No captures yet. Take one first, or open an image in SnapForge.')
@@ -1261,7 +1314,7 @@ async function openImageFile() {
     title: 'Open image in SnapForge',
     defaultPath: fs.existsSync(LIBRARY) ? LIBRARY : app.getPath('pictures'),
     properties: ['openFile'],
-    filters: [{ name: 'Images and SnapForge projects', extensions: ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp', 'snapforge'] }]
+    filters: [{ name: 'Images and SnapForge projects', extensions: [...PICTURE_TYPES.map((t) => t.slice(1)), 'snapforge'] }]
   })
   if (!r.canceled && r.filePaths[0]) openInEditor(r.filePaths[0])
 }
@@ -1343,7 +1396,7 @@ ipcMain.handle('clipboard-image', async () => {
 })
 // a file dropped on an editor opens in a new editor window (the open dialog's file types)
 ipcMain.handle('open-file', (_e, file: unknown) => {
-  if (typeof file !== 'string' || !/\.(png|jpe?g|bmp|gif|webp|snapforge)$/i.test(file) || !fs.existsSync(file)) throw new Error('Not an image')
+  if (typeof file !== 'string' || !OPEN_WITH_TYPES.some((t) => file.toLowerCase().endsWith(t)) || !fs.existsSync(file)) throw new Error('Not an image')
   openInEditor(file)
 })
 ipcMain.handle('save-dialog', async (e, defaultPath: string) => {
@@ -1715,6 +1768,7 @@ else {
     if (file) openInEditor(file)
     else if (process.argv.includes('--forge')) openForge()
     makeForgeShortcuts()
+    registerOpenWith()
     setTimeout(moveLoginToTask, 5000)
   })
 }
