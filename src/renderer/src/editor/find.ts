@@ -25,7 +25,7 @@ const I = (name: string, target: string, words: string, where?: string): Feature
 const C = (name: string, run: Cmd, words: string, where: string): Feature => ({ name, words, run, where })
 
 const toolName: Record<string, string> = {
-  select: 'Select', arrow: 'Arrow', text: 'Text', callout: 'Callout', shape: 'Shape', stamp: 'Stamp', step: 'Step', pen: 'Pen',
+  select: 'Select', pan: 'Pan', arrow: 'Arrow', text: 'Text', callout: 'Callout', shape: 'Shape', stamp: 'Stamp', step: 'Step', pen: 'Pen',
   fill: 'Fill', eraser: 'Eraser', highlight: 'Highlight', blur: 'Redact', magnify: 'Magnify', spotlight: 'Spotlight',
   crop: 'Crop', ocr: 'Grab text', pick: 'Color picker', measure: 'Measure'
 }
@@ -33,6 +33,7 @@ const toolName: Record<string, string> = {
 export const FEATURES: Feature[] = [
   // tools
   T('Select and move marks', 'select', 'V', 'select move resize rotate pick objects choose'),
+  T('Pan (hand): drag to move around', 'pan', 'Space', 'pan hand scroll move around drag view grab'),
   T('Arrow', 'arrow', 'A', 'arrow point pointer line'),
   T('Text', 'text', 'T', 'text type write words label font'),
   T('Callout (speech bubble)', 'callout', 'C', 'callout bubble speech balloon comment note'),

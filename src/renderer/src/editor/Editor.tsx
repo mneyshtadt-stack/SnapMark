@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   arrange, box, canRotate, CSHAPES, dashable, drawOp, FONTS, frame, ink, moveOp, nextStep, opFont, polyPath, POLYS, REDACTS, render, resizeBy, sanitizeOps, shadowable, sized, textSize, topHit,
   type Align, type Box, type CShape, type Dash, type Fx, type Kind, type Op, type Poly, type Redact, type Seq
@@ -10,7 +10,7 @@ import { adjust, adjustFilter, BACKDROPS, beautify, border, crop, cutOut, erase,
 // SnapForge: SnapMark's editor. Annotations stay editable objects until an image operation merges them in;
 // a .snapforge project keeps them editable on disk.
 type Tool =
-  | 'select' | 'arrow' | 'text' | 'callout' | 'shape' | 'stamp' | 'highlight' | 'blur' | 'step' | 'pen'
+  | 'select' | 'pan' | 'arrow' | 'text' | 'callout' | 'shape' | 'stamp' | 'highlight' | 'blur' | 'step' | 'pen'
   | 'magnify' | 'spotlight' | 'crop' | 'ocr' | 'pick' | 'measure' | 'fill' | 'eraser'
 type Shape = 'rect' | 'round' | 'ellipse' | 'line' | Poly
 type Style = {
@@ -26,7 +26,8 @@ type Snapshot = { base: HTMLCanvasElement; ops: Op[] }
 type TextEdit = { x: number; y: number; value: string; tip?: number[]; replace?: number }
 type Recent = { path: string; thumb: string }
 type MenuItem = [label: string, run: () => void, disabled?: boolean, keys?: string] | null // null = separator
-type Start = { dataUrl: string; path: string; ops?: unknown; auto?: boolean }
+type Page = { y: number; h: number } // a PDF page in the picture (image px)
+type Start = { dataUrl: string; path: string; ops?: unknown; auto?: boolean; pages?: Page[] }
 type Drag =
   | { mode: 'move'; x0: number; y0: number; start: Snapshot; moved: boolean }
   | { mode: 'resize'; handle: string; x0: number; y0: number; start: Snapshot; orig: Op; frame: Box; moved: boolean }
@@ -39,6 +40,7 @@ const I = (d: ReactNode) => (
 )
 const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'select', label: 'Select', key: 'V', icon: I(<path d="M5 3l10 6.5-4.5 1L8.5 15z" />) },
+  { id: 'pan', label: 'Pan', key: 'Space', icon: I(<path d="M7 10.5V5a1.25 1.25 0 0 1 2.5 0v4.5m0-1V3.75a1.25 1.25 0 0 1 2.5 0V9m0-4a1.25 1.25 0 0 1 2.5 0v5m0-2.5a1.25 1.25 0 0 1 2.5 0V12a5.5 5.5 0 0 1-5.5 5.5H11c-2 0-3.3-.9-4.4-2.3L3.9 11.8a1.3 1.3 0 0 1 2-1.6L7 11.5" />) },
   { id: 'arrow', label: 'Arrow', key: 'A', icon: I(<><path d="M4 16L15 5" /><path d="M8 5h7v7" /></>) },
   { id: 'text', label: 'Text', key: 'T', icon: I(<path d="M4 5V3.5h12V5M10 3.5v13M7.5 16.5h5" />) },
   { id: 'callout', label: 'Callout', key: 'C', icon: I(<path d="M3.5 4h13v8.5H9l-4 3.5v-3.5H3.5z" />) },
@@ -59,7 +61,7 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
 ]
 // rail groups: pick | draw | hide or emphasize | edit (a line between groups)
 const GROUP: Record<Tool, number> = {
-  select: 0, arrow: 1, text: 1, callout: 1, shape: 1, stamp: 1, step: 1, pen: 1, fill: 1, eraser: 1,
+  select: 0, pan: 0, arrow: 1, text: 1, callout: 1, shape: 1, stamp: 1, step: 1, pen: 1, fill: 1, eraser: 1,
   highlight: 2, blur: 2, magnify: 2, spotlight: 2, crop: 3, ocr: 3, pick: 3, measure: 3
 }
 // one line under the tool name in the panel
@@ -81,7 +83,8 @@ const TIPS: Record<Tool, string> = {
   crop: 'Drag the area to keep.',
   ocr: 'Drag around text to copy it as text. A click reads the whole image.',
   pick: 'Click a pixel to copy its colour and use it for drawing.',
-  measure: 'Drag to measure a distance in pixels. Nothing is drawn on the picture.'
+  measure: 'Drag to measure a distance in pixels. Nothing is drawn on the picture.',
+  pan: 'Drag to move around the picture. Hold Space to pan with any tool.'
 }
 // the toolbar order before 2.8.0: a saved copy of it is dropped, so the rail shows the new groups
 const OLD_ORDER = 'select,arrow,text,callout,shape,stamp,highlight,blur,step,pen,magnify,spotlight,crop,ocr'
@@ -241,10 +244,12 @@ function savedSettings() {
   if (!REDACTS.includes(style.redact)) style.redact = 'solid'
   const shape: Shape = SHAPES.find(([id]) => id === s.shape)?.[0] ?? (isPoly(String(s.shape)) ? (s.shape as Poly) : 'rect')
   const stamp = STAMPS.find((x) => x === s.stamp) ?? '✔'
-  // toolbar order the user dragged; unknown ids dropped, tools added later go at the end
+  // toolbar order the user dragged; unknown ids dropped
   const ids = TOOLS.map((t) => t.id)
   const saved = Array.isArray(s.order) && s.order.join() !== OLD_ORDER ? (s.order as unknown[]).filter((id): id is Tool => ids.includes(id as Tool)) : []
-  const order = [...new Set(saved), ...ids.filter((id) => !saved.includes(id))]
+  const order = [...new Set(saved)]
+  // a tool added later goes after the tool it follows by default (Pan after Select)
+  for (const id of ids) if (!order.includes(id)) order.splice(ids.indexOf(id) && order.indexOf(ids[ids.indexOf(id) - 1]) + 1, 0, id)
   return { style, shape, stamp, order }
 }
 
@@ -359,6 +364,12 @@ export default function Editor() {
   const drag = useRef<Drag | null>(null)
   const coalesce = useRef('') // the same edit repeated (slider, nudge) adds one undo step
   const pasteCount = useRef(0)
+  // (after the hooks scripts/e2e-forge.mjs reads by position)
+  const [pages, setPages] = useState<Page[] | null>(null) // an opened PDF's pages, for page zoom and the page counter
+  const [page, setPage] = useState(0) // the PDF page in the middle of the view
+  const [spacePan, setSpacePan] = useState(false) // Space held: pan with any tool
+  const panning = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
+  const scrollTo = useRef<number | null>(null) // image y to bring to the top once the new zoom is drawn
   const dpr = window.devicePixelRatio || 1
 
   const fitZoom = (w: number, h: number) => {
@@ -367,15 +378,22 @@ export default function Editor() {
     return Math.min((a.clientWidth - 64) / (w / dpr), (a.clientHeight - 64 - 64) / (h / dpr)) // 48 px padding + shadow room, and the 64 px pb-16 kept free for the zoom bar
   }
 
-  const load = ({ dataUrl, path, ops: saved, auto: isCapture }: Start) => {
+  // a page-wide picture is taller than the view, so leave room for the scrollbar that is about to appear
+  const fitWidth = (w: number) => (area.current ? (area.current.offsetWidth - (area.current.offsetWidth - area.current.clientWidth || 17) - 64) / (w / dpr) : 1)
+  const load = ({ dataUrl, path, ops: saved, auto: isCapture, pages: pdf }: Start) => {
     const img = new Image()
     loading.current = true
+    const doc = Array.isArray(pdf) && pdf.length ? pdf : null
     img.onload = () => {
       const c = toCanvas(img, img.naturalWidth, img.naturalHeight)
       loadedBase.current = c
       setBase(c)
-      setZoom(Math.min(1, fitZoom(img.naturalWidth, img.naturalHeight)))
+      // a PDF opens at its page width, like a PDF reader; a picture fits the window
+      setZoom(doc ? fitWidth(img.naturalWidth) : Math.min(1, fitZoom(img.naturalWidth, img.naturalHeight)))
+      scrollTo.current = 0
     }
+    setPages(doc)
+    setPage(0)
     setAuto(!!isCapture)
     setSavedAt('')
     setMeasure(null)
@@ -839,6 +857,33 @@ export default function Editor() {
 
   const setZoomClamped = (z: number) => setZoom(Math.min(8, Math.max(0.1, z)))
   const fit = () => base && setZoom(fitZoom(base.width, base.height))
+  // PDF view: the page list holds only while the picture keeps the size it was opened at (crop, resize… make it one picture)
+  const doc = pages && base && pages.at(-1)!.y + pages.at(-1)!.h === base.height ? pages : null
+  const goPage = (i: number, z = zoom) => {
+    if (!doc) return
+    const n = Math.max(0, Math.min(doc.length - 1, i))
+    scrollTo.current = doc[n].y
+    if (z === zoom) applyScroll()
+    else setZoom(z)
+    setPage(n)
+  }
+  const fitPageWidth = () => base && (doc ? goPage(page, fitWidth(base.width)) : setZoom(fitWidth(base.width)))
+  const fitPage = () => base && (doc ? goPage(page, fitZoom(base.width, doc[page].h)) : fit())
+  // keep a scroll target (a page's top) once the zoom it was set for is on screen
+  const applyScroll = () => {
+    const a = area.current, c = canvas.current
+    if (scrollTo.current === null || !a || !c) return
+    a.scrollTop = c.getBoundingClientRect().top - a.getBoundingClientRect().top + a.scrollTop + scrollTo.current * (zoom / dpr) - 8
+    scrollTo.current = null
+  }
+  useLayoutEffect(applyScroll, [zoom, base])
+  const onAreaScroll = () => {
+    const a = area.current, c = canvas.current
+    if (!doc || !a || !c) return
+    const mid = (a.getBoundingClientRect().top + a.clientHeight / 2 - c.getBoundingClientRect().top) / (zoom / dpr)
+    const i = doc.findIndex((p) => mid < p.y + p.h + 12)
+    if ((i < 0 ? doc.length - 1 : i) !== page) setPage(i < 0 ? doc.length - 1 : i)
+  }
 
   // ---------- keyboard ----------
   // letters by physical key: on a Hebrew (or other) layout e.key is that layout's letter, so Ctrl+C would arrive as Ctrl+ב
@@ -851,6 +896,8 @@ export default function Editor() {
       if (text || typing) return
       if (el.tagName === 'INPUT') el.blur()
       const k = keyOf(e)
+      if (k === ' ' && !e.ctrlKey) return void (e.preventDefault(), setSpacePan(true)) // held: pan, as in PDF readers and Photoshop
+      if (doc && !e.ctrlKey && (k === 'pagedown' || k === 'pageup')) return void (e.preventDefault(), goPage(page + (k === 'pagedown' ? 1 : -1)))
       if (e.ctrlKey) {
         if (k === 'z' && e.shiftKey) redo()
         else if (k === 'z') undo()
@@ -890,8 +937,12 @@ export default function Editor() {
       }
       e.preventDefault()
     }
+    const onKeyUp = (e: KeyboardEvent) => e.key === ' ' && setSpacePan(false)
+    const onBlur = () => setSpacePan(false) // Space let go in another window
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => (window.removeEventListener('keydown', onKey), window.removeEventListener('keyup', onKeyUp), window.removeEventListener('blur', onBlur))
   })
 
   // the wiki's button reference: the current tool's section, or the Image tab page (headings are "Arrow (A)" -> #arrow-a)
@@ -1051,6 +1102,12 @@ export default function Editor() {
 
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0 || !base) return
+    if (tool === 'pan' || spacePan) {
+      const a = area.current!
+      e.currentTarget.setPointerCapture(e.pointerId)
+      panning.current = { x: e.clientX, y: e.clientY, left: a.scrollLeft, top: a.scrollTop }
+      return
+    }
     if (text) return commitText()
     setWhole(false)
     setPicked([])
@@ -1110,6 +1167,8 @@ export default function Editor() {
   }
 
   const onMove = (e: React.PointerEvent) => {
+    const p = panning.current
+    if (p) return void area.current?.scrollTo(p.left - (e.clientX - p.x), p.top - (e.clientY - p.y))
     const d = drag.current
     if (tool === 'pick' && !d) {
       const [x, y] = pos(e)
@@ -1153,6 +1212,7 @@ export default function Editor() {
   }
 
   const onUp = () => {
+    if (panning.current) return void (panning.current = null)
     const d = drag.current
     if (d) {
       drag.current = null
@@ -1453,6 +1513,7 @@ export default function Editor() {
         <div
           ref={area}
           className="flex min-w-0 flex-1 overflow-auto bg-canvas/90 pb-16"
+          onScroll={onAreaScroll}
           onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
           onDrop={(e) => {
             const f = e.dataTransfer.files[0]
@@ -1466,7 +1527,7 @@ export default function Editor() {
             <div className="relative shadow-[0_1px_2px_rgba(16,24,40,.08),0_12px_32px_rgba(16,24,40,.12)]">
               <canvas
                 ref={canvas}
-                className={`block ${tool === 'select' ? 'cursor-default' : 'cursor-crosshair'}`}
+                className={`block ${tool === 'pan' || spacePan ? 'cursor-grab active:cursor-grabbing' : tool === 'select' ? 'cursor-default' : 'cursor-crosshair'}`}
                 // the checkerboard shows through transparent parts of the picture (Fill/Eraser Transparent, Beautify shadow)
                 style={base ? { width: base.width * k, height: base.height * k, filter: adj.b || adj.c ? adjustFilter(adj.b, adj.c) : undefined, background: 'repeating-conic-gradient(#e3e5e8 0 25%, #fff 0 50%) 0 0 / 16px 16px' } : undefined}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} onContextMenu={onContext}
@@ -1590,20 +1651,39 @@ export default function Editor() {
                 {Math.round(zoom * 100)}%
               </button>
               {zoomMenu && (
-                <div role="menu" className="absolute bottom-10 left-1/2 z-50 flex w-28 -translate-x-1/2 flex-col rounded-lg border border-line-strong bg-surface py-1 text-sm text-fg shadow-lg">
+                <div role="menu" className="absolute bottom-10 left-1/2 z-50 flex w-48 -translate-x-1/2 flex-col rounded-lg border border-line-strong bg-surface py-1 text-sm text-fg shadow-lg">
                   {ZOOMS.map((z) => (
                     <button key={z} role="menuitem" className={`px-3 py-1 text-left hover:bg-hover ${Math.abs(zoom - z) < 0.01 ? 'font-semibold text-accent-fg' : ''}`} onClick={() => (setZoom(z), setZoomMenu(false))}>
                       {z * 100}%
                     </button>
                   ))}
-                  <button role="menuitem" className="px-3 py-1 text-left hover:bg-hover" onClick={() => (fit(), setZoomMenu(false))}>Fit · Ctrl+0</button>
+                  <div className="my-1 h-px bg-line" />
+                  <button role="menuitem" className="px-3 py-1 text-left hover:bg-hover" onClick={() => (fitPageWidth(), setZoomMenu(false))}>Fit width</button>
+                  {doc && <button role="menuitem" className="px-3 py-1 text-left hover:bg-hover" onClick={() => (fitPage(), setZoomMenu(false))}>Fit page</button>}
+                  <button role="menuitem" className="px-3 py-1 text-left hover:bg-hover" onClick={() => (setZoom(1), setZoomMenu(false))}>Actual size · Ctrl+1</button>
+                  <button role="menuitem" className="px-3 py-1 text-left hover:bg-hover" onClick={() => (fit(), setZoomMenu(false))}>{doc ? 'Whole document' : 'Fit'} · Ctrl+0</button>
                 </div>
               )}
             </div>
             <button aria-label="Zoom in" title="Zoom in · Ctrl+=" className="grid h-8 w-8 place-items-center rounded-lg hover:bg-hover" onClick={() => setZoomClamped(zoom * 1.25)}>
               {I(<path d="M5 10h10M10 5v10" />)}
             </button>
-            <button title="Fit to window · Ctrl+0" className="h-8 rounded-lg px-2.5 hover:bg-hover" onClick={fit}>Fit</button>
+            {doc ? (
+              // a PDF: page by page, and Fit means its page width (the whole document would be a thin strip)
+              <>
+                <button title="Fit the page width" className="h-8 rounded-lg px-2.5 hover:bg-hover" onClick={fitPageWidth}>Fit width</button>
+                <span className="mx-1 h-4 w-px bg-line" />
+                <button aria-label="Previous page" title="Previous page · Page Up" className="grid h-8 w-7 place-items-center rounded-lg hover:bg-hover disabled:opacity-40" disabled={page === 0} onClick={() => goPage(page - 1)}>
+                  {I(<path d="M12 5l-5 5 5 5" />)}
+                </button>
+                <span className="px-1 whitespace-nowrap tabular-nums" aria-live="polite">Page {page + 1} of {doc.length}</span>
+                <button aria-label="Next page" title="Next page · Page Down" className="grid h-8 w-7 place-items-center rounded-lg hover:bg-hover disabled:opacity-40" disabled={page === doc.length - 1} onClick={() => goPage(page + 1)}>
+                  {I(<path d="M8 5l5 5-5 5" />)}
+                </button>
+              </>
+            ) : (
+              <button title="Fit to window · Ctrl+0" className="h-8 rounded-lg px-2.5 hover:bg-hover" onClick={fit}>Fit</button>
+            )}
             <button aria-label="Gridlines" aria-pressed={grid} title={`${grid ? 'Hide' : 'Show'} gridlines · Ctrl+G`} onClick={() => setGrid(!grid)}
               className={`grid h-8 w-8 place-items-center rounded-lg ${grid ? 'bg-accent-soft text-accent' : 'hover:bg-hover'}`}>
               {I(<path d="M3 7h14M3 13h14M7 3v14M13 3v14" />)}

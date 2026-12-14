@@ -686,7 +686,10 @@ await step('toolbar order and tool tiles', async () => {
   const a = await btn('Text'), t = await btn('Select')
   await mouse('mouseMoved', a[0], a[1]); await mouse('mousePressed', a[0], a[1])
   // the rail is vertical: drop on the top half of Select
-  for (let i = 1; i <= 12; i++) { await mouse('mouseMoved', a[0], a[1] + (t[1] - t[2] / 4 - a[1]) * i / 12); await sleep(30) }
+  // small steps: a scripted HTML drag that jumps more than about 10 px a move is dropped by Chromium
+  const n = Math.ceil(Math.abs(t[1] - t[2] / 4 - a[1]) / 6)
+  for (let i = 1; i <= n; i++) { await mouse('mouseMoved', a[0], a[1] + (t[1] - t[2] / 4 - a[1]) * i / n); await sleep(30) }
+  await mouse('mouseMoved', t[0], t[1] - t[2] / 4); await sleep(150) // rest on the target, so its dragover is seen before the drop
   await mouse('mouseReleased', t[0], t[1] - t[2] / 4); await sleep(400)
   check('dragging Text above Select reorders the tool rail', (await names())[0] === 'Text', await names())
   await sleep(1200)

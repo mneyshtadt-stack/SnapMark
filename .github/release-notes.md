@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.9:**
+**New in 2.15.10:**
+- **Read PDFs comfortably.** A PDF opens at its page width, with **Page 2 of 4** and previous/next buttons in the zoom bar (Page Up and Page Down work too). **Fit width** takes the place of Fit, and the zoom menu adds **Fit width**, **Fit page**, **Actual size** and **Whole document**.
+- **Pan tool.** The hand after Select drags the view around. Hold **Space** to pan with any tool, as in PDF readers.
+
+**2.15.9:**
 - **Updates restart SnapMark cleanly.** After a quick update, the widget and the Settings window could come back blank until SnapMark was restarted. The update now waits until the old SnapMark has fully closed and starts the new one the same way as a double-click. (The update that installs 2.15.9 still uses the old restart; if the windows are blank after it, quit SnapMark from the tray and start it again.)
 - **Find a feature knows PDFs:** type *pdf* in SnapForge's search field.
 

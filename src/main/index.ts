@@ -844,7 +844,7 @@ function openEditor(image: NativeImage, file: string, ops?: unknown, layout?: Pd
   const wa = d.workArea
   const { width, height } = image.getSize()
   const edits = file && !ops ? readEdits(file) : null
-  const data = { dataUrl: edits?.image ?? image.toDataURL(), path: file, ops: edits?.ops ?? ops, auto: !!file && isCapture(file) }
+  const data = { dataUrl: edits?.image ?? image.toDataURL(), path: file, ops: edits?.ops ?? ops, auto: !!file && isCapture(file), pages: layout?.pages }
   const reuse = lastEditor && !lastEditor.isDestroyed() && lastEditor.isVisible() && !dirty.get(lastEditor.webContents.id) ? lastEditor : null
   const win = reuse ?? (editorSpare && !editorSpare.isDestroyed() ? editorSpare : makeEditor())
   if (win === editorSpare) editorSpare = null
