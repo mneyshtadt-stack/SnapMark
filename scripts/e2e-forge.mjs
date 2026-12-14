@@ -801,6 +801,7 @@ await step('paint features', async () => {
 await step('recent', async () => {
   const n = await ev(`document.querySelectorAll('img').length`)
   check('recent strip shows captures', n > 0, n)
+  check('recent: each capture has a delete X', (await ev(`document.querySelectorAll('[aria-label^="Delete "]').length`)) === n)
   await press('Recent captures')
   check('recent: Hide recent hides the strip', (await ev(`document.querySelectorAll('img').length`)) === 0)
   await press('Recent captures')

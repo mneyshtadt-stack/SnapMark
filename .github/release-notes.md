@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.10:**
+**New in 2.15.11:**
+- **Delete captures from the recent strip with one click.** Hover a thumbnail at the bottom of SnapForge and click the **X** in its corner. SnapForge asks first, then moves the capture to the Recycle Bin, so you can restore it. With several thumbnails Ctrl+clicked, the X deletes them all.
+
+**2.15.10:**
 - **Read PDFs comfortably.** A PDF opens at its page width, with **Page 2 of 4** and previous/next buttons in the zoom bar (Page Up and Page Down work too). **Fit width** takes the place of Fit, and the zoom menu adds **Fit width**, **Fit page**, **Actual size** and **Whole document**.
 - **Pan tool.** The hand after Select drags the view around. Hold **Space** to pan with any tool, as in PDF readers.
 

@@ -2275,20 +2275,27 @@ export default function Editor() {
         >
           {recent.length === 0 && <span className="text-xs text-fg-2">Your captures will show here.</span>}
           {recent.map((r) => (
+            <div key={r.path} className="group relative shrink-0">
             <button
-              key={r.path}
               title={basename(r.path)}
               data-path={r.path}
               // stays focused for Del / Ctrl keys until the picture is clicked; Ctrl+click adds to the selection, as in Windows
               onClick={(e) => (e.ctrlKey ? setPicked(picked.includes(r.path) ? picked.filter((x) => x !== r.path) : [...picked, r.path]) : (setPicked([r.path]), openRecent(r.path)))}
               onContextMenu={(e) => onRecentContext(e, r)}
-              className="flex shrink-0 flex-col items-start gap-1"
+              className="flex flex-col items-start gap-1"
             >
               <span className={`block h-[64px] overflow-hidden rounded-lg border-2 ${picked.length > 1 && picked.includes(r.path) ? 'border-accent opacity-80 ring-2 ring-accent/40' : r.path === path ? 'border-accent' : 'border-transparent hover:border-line-strong'}`}>
                 <img src={r.thumb} alt="" className="h-full w-auto" />
               </span>
               <span className={`text-xs ${r.path === path ? 'font-semibold text-accent' : 'text-fg-2'}`}>{captureLabel(r.path)}</span>
             </button>
+            {/* a sibling, not inside the thumbnail button: buttons can't nest */}
+            <button aria-label={`Delete ${basename(r.path)}`} title="Delete (moves it to the Recycle Bin)" tabIndex={-1}
+              onClick={() => deleteCaptures(pickedOr(r))}
+              className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full border border-line bg-surface text-fg-2 opacity-0 shadow-sm hover:bg-danger hover:text-white focus-visible:opacity-100 group-hover:opacity-100">
+              <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+            </button>
+            </div>
           ))}
         </div>
       )}
