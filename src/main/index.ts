@@ -1847,7 +1847,8 @@ else {
     forgeTray.on('click', openForge)
     forgeTray.on('right-click', openForge)
     createWidget()
-    startHelper()
+    // a test copy with SNAPMARK_NO_HOTKEYS=1 leaves PrintScreen to the installed SnapMark (the helper restarts when killed)
+    if (!process.env.SNAPMARK_NO_HOTKEYS) startHelper()
     // monitor unplugged, resolution or scaling changed: pull the widget back on screen
     for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const)
       screen.on(ev as 'display-added', () => setTimeout(() => (placeWidget(), resetOverlays()), 500))

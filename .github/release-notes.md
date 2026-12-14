@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.12:**
+**New in 2.15.13:**
+- **SnapForge no longer shakes in short windows.** Since 2.15.10, a SnapForge window of a certain height could shake non-stop: the tool rail switched between two and three columns of tools on every frame, the picture stayed blank and "Saving…" never finished. The rail now settles on one layout at every window size.
+
+**2.15.12:**
 - **A calmer start when you sign in.** With Start with Windows on, SnapMark now waits 30 seconds after you sign in, so Windows has finished setting up the desktop. Starting too early could give the widget a black button on the taskbar and leave SnapForge showing a blank picture.
 - **The widget stays off the taskbar.** If Windows adds a taskbar button for the widget anyway, SnapMark removes it.
 

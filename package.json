@@ -1,7 +1,7 @@
 {
   "name": "snapmark",
   "productName": "SnapMark",
-  "version": "2.15.12",
+  "version": "2.15.13",
   "description": "Screen capture and annotation tool for Windows",
   "main": "bundle/main/index.js",
   "license": "MIT",

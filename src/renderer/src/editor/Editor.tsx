@@ -416,7 +416,8 @@ export default function Editor() {
     window.snap.onEditorOpen((d) => (load(d), refreshRecent()))
     refreshRecent()
     // the rail also shrinks when the recent strip opens, so watch the rail itself, not the window
-    const ro = new ResizeObserver(() => rail.current && setRailH(rail.current.clientHeight))
+    // offsetHeight, not clientHeight: a scrollbar must not change it, or columns and scrollbar flip every frame (the rail shook)
+    const ro = new ResizeObserver(() => rail.current && setRailH(rail.current.offsetHeight))
     if (rail.current) ro.observe(rail.current)
     window.addEventListener('focus', refreshRecent)
     return () => (window.removeEventListener('focus', refreshRecent), ro.disconnect())
@@ -1366,7 +1367,8 @@ export default function Editor() {
   // tool rail: labels when they fit, else icons, else icons in columns (a small window), so no tool hides behind a scroll
   const seps = order.filter((id, i) => i > 0 && GROUP[order[i - 1]] !== GROUP[id]).length
   const railMode = order.length * 50 + seps * 9 + 16 <= railH ? 'labels' : order.length * 42 + seps * 9 + 16 <= railH ? 'icons' : 'columns'
-  const cols = Math.max(2, Math.ceil((order.length * 42) / Math.max(1, railH - 16)))
+  // as many 40 px rows (2 px gaps) as fit in the rail's height, then just enough columns for every tool
+  const cols = Math.max(2, Math.ceil(order.length / Math.max(1, Math.floor((railH - 16 + 2) / 42))))
   const rows = railMode === 'columns' ? Math.max(4, Math.ceil(order.length / cols)) : 0
 
   return (
