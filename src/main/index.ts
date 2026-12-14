@@ -75,7 +75,7 @@ function loginTaskXml() {
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>Starts SnapMark when you sign in (Settings, Start with Windows).</Description></RegistrationInfo>
-  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${user}</UserId></LogonTrigger></Triggers>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${user}</UserId><Delay>PT30S</Delay></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>${user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
@@ -100,8 +100,17 @@ function writeLoginTask(on: boolean) {
   }
   app.setLoginItemSettings({ openAtLogin: false, ...LOGIN_ITEM }) // the old Run value never comes back
 }
+// Started right at sign-in (2026-12-14: 26 s after boot), the widget got a taskbar button and SnapForge drew blank, so the
+// task waits 30 s (<Delay>). A task made before 2.15.12 has no delay: rewrite it once.
+const oldLoginTask = () => {
+  try {
+    return !execFileSync('schtasks', ['/query', '/tn', LOGIN_TASK, '/xml'], { windowsHide: true }).toString().includes('<Delay>')
+  } catch {
+    return false // no task: start at sign-in is off
+  }
+}
 // once: an install that starts from the Run key (the installer writes it, older versions used it) moves to the task
-const moveLoginToTask = () => app.isPackaged && !TEST_PROFILE && hasRunValue() && writeLoginTask(true)
+const moveLoginToTask = () => app.isPackaged && !TEST_PROFILE && (hasRunValue() || oldLoginTask()) && writeLoginTask(true)
 // reg.exe takes ~80 ms, too slow for every tray right-click: look it up once, then track our own changes
 let loginOn: boolean | undefined
 // a test copy on a scratch profile (dev or packaged) must not change the real sign-in entry, which it shares with the installed app
@@ -1033,6 +1042,9 @@ function createWidget() {
   w.once('ready-to-show', () => config.widget.visible && w.showInactive())
   // backstop: after an update the widget once stayed hidden (no ready-to-show); it must never start invisible
   setTimeout(() => !w.isDestroyed() && w === widget && config.widget.visible && !w.isVisible() && w.showInactive(), 4000)
+  // skipTaskbar is asked of the taskbar once; one not ready yet (just after sign-in) shows a button anyway: ask again once shown
+  w.on('show', () => w.setSkipTaskbar(true))
+  setTimeout(() => !w.isDestroyed() && w.setSkipTaskbar(true), 15000)
   load(w, 'widget', { style, order: config.widget.order.join(','), keys: widgetKeys().map(([k, v]) => `${k}=${v}`).join(',') })
 }
 ipcMain.on('widget-order', (_e, order: unknown) => {

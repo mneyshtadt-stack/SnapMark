@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.11:**
+**New in 2.15.12:**
+- **A calmer start when you sign in.** With Start with Windows on, SnapMark now waits 30 seconds after you sign in, so Windows has finished setting up the desktop. Starting too early could give the widget a black button on the taskbar and leave SnapForge showing a blank picture.
+- **The widget stays off the taskbar.** If Windows adds a taskbar button for the widget anyway, SnapMark removes it.
+
+**2.15.11:**
 - **Delete captures from the recent strip with one click.** Hover a thumbnail at the bottom of SnapForge and click the **X** in its corner. SnapForge asks first, then moves the capture to the Recycle Bin, so you can restore it. With several thumbnails Ctrl+clicked, the X deletes them all.
 
 **2.15.10:**
