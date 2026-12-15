@@ -13,7 +13,7 @@ import {
 } from '../shared/keys'
 import { Stitcher, type Frame } from '../shared/stitch'
 import { jpegPdf, pagesFor, parseLayout, type PdfLayout } from '../shared/pdf'
-import FORGE_ICON from '../../build/forge.ico?asset' // inside app.asar, so quick updates bring it too
+import FORGE_ICON from '../../build/forge.ico?asset' // SnapForge shortcut icon; inside app.asar, so quick updates bring it too
 
 const REPO = 'https://github.com/mneyshtadt-stack/SnapMark'
 const RELEASES = `${REPO}/releases`
@@ -145,7 +145,6 @@ if (fs.existsSync(INSTALL_LIBRARY)) {
 if (config.library) LIBRARY = config.library
 
 let tray: Tray | null = null
-let forgeTray: Tray | null = null // SnapForge's own tray icon
 let widget: BrowserWindow | null = null
 let settings: BrowserWindow | null = null
 let quitting = false
@@ -1335,7 +1334,7 @@ function recentCaptures(n: number) {
     .map((x) => x.file)
 }
 
-/** Open SnapForge (tray menu, SnapForge's tray icon and shortcuts): the last capture, or a blank white canvas to paste into (Ctrl+V). */
+/** Open SnapForge (tray menu and SnapForge shortcuts): the last capture, or a blank white canvas to paste into (Ctrl+V). */
 function openForge() {
   const [last] = recentCaptures(1)
   if (last) openInEditor(last)
@@ -1842,10 +1841,6 @@ else {
     tray.setToolTip('SnapMark')
     tray.on('click', () => capture('edit'))
     tray.on('right-click', openTrayMenu)
-    forgeTray = new Tray(FORGE_ICON)
-    forgeTray.setToolTip('SnapForge')
-    forgeTray.on('click', openForge)
-    forgeTray.on('right-click', openForge)
     createWidget()
     // a test copy with SNAPMARK_NO_HOTKEYS=1 leaves PrintScreen to the installed SnapMark (the helper restarts when killed)
     if (!process.env.SNAPMARK_NO_HOTKEYS) startHelper()

@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.13:**
+**New in 2.15.14:**
+- **One SnapMark icon in the tray.** The separate SnapForge tray icon is gone. Open SnapForge from the tray menu (Open SnapForge), the widget, or its Start menu and desktop shortcuts.
+
+**2.15.13:**
 - **SnapForge no longer shakes in short windows.** Since 2.15.10, a SnapForge window of a certain height could shake non-stop: the tool rail switched between two and three columns of tools on every frame, the picture stayed blank and "Saving…" never finished. The rail now settles on one layout at every window size.
 
 **2.15.12:**
