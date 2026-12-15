@@ -784,6 +784,9 @@ ipcMain.handle('set-wallpaper', async (_e, dataUrl: string) => {
 
 // SnapForge windows: the file each one edits (it may write only there, or to a path picked in Save as) and unsaved state
 const editorFile = new Map<number, string>()
+// the folder a SnapForge window's recent strip lists: the folder of a picture opened from outside the captures folder
+// (Explorer's Open with, File › Open, a dropped file); none = the captures folder, as after a capture
+const stripDir = new Map<number, string>()
 const dirty = new Map<number, boolean>()
 const autoSaving = new Set<number>() // editors of a capture: their edits save themselves
 const editors = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && editorFile.has(w.webContents.id))
@@ -803,6 +806,7 @@ function makeEditor() {
     allowedSavePath.delete(id)
     pdfLayout.delete(id)
     editorFile.delete(id)
+    stripDir.delete(id)
     dirty.delete(id)
     autoSaving.delete(id)
     if (lastEditor === win) lastEditor = null
@@ -858,6 +862,9 @@ function openEditor(image: NativeImage, file: string, ops?: unknown, layout?: Pd
   if (win === editorSpare) editorSpare = null
   const id = win.webContents.id
   editorFile.set(id, file)
+  const dir = file && dirname(resolve(file))
+  if (dir && !isCapture(file) && dir.toLowerCase() !== join(app.getPath('temp'), 'SnapMark').toLowerCase()) stripDir.set(id, dir)
+  else stripDir.delete(id)
   allowedSavePath.delete(id)
   if (layout) pdfLayout.set(id, layout)
   else pdfLayout.delete(id)
@@ -1324,11 +1331,24 @@ function grabText(dataUrl: string, words = false): Promise<string> {
 }
 
 /** Library images, newest first. */
-function recentCaptures(n: number) {
-  if (!fs.existsSync(LIBRARY)) return []
-  return fs.readdirSync(LIBRARY)
-    .filter((f) => /\.(png|jpe?g)$/i.test(f))
-    .map((f) => ({ file: join(LIBRARY, f), t: fs.statSync(join(LIBRARY, f)).mtimeMs }))
+const recentCaptures = (n: number) => newestFiles(LIBRARY, /\.(png|jpe?g)$/i, n)
+/** Files of a folder whose names match, newest first (sub-folders and unreadable files skipped). */
+function newestFiles(dir: string, types: RegExp, n: number) {
+  let names: fs.Dirent[]
+  try {
+    names = fs.readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  return names
+    .filter((d) => d.isFile() && types.test(d.name))
+    .flatMap((d) => {
+      try {
+        return [{ file: join(dir, d.name), t: fs.statSync(join(dir, d.name)).mtimeMs }]
+      } catch {
+        return []
+      }
+    })
     .sort((a, b) => b.t - a.t)
     .slice(0, n)
     .map((x) => x.file)
@@ -1550,15 +1570,23 @@ ipcMain.handle('write-image', (e, path: string, dataUrl: string) => {
   } else fs.writeFileSync(path, Buffer.from(m[2], 'base64'))
   editorFile.set(e.sender.id, path)
 })
-// SnapForge's recent-captures strip
-ipcMain.handle('recent', () =>
-  recentCaptures(15).map((file) => ({ path: file, thumb: nativeImage.createFromPath(file).resize({ height: 72, quality: 'good' }).toDataURL() }))
-)
+// SnapForge's recent strip: the newest captures, or the newest PNG/JPG pictures of the folder its picture came from
+const STRIP_TYPES = /\.(png|jpe?g)$/i
+ipcMain.handle('recent', (e) => {
+  const dir = stripDir.get(e.sender.id)
+  const files = dir ? newestFiles(dir, STRIP_TYPES, 15) : recentCaptures(15)
+  return { folder: dir ? folderLabel(dir) : '', files: files.map((path) => ({ path, thumb: nativeImage.createFromPath(path).resize({ height: 72, quality: 'good' }).toDataURL() })) }
+})
 // only files from the captures folder (the renderer is not trusted with arbitrary paths)
 const isCapture = (file: unknown): file is string => typeof file === 'string' && dirname(resolve(file)) === resolve(LIBRARY) && /\.(png|jpe?g)$/i.test(file)
+// a capture, or a PNG/JPG in the folder this window's strip lists
+const inStrip = (id: number, file: unknown): file is string => {
+  const dir = stripDir.get(id)
+  return isCapture(file) || (!!dir && typeof file === 'string' && STRIP_TYPES.test(file) && dirname(resolve(file)).toLowerCase() === dir.toLowerCase())
+}
 // recent strip right-click menu
-ipcMain.handle('capture-action', async (_e, file: unknown, action: unknown) => {
-  if (!isCapture(file) || !fs.existsSync(file)) throw new Error('Not a capture')
+ipcMain.handle('capture-action', async (e, file: unknown, action: unknown) => {
+  if (!inStrip(e.sender.id, file) || !fs.existsSync(file)) throw new Error('Not in the recent strip')
   if (action === 'folder') shell.showItemInFolder(file)
   else if (action === 'copy') return copyPng(nativeImage.createFromPath(file).toPNG())
   else if (action === 'window') openInEditor(file)
@@ -1575,11 +1603,11 @@ ipcMain.handle('capture-action', async (_e, file: unknown, action: unknown) => {
   }
 })
 ipcMain.handle('open-recent', (e, file: string) => {
-  if (!isCapture(file)) throw new Error('Not a capture')
+  if (!inStrip(e.sender.id, file)) throw new Error('Not in the recent strip')
   const image = nativeImage.createFromPath(file)
   if (image.isEmpty()) throw new Error('Unreadable image')
-  const edits = readEdits(file)
-  const data = { dataUrl: edits?.image ?? image.toDataURL(), path: file, ops: edits?.ops, auto: true }
+  const edits = isCapture(file) ? readEdits(file) : null
+  const data = { dataUrl: edits?.image ?? image.toDataURL(), path: file, ops: edits?.ops, auto: isCapture(file) }
   startData.set(e.sender.id, data)
   editorFile.set(e.sender.id, file)
   allowedSavePath.delete(e.sender.id)

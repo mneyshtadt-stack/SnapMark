@@ -85,6 +85,7 @@ Recent strip keys (2.15.8): Left/Right, Home and End step through the recent cap
 Recent strip delete button (2.15.11): an X on a thumbnail's corner (shown on hover) moves that capture, or the Ctrl+click selection, to the Recycle Bin after a confirm.
 Start with Windows (2.15.12): the sign-in task waits 30 s, and the widget removes any taskbar button Windows gives it.
 Tool rail (2.15.13): in a short window the rail's columns no longer flip every frame (SnapForge shook).
+Recent strip folder (2.15.15): a picture opened from outside the captures folder (Open with, File › Open, a dropped file) makes the strip list that folder's 15 newest PNG/JPG pictures, with the folder name at its left; a capture switches it back to the captures folder.
 Tray (2.15.14): only the SnapMark tray icon; SnapForge's separate tray icon is gone (the tray menu's Open SnapForge does the same).
 Find a feature (2.15.5): a search field at the top of SnapForge (Ctrl+F): type what you want to do (background, text, blur…) and pick a result to jump to the tool or button, which flashes. The website has the same search for every feature: https://mneyshtadt-stack.github.io/SnapMark/find.html
 Help (2.15.4): the ? button at the right of the top bar, or F1, opens the SnapMark wiki's button reference at the current tool (or the Image tab page).

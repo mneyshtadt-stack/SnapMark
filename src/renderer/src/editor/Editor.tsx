@@ -325,6 +325,7 @@ export default function Editor() {
   const [text, setText] = useState<TextEdit | null>(null)
   const [zoom, setZoom] = useState(1)
   const [recent, setRecent] = useState<Recent[]>([])
+  const [stripFolder, setStripFolder] = useState('') // '' = the captures folder
   const [showRecent, setShowRecent] = useState(true)
   const [note, setNote] = useState<{ text: string; undo?: boolean; error?: boolean } | null>(null)
   const [rev, setRev] = useState(0) // bumps on every change of the picture or its objects
@@ -410,7 +411,7 @@ export default function Editor() {
     setAdj({ b: 0, c: 0 })
   }
 
-  const refreshRecent = () => window.snap.recent().then(setRecent)
+  const refreshRecent = () => window.snap.recent().then((r) => (setRecent(r.files), setStripFolder(r.folder)))
   useEffect(() => {
     window.snap.init().then((d?: Start) => d && load(d)) // a pre-loaded spare window gets its picture later, by onEditorOpen
     window.snap.onEditorOpen((d) => (load(d), refreshRecent()))
@@ -701,7 +702,7 @@ export default function Editor() {
     if (p === path) return
     if (dirty) {
       if (auto) { if (!keepFile() && !(await save())) return } // a capture keeps its edits; a failed save keeps it open
-      else if (!(await ask('Open another capture?', 'Your changes to this picture aren’t saved.', 'Discard changes'))) return
+      else if (!(await ask('Open another picture?', 'Your changes to this picture aren’t saved.', 'Discard changes'))) return
     }
     load(await window.snap.openRecent(p))
   }
@@ -1013,11 +1014,12 @@ export default function Editor() {
     setMenu({ x: e.clientX, y: e.clientY, recent: r })
   }
   // recent captures: the same actions from the menu and from the keyboard (on a focused thumbnail)
+  const items = stripFolder ? 'files' : 'captures'
   const copyCapture = (r: Recent) => window.snap.captureAction(r.path, 'copy').then(() => flash('Image copied'))
   const deleteCaptures = async (paths: string[]) => {
     if (!paths.length) return
     const many = paths.length > 1
-    if (!(await ask(many ? `Move ${paths.length} captures to the Recycle Bin?` : `Move ${basename(paths[0])} to the Recycle Bin?`, 'You can restore them from the Recycle Bin.', 'Move to Recycle Bin'))) return
+    if (!(await ask(many ? `Move ${paths.length} ${items} to the Recycle Bin?` : `Move ${basename(paths[0])} to the Recycle Bin?`, 'You can restore them from the Recycle Bin.', 'Move to Recycle Bin'))) return
     for (const p of paths) await window.snap.captureAction(p, 'delete')
     setPicked([])
     flash('Moved to the Recycle Bin')
@@ -1028,7 +1030,7 @@ export default function Editor() {
   const onStripKey = (e: React.KeyboardEvent) => {
     const k = keyOf(e)
     const cur = recent.find((x) => x.path === (document.activeElement as HTMLElement | null)?.dataset.path)
-    if (e.ctrlKey && k === 'a') (setPicked(recent.map((x) => x.path)), flash(`${recent.length} captures selected – Del moves them to the Recycle Bin`))
+    if (e.ctrlKey && k === 'a') (setPicked(recent.map((x) => x.path)), flash(`${recent.length} ${items} selected – Del moves them to the Recycle Bin`))
     else if (k === 'delete') deleteCaptures(picked.length ? picked : cur ? [cur.path] : [])
     else if (k === 'escape') setPicked([])
     else if (cur && e.ctrlKey && k === 'c') copyCapture(cur)
@@ -1067,7 +1069,7 @@ export default function Editor() {
           ['Open in new window', () => window.snap.captureAction(menu.recent!.path, 'window'), false, 'Ctrl+O'], null,
           ['Copy image', () => copyCapture(menu.recent!), false, 'Ctrl+C'],
           ['Show in folder', () => window.snap.captureAction(menu.recent!.path, 'folder'), false, 'Ctrl+E'], null,
-          [pickedOr(menu.recent).length > 1 ? `Delete ${pickedOr(menu.recent).length} captures` : 'Delete', () => deleteCaptures(pickedOr(menu.recent!)), false, 'Del']
+          [pickedOr(menu.recent).length > 1 ? `Delete ${pickedOr(menu.recent).length} ${items}` : 'Delete', () => deleteCaptures(pickedOr(menu.recent!)), false, 'Del']
         ]
       : menu.obj
         ? [
@@ -2275,7 +2277,10 @@ export default function Editor() {
           onPointerDown={(e) => e.target === e.currentTarget && e.currentTarget.focus()}
           className="flex h-[104px] shrink-0 items-center gap-3 overflow-x-auto border-t border-line bg-surface px-4 outline-none"
         >
-          {recent.length === 0 && <span className="text-xs text-fg-2">Your captures will show here.</span>}
+          {stripFolder && (
+            <span className="max-w-28 shrink-0 truncate text-xs font-semibold text-fg-2" title={`Pictures in ${stripFolder}`}>{stripFolder.split('\\').pop()}</span>
+          )}
+          {recent.length === 0 && <span className="text-xs text-fg-2">{stripFolder ? 'No PNG or JPG pictures here.' : 'Your captures will show here.'}</span>}
           {recent.map((r) => (
             <div key={r.path} className="group relative shrink-0">
             <button
@@ -2289,7 +2294,7 @@ export default function Editor() {
               <span className={`block h-[64px] overflow-hidden rounded-lg border-2 ${picked.length > 1 && picked.includes(r.path) ? 'border-accent opacity-80 ring-2 ring-accent/40' : r.path === path ? 'border-accent' : 'border-transparent hover:border-line-strong'}`}>
                 <img src={r.thumb} alt="" className="h-full w-auto" />
               </span>
-              <span className={`text-xs ${r.path === path ? 'font-semibold text-accent' : 'text-fg-2'}`}>{captureLabel(r.path)}</span>
+              <span className={`max-w-28 truncate text-xs ${r.path === path ? 'font-semibold text-accent' : 'text-fg-2'}`}>{captureLabel(r.path)}</span>
             </button>
             {/* a sibling, not inside the thumbnail button: buttons can't nest */}
             <button aria-label={`Delete ${basename(r.path)}`} title="Delete (moves it to the Recycle Bin)" tabIndex={-1}

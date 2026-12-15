@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.14:**
+**New in 2.15.15:**
+- **The recent strip follows your folder.** Open a picture from anywhere else, for example with Explorer's Open with › SnapForge in Downloads, and the strip at the bottom of SnapForge shows the newest PNG and JPG pictures of that folder, with the folder's name at the left. Click one to open it. Captures still show your captures folder.
+
+**2.15.14:**
 - **One SnapMark icon in the tray.** The separate SnapForge tray icon is gone. Open SnapForge from the tray menu (Open SnapForge), the widget, or its Start menu and desktop shortcuts.
 
 **2.15.13:**
