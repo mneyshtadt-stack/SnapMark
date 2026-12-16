@@ -850,7 +850,7 @@ const prepareEditor = () => {
 }
 
 /** Opens a picture in SnapForge: in the last SnapForge window when it has nothing unsaved, else in a new one. */
-function openEditor(image: NativeImage, file: string, ops?: unknown, layout?: PdfLayout) {
+function openEditor(image: NativeImage, file: string, ops?: unknown, layout?: PdfLayout, view = false) {
   // already open in a window: show that one, so two windows never save over each other
   const open = file && BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible() && editorFile.get(w.webContents.id)?.toLowerCase() === file.toLowerCase())
   if (open) {
@@ -863,7 +863,7 @@ function openEditor(image: NativeImage, file: string, ops?: unknown, layout?: Pd
   const wa = d.workArea
   const { width, height } = image.getSize()
   const edits = file && !ops ? readEdits(file) : null
-  const data = { dataUrl: edits?.image ?? image.toDataURL(), path: file, ops: edits?.ops ?? ops, auto: !!file && isCapture(file), pages: layout?.pages }
+  const data = { dataUrl: edits?.image ?? image.toDataURL(), path: file, ops: edits?.ops ?? ops, auto: !!file && isCapture(file), pages: layout?.pages, view }
   const reuse = lastEditor && !lastEditor.isDestroyed() && lastEditor.isVisible() && !dirty.get(lastEditor.webContents.id) ? lastEditor : null
   const win = reuse ?? (editorSpare && !editorSpare.isDestroyed() ? editorSpare : makeEditor())
   if (win === editorSpare) editorSpare = null
@@ -1179,8 +1179,9 @@ function openTrayMenu() {
   else m.once('ready-to-show', show)
 }
 
-/** Opens an image file in the editor; the editor's Save as starts from that file's name. */
-async function openInEditor(file: string) {
+/** Opens an image file in the editor; the editor's Save as starts from that file's name. view: a picture opens in view mode
+ *  (Explorer's Open with); a PDF or project always opens for editing. */
+async function openInEditor(file: string, view = false) {
   if (/\.snapforge$/i.test(file)) {
     const project = readProject(file)
     if (!project) return notify(`SnapMark can't open ${basename(file)}: not a SnapForge project.`)
@@ -1195,7 +1196,7 @@ async function openInEditor(file: string) {
   let image = nativeImage.createFromPath(file)
   if (image.isEmpty()) image = nativeImage.createFromBuffer((await decodeWithWindows(file)) ?? Buffer.alloc(0))
   if (image.isEmpty()) return notify(`SnapMark can't open ${basename(file)}.`)
-  openEditor(image, file)
+  openEditor(image, file, undefined, undefined, view)
 }
 // A PDF as one picture of its pages under each other, drawn by Windows' own PDF renderer (Windows.Data.Pdf). It prints
 // a line "y height widthPt heightPt" for each page it drew and "of N" for the page count.
@@ -1390,7 +1391,7 @@ const PICTURE_TYPES = ['.png', '.jpg', '.jpeg', '.jpe', '.jfif', '.bmp', '.dib',
 const OPEN_WITH_TYPES = [...PICTURE_TYPES, '.pdf', '.snapforge']
 function registerOpenWith() {
   if (!app.isPackaged || TEST_PROFILE) return
-  const command = `"${process.execPath}" --edit "%1"`
+  const command = `"${process.execPath}" --view "%1"` // a picture opened from Explorer starts in view mode
   try {
     // up to date when it opens this SnapMark.exe and lists the same types (a later version may add some)
     const now = execFileSync('reg', ['query', OPEN_WITH, '/s'], { encoding: 'utf8', windowsHide: true })
@@ -1848,15 +1849,16 @@ ipcMain.on('widget', (_e, action: string) => {
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  // SnapMark.exe --edit <image> opens the image in SnapForge (also when SnapMark is already running)
-  // Chromium moves its own switches between --edit and the file name, so look for the first real file after it
-  const editArg = (argv: string[], cwd = process.cwd()) =>
-    argv.includes('--edit')
-      ? argv.slice(argv.indexOf('--edit') + 1).map((a) => resolve(cwd, a)).find((a) => !basename(a).startsWith('-') && fs.statSync(a, { throwIfNoEntry: false })?.isFile())
-      : undefined
+  // SnapMark.exe --edit <image> opens the image in SnapForge (also when SnapMark is already running); --view <image>
+  // opens a picture in view mode (Explorer's Open with). Chromium moves its own switches between the switch and the
+  // file name, so look for the first real file after it.
+  const editArg = (argv: string[], cwd = process.cwd()) => {
+    const i = argv.findIndex((a) => a === '--edit' || a === '--view')
+    return i < 0 ? undefined : argv.slice(i + 1).map((a) => resolve(cwd, a)).find((a) => !basename(a).startsWith('-') && fs.statSync(a, { throwIfNoEntry: false })?.isFile())
+  }
   app.on('second-instance', (_e, argv, cwd) => {
     const file = editArg(argv, cwd)
-    if (file) openInEditor(file)
+    if (file) openInEditor(file, argv.includes('--view'))
     else if (argv.includes('--forge')) openForge() // the SnapForge shortcuts
     else setWidgetVisible(true)
   })
@@ -1890,7 +1892,7 @@ else {
     setTimeout(prepareSettings, 4000)
     if (app.isPackaged) (cleanUpdateFiles(), setTimeout(offerUpdate, 10000), TEST_PROFILE || setTimeout(syncInstalledVersion, 6000))
     const file = editArg(process.argv)
-    if (file) openInEditor(file)
+    if (file) openInEditor(file, process.argv.includes('--view'))
     else if (process.argv.includes('--forge')) openForge()
     makeForgeShortcuts()
     registerOpenWith()

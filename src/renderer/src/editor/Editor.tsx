@@ -28,7 +28,7 @@ type TextEdit = { x: number; y: number; value: string; tip?: number[]; replace?:
 type Recent = { path: string; thumb: string }
 type MenuItem = [label: string, run: () => void, disabled?: boolean, keys?: string] | null // null = separator
 type Page = { y: number; h: number } // a PDF page in the picture (image px)
-type Start = { dataUrl: string; path: string; ops?: unknown; auto?: boolean; pages?: Page[] }
+type Start = { dataUrl: string; path: string; ops?: unknown; auto?: boolean; pages?: Page[]; view?: boolean }
 type Drag =
   | { mode: 'move'; x0: number; y0: number; start: Snapshot; moved: boolean }
   | { mode: 'resize'; handle: string; x0: number; y0: number; start: Snapshot; orig: Op; frame: Box; moved: boolean }
@@ -355,6 +355,8 @@ export default function Editor() {
   // added after the others: the e2e test reads earlier state by hook position (scripts/e2e-forge.mjs __st)
   const [stripFolder, setStripFolder] = useState('') // '' = the captures folder
   const [printing, setPrinting] = useState<{ src: string; w: number; h: number } | null>(null) // the print preview's picture
+  // view mode (a picture opened from Explorer): no tool rail or panel, arrows step through the folder; double-click edits
+  const [viewing, setViewing] = useState(false)
   const loupeCv = useRef<HTMLCanvasElement>(null)
   const [adj, setAdj] = useState({ b: 0, c: 0 }) // brightness / contrast being previewed, -100..100
   const [menu, setMenu] = useState<{ x: number; y: number; obj?: boolean; recent?: Recent; bar?: boolean; file?: boolean } | null>(null) // right-click menu
@@ -384,7 +386,8 @@ export default function Editor() {
 
   // a page-wide picture is taller than the view, so leave room for the scrollbar that is about to appear
   const fitWidth = (w: number) => (area.current ? (area.current.offsetWidth - (area.current.offsetWidth - area.current.clientWidth || 17) - 64) / (w / dpr) : 1)
-  const load = ({ dataUrl, path, ops: saved, auto: isCapture, pages: pdf }: Start) => {
+  const load = ({ dataUrl, path, ops: saved, auto: isCapture, pages: pdf, view }: Start) => {
+    if (view !== undefined) setViewing(view) // a strip click (open-recent) keeps the mode
     const img = new Image()
     loading.current = true
     const doc = Array.isArray(pdf) && pdf.length ? pdf : null
@@ -701,6 +704,12 @@ export default function Editor() {
     flash(`Saved as ${basename(p)}`)
     return true
   }
+  /** view mode: the previous or next picture of the strip (wraps around) */
+  const step = (d: number) => {
+    if (recent.length < 2) return
+    const i = recent.findIndex((r) => r.path === path)
+    openRecent(recent[(i + d + recent.length) % recent.length].path)
+  }
   const openRecent = async (p: string) => {
     if (p === path) return
     if (dirty) {
@@ -916,6 +925,10 @@ export default function Editor() {
       if (text || typing || printing) return
       if (el.tagName === 'INPUT') el.blur()
       const k = keyOf(e)
+      if (viewing && !e.ctrlKey && !e.altKey && (k === 'arrowleft' || k === 'arrowright' || k === 'enter')) {
+        e.preventDefault()
+        return k === 'enter' ? setViewing(false) : step(k === 'arrowleft' ? -1 : 1)
+      }
       if (k === ' ' && !e.ctrlKey) return void (e.preventDefault(), setSpacePan(true)) // held: pan, as in PDF readers and Photoshop
       if (doc && !e.ctrlKey && (k === 'pagedown' || k === 'pageup')) return void (e.preventDefault(), goPage(page + (k === 'pagedown' ? 1 : -1)))
       if (e.ctrlKey) {
@@ -956,6 +969,7 @@ export default function Editor() {
         const t = TOOLS.find((x) => x.key.toLowerCase() === k)
         if (!t) return
         setTool(t.id)
+        setViewing(false) // a tool key starts editing
       }
       e.preventDefault()
     }
@@ -1128,7 +1142,7 @@ export default function Editor() {
   const ctx = () => canvas.current!.getContext('2d')!
 
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (e.button !== 0 || !base) return
+    if (e.button !== 0 || !base || viewing) return
     if (tool === 'pan' || spacePan) {
       const a = area.current!
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -1281,6 +1295,7 @@ export default function Editor() {
 
   // Select tool: double-click a text or callout to change its words.
   const onDouble = (e: React.MouseEvent) => {
+    if (viewing) return setViewing(false)
     if (tool !== 'select') return
     const [x, y] = pos(e)
     const i = topHit(ctx(), ops, x, y)
@@ -1464,7 +1479,10 @@ export default function Editor() {
           )}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap">
-          {!auto && (
+          {viewing && (
+            <button className={`${BTN} !h-9 !px-4 font-semibold`} onClick={() => setViewing(false)} title="Edit this picture · double-click or Enter">Edit</button>
+          )}
+          {!auto && !viewing && (
             <button className={`${BTN} !h-9 !px-4`} onClick={save} disabled={!!path && !dirty} title={path ? 'Save over the file · Ctrl+S' : 'Save · Ctrl+S'}>Save</button>
           )}
           <button className={`${BTN} !h-9 !px-4`} onClick={saveAs} title="Save as PNG, JPG, WebP or SnapForge project · Ctrl+Shift+S">Save as…</button>
@@ -1496,7 +1514,7 @@ export default function Editor() {
         <nav
           ref={rail}
           aria-label="Tools"
-          className={`${rows ? 'grid grid-flow-col justify-center gap-0.5 px-2' : 'flex flex-col items-center gap-0.5'} shrink-0 overflow-y-auto [scrollbar-width:thin] border-r border-line bg-surface/80 py-2 ${railMode === 'labels' ? 'w-[84px]' : rows ? '' : 'w-14'}`}
+          className={`${viewing ? 'hidden' : ''} ${rows ? 'grid grid-flow-col justify-center gap-0.5 px-2' : 'flex flex-col items-center gap-0.5'} shrink-0 overflow-y-auto [scrollbar-width:thin] border-r border-line bg-surface/80 py-2 ${railMode === 'labels' ? 'w-[84px]' : rows ? '' : 'w-14'}`}
           style={rows ? { gridTemplateRows: `repeat(${rows}, 40px)`, alignContent: 'start' } : undefined}
           onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, bar: true }))}
         >
@@ -1539,6 +1557,12 @@ export default function Editor() {
 
         {/* canvas */}
         <div className="relative flex min-w-0 flex-1">
+          {viewing && recent.length > 1 && ([[-1, 'Previous picture', 'M12.5 4l-6 6 6 6', 'left-3'], [1, 'Next picture', 'M7.5 4l6 6-6 6', 'right-3']] as const).map(([d, label, icon, side]) => (
+            <button key={d} aria-label={label} title={`${label} · ${d < 0 ? '←' : '→'}`} onClick={() => step(d)}
+              className={`absolute top-1/2 z-10 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full border border-line-strong bg-surface/90 text-fg shadow-md hover:bg-hover ${side}`}>
+              <svg viewBox="0 0 20 20" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={icon} /></svg>
+            </button>
+          ))}
         <div
           ref={area}
           className="flex min-w-0 flex-1 overflow-auto bg-canvas/90 pb-16"
@@ -1556,7 +1580,7 @@ export default function Editor() {
             <div className="relative shadow-[0_1px_2px_rgba(16,24,40,.08),0_12px_32px_rgba(16,24,40,.12)]">
               <canvas
                 ref={canvas}
-                className={`block ${tool === 'pan' || spacePan ? 'cursor-grab active:cursor-grabbing' : tool === 'select' && !dropper ? 'cursor-default' : 'cursor-crosshair'}`}
+                className={`block ${viewing ? 'cursor-default' : tool === 'pan' || spacePan ? 'cursor-grab active:cursor-grabbing' : tool === 'select' && !dropper ? 'cursor-default' : 'cursor-crosshair'}`}
                 // the checkerboard shows through transparent parts of the picture (Fill/Eraser Transparent, Beautify shadow)
                 style={base ? { width: base.width * k, height: base.height * k, filter: adj.b || adj.c ? adjustFilter(adj.b, adj.c) : undefined, background: 'repeating-conic-gradient(#e3e5e8 0 25%, #fff 0 50%) 0 0 / 16px 16px' } : undefined}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} onContextMenu={onContext}
@@ -1723,7 +1747,7 @@ export default function Editor() {
         </div>
 
         {/* properties */}
-        <aside className="flex w-[300px] shrink-0 flex-col gap-6 overflow-y-auto scroll-pt-20 border-l border-line bg-surface/80 px-5 pb-5">
+        <aside className={`${viewing ? 'hidden' : 'flex'} w-[300px] shrink-0 flex-col gap-6 overflow-y-auto scroll-pt-20 border-l border-line bg-surface/80 px-5 pb-5`}>
           {/* stays at the top while the panel scrolls */}
           <div className="sticky -top-px z-10 -mx-5 -mt-px -mb-3 bg-surface px-5 pt-[21px] pb-3">
             <div role="tablist" aria-label="Panel" className="flex gap-1 rounded-lg bg-sunken p-1">
