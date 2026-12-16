@@ -1,5 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
+**New in 2.15.19:**
+- **The widget stays where you put it.** After a restart it comes back to the spot you dragged it to, even when a monitor or the display scaling is ready only after you sign in.
+- **SnapForge starts with your top-left tool.** Drag the tool you use most to the top of the tool rail and SnapForge starts with it.
+
 **New in 2.15.18:**
 - **Double-click a picture in the folder strip to edit it.** In view mode a click on a thumbnail shows that picture; a double-click opens it for editing. The **Find a feature** box is hidden while you only view a picture; it comes back when you edit.
 - **The tray menu shows a waiting update.** When SnapMark has found a newer version (it checks when it starts), the top of the tray menu says “Version … is available” with **Update now**, instead of only the current version.

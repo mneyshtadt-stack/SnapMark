@@ -311,7 +311,7 @@ export default function Editor() {
   const [ops, setOps] = useState<Op[]>([])
   const [past, setPast] = useState<Snapshot[]>([])
   const [future, setFuture] = useState<Snapshot[]>([])
-  const [tool, setTool] = useState<Tool>('arrow')
+  const [tool, setTool] = useState<Tool>(() => savedSettings().order[0] ?? 'arrow') // starts with the rail's first (top-left) tool
   const [init] = useState(savedSettings)
   const [shape, setShape] = useState<Shape>(init.shape)
   const [stamp, setStamp] = useState(init.stamp)

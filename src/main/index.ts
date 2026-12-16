@@ -978,10 +978,6 @@ ipcMain.on('hotkeys-pause', (_e, on: boolean) => {
   tell(on ? 'record on' : 'record off') // Windows keeps Win shortcuts (Win+Shift+S) from the box: the helper reports them
 })
 
-function onScreen(x: number, y: number) {
-  return screen.getAllDisplays().some(({ workArea: a }) => x + 10 >= a.x && y + 10 >= a.y && x + 10 < a.x + a.width && y + 10 < a.y + a.height)
-}
-
 // Widget = round floating button. Collapsed, the window is just the button (BTN x BTN, DIP).
 // On hover it grows into a menu, downward/rightward unless that would leave the screen.
 // widgetPos is always the button's top-left, whatever way the menu opens.
@@ -1014,9 +1010,11 @@ function placeWidget(reset = false) {
   const def = config.widget.style === 'edge'
     ? { x: wa.x + (wa.width - BAR.width) / 2, y: wa.y }
     : { x: wa.x + wa.width - (config.widget.style === 'round' ? BTN : BAR.width) - 24, y: wa.y + wa.height * 0.4 }
-  widgetPos = fit(reset ? def.x : widgetPos.x, reset ? def.y : widgetPos.y)
-  ;[config.widget.x, config.widget.y] = [widgetPos.x, widgetPos.y]
-  saveConfig()
+  // a display change (at sign-in monitors and scaling settle late) goes back to the spot the user chose and never saves
+  // over it, so the widget returns there once that monitor is back; only Reset (and a drag) saves a new spot
+  const want = reset ? def : { x: config.widget.x ?? widgetPos.x, y: config.widget.y ?? widgetPos.y }
+  widgetPos = fit(want.x, want.y)
+  if (reset) ([config.widget.x, config.widget.y] = [widgetPos.x, widgetPos.y], saveConfig())
   if (config.widget.style === 'edge') collapseToTab(widget)
   else widget.setBounds({ ...widgetPos, ...(config.widget.style === 'round' ? { width: BTN, height: BTN } : BAR) })
 }
@@ -1033,7 +1031,7 @@ function createWidget() {
   const { style } = config.widget
   const size = style === 'round' ? { width: BTN, height: BTN } : BAR
   let { x, y } = config.widget
-  if (x === undefined || y === undefined || !onScreen(x, y)) {
+  if (x === undefined || y === undefined) { // a saved spot off every screen is pulled in by fit(), not lost
     x = style === 'edge' ? Math.round(wa.x + (wa.width - BAR.width) / 2) : wa.x + wa.width - size.width - 24
     y = Math.round(wa.y + wa.height * 0.4)
   }
