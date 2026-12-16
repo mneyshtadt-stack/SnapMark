@@ -863,7 +863,7 @@ function openEditor(image: NativeImage, file: string, ops?: unknown, layout?: Pd
   const wa = d.workArea
   const { width, height } = image.getSize()
   const edits = file && !ops ? readEdits(file) : null
-  const data = { dataUrl: edits?.image ?? image.toDataURL(), path: file, ops: edits?.ops ?? ops, auto: !!file && isCapture(file), pages: layout?.pages, view }
+  const data = { dataUrl: edits?.image ?? (file && STRIP_TYPES.test(file) && !isCapture(file) ? fileUrl(file) : image.toDataURL()), path: file, ops: edits?.ops ?? ops, auto: !!file && isCapture(file), pages: layout?.pages, view }
   const reuse = lastEditor && !lastEditor.isDestroyed() && lastEditor.isVisible() && !dirty.get(lastEditor.webContents.id) ? lastEditor : null
   const win = reuse ?? (editorSpare && !editorSpare.isDestroyed() ? editorSpare : makeEditor())
   if (win === editorSpare) editorSpare = null
@@ -1578,13 +1578,24 @@ ipcMain.handle('write-image', (e, path: string, dataUrl: string) => {
   } else fs.writeFileSync(path, Buffer.from(m[2], 'base64'))
   editorFile.set(e.sender.id, path)
 })
-// SnapForge's recent strip: the newest captures, or the newest PNG/JPG pictures of the folder its picture came from
+// SnapForge's recent strip: the newest captures, or every PNG/JPG picture of the folder its picture came from, in name
+// order as File Explorer lists them (DSC_9 before DSC_10). Only the list: the renderer asks for each thumbnail
+// ('strip-thumb') after its picture is showing.
 const STRIP_TYPES = /\.(png|jpe?g)$/i
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare
 ipcMain.handle('recent', (e) => {
   const dir = stripDir.get(e.sender.id)
-  const files = dir ? newestFiles(dir, STRIP_TYPES, 15) : recentCaptures(15)
-  return { folder: dir ? folderLabel(dir) : '', files: files.map((path) => ({ path, thumb: nativeImage.createFromPath(path).resize({ height: 72, quality: 'good' }).toDataURL() })) }
+  const files = dir ? newestFiles(dir, STRIP_TYPES, Infinity).sort((a, b) => byName(basename(a), basename(b))) : recentCaptures(15)
+  return { folder: dir ? folderLabel(dir) : '', files: files.map((path) => ({ path, t: fs.statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0 })) }
 })
+// Windows' own thumbnail (its cache, off the main thread); a full decode only when Windows has none
+ipcMain.handle('strip-thumb', async (e, file: unknown) => {
+  if (!inStrip(e.sender.id, file)) throw new Error('Not in the recent strip')
+  const shellThumb = await nativeImage.createThumbnailFromPath(file, { width: 160, height: 160 }).catch(() => null)
+  return (shellThumb && !shellThumb.isEmpty() ? shellThumb : nativeImage.createFromPath(file).resize({ height: 72, quality: 'good' })).toDataURL()
+})
+/** A PNG/JPG as a data URL of its own bytes: re-encoding a camera photo as PNG took seconds (2.4 s for 12 MP). */
+const fileUrl = (file: string) => `data:image/${/\.png$/i.test(file) ? 'png' : 'jpeg'};base64,${fs.readFileSync(file).toString('base64')}`
 // only files from the captures folder (the renderer is not trusted with arbitrary paths)
 const isCapture = (file: unknown): file is string => typeof file === 'string' && dirname(resolve(file)) === resolve(LIBRARY) && /\.(png|jpe?g)$/i.test(file)
 // a capture, or a PNG/JPG in the folder this window's strip lists
@@ -1615,7 +1626,7 @@ ipcMain.handle('open-recent', (e, file: string) => {
   const image = nativeImage.createFromPath(file)
   if (image.isEmpty()) throw new Error('Unreadable image')
   const edits = isCapture(file) ? readEdits(file) : null
-  const data = { dataUrl: edits?.image ?? image.toDataURL(), path: file, ops: edits?.ops, auto: isCapture(file) }
+  const data = { dataUrl: edits?.image ?? fileUrl(file), path: file, ops: edits?.ops, auto: isCapture(file) }
   startData.set(e.sender.id, data)
   editorFile.set(e.sender.id, file)
   allowedSavePath.delete(e.sender.id)

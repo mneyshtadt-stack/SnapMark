@@ -1,5 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
+**New in 2.15.17:**
+- **Big photos open and step much faster.** SnapForge shows a camera photo straight from its file instead of converting it first, so opening one or pressing ← → takes a fraction of a second instead of several. The strip along the bottom shows at once and fills in its thumbnails afterwards (from Windows' own thumbnail cache), starting next to the picture you're on.
+- **The folder strip lists every picture of the folder in name order**, as File Explorer does, so → goes to the next file name. It keeps the picture you're on in view.
+
 **New in 2.15.16:**
 - **Pictures from File Explorer open in view mode.** Open a picture with **Open with › SnapForge** (or double-click it when SnapForge is your picture app) and SnapForge shows just the picture: step through the folder with the arrow buttons or ← →, with the folder's pictures along the bottom. Double-click the picture, press Enter or click **Edit** to start marking it up.
 - **Print preview.** Print… (Ctrl+P) now shows the page first. Choose A4 or Letter, portrait or landscape, fit the picture to the page or print it at a scale, set the margins (None, Narrow, Normal, Wide or each side in mm), and put several copies on one page: 2, 4, 6, 9 or 12, or any number across and down with a gap. SnapForge remembers your choices.

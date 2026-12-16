@@ -414,14 +414,39 @@ export default function Editor() {
     setText(null)
     setOcr(null)
     setPath(path)
+    pathRef.current = path
     setAdj({ b: 0, c: 0 })
   }
 
-  const refreshRecent = () => window.snap.recent().then((r) => (setRecent(r.files), setStripFolder(r.folder)))
+  // thumbnails by path and file time, so a refresh (every window focus) only asks for new or changed pictures
+  const thumbs = useRef(new Map<string, string>())
+  const thumbRun = useRef(0)
+  const pathRef = useRef('') // the strip's refresh runs from listeners that would see an old path
+  const refreshRecent = async () => {
+    const r = await window.snap.recent()
+    const key = (f: { path: string; t: number }) => `${f.path}|${f.t}`
+    setRecent(r.files.map((f) => ({ path: f.path, thumb: thumbs.current.get(key(f)) ?? '' })))
+    setStripFolder(r.folder)
+    // one at a time after the list shows, so the picture itself never waits; a newer refresh takes over
+    const run = ++thumbRun.current
+    const at = Math.max(0, r.files.findIndex((f) => f.path === pathRef.current))
+    // shortcut: every thumbnail of the folder is fetched (nearest to the picture first); fetch only visible ones if huge folders get slow
+    for (const f of r.files.map((f, i) => [Math.abs(i - at), f] as const).sort((a, b) => a[0] - b[0]).map(([, f]) => f)) {
+      if (thumbs.current.has(key(f))) continue
+      const thumb = await window.snap.stripThumb(f.path).catch(() => '')
+      if (run !== thumbRun.current) return
+      thumbs.current.set(key(f), thumb)
+      setRecent((list) => list.map((x) => (x.path === f.path ? { ...x, thumb } : x)))
+    }
+  }
+  // the strip keeps the open picture in view (arrow buttons, ← →, a new picture)
   useEffect(() => {
-    window.snap.init().then((d?: Start) => d && load(d)) // a pre-loaded spare window gets its picture later, by onEditorOpen
+    document.querySelector(`[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) // braces: it returns a Promise, not a cleanup
+  }, [path, recent.length])
+  useEffect(() => {
+    // the picture first, then the strip; a pre-loaded spare window gets its picture later, by onEditorOpen
+    window.snap.init().then((d?: Start) => (d && load(d), refreshRecent()))
     window.snap.onEditorOpen((d) => (load(d), refreshRecent()))
-    refreshRecent()
     // the rail also shrinks when the recent strip opens, so watch the rail itself, not the window
     // offsetHeight, not clientHeight: a scrollbar must not change it, or columns and scrollbar flip every frame (the rail shook)
     const ro = new ResizeObserver(() => rail.current && setRailH(rail.current.offsetHeight))
@@ -2345,7 +2370,7 @@ export default function Editor() {
               className="flex flex-col items-start gap-1"
             >
               <span className={`block h-[64px] overflow-hidden rounded-lg border-2 ${picked.length > 1 && picked.includes(r.path) ? 'border-accent opacity-80 ring-2 ring-accent/40' : r.path === path ? 'border-accent' : 'border-transparent hover:border-line-strong'}`}>
-                <img src={r.thumb} alt="" className="h-full w-auto" />
+                {r.thumb ? <img src={r.thumb} alt="" className="h-full w-auto" /> : <span className="block h-full w-24 animate-pulse bg-hover" />}
               </span>
               <span className={`max-w-28 truncate text-xs ${r.path === path ? 'font-semibold text-accent' : 'text-fg-2'}`}>{captureLabel(r.path)}</span>
             </button>

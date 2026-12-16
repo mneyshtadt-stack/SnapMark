@@ -54,7 +54,8 @@ const api = {
     return () => void ipcRenderer.off('ai-progress', f)
   },
   /** folder: '' for the captures folder, else the folder of the picture this window opened */
-  recent: (): Promise<{ folder: string; files: { path: string; thumb: string }[] }> => ipcRenderer.invoke('recent'),
+  recent: (): Promise<{ folder: string; files: { path: string; t: number }[] }> => ipcRenderer.invoke('recent'),
+  stripThumb: (path: string): Promise<string> => ipcRenderer.invoke('strip-thumb', path),
   captureAction: (path: string, action: 'folder' | 'copy' | 'window' | 'delete') => ipcRenderer.invoke('capture-action', path, action),
   openRecent: (path: string): Promise<{ dataUrl: string; path: string; ops?: unknown; auto?: boolean }> => ipcRenderer.invoke('open-recent', path),
   /** Applies one setting at once; '' = done, else why not (hotkeys). */
