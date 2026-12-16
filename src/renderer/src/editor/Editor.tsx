@@ -2366,6 +2366,7 @@ export default function Editor() {
               data-path={r.path}
               // stays focused for Del / Ctrl keys until the picture is clicked; Ctrl+click adds to the selection, as in Windows
               onClick={(e) => (e.ctrlKey ? setPicked(picked.includes(r.path) ? picked.filter((x) => x !== r.path) : [...picked, r.path]) : (setPicked([r.path]), openRecent(r.path)))}
+              onDoubleClick={(e) => !e.ctrlKey && setViewing(false)} // the click already opened it; a double-click also starts editing
               onContextMenu={(e) => onRecentContext(e, r)}
               className="flex flex-col items-start gap-1"
             >

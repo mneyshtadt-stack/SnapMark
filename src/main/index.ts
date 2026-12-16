@@ -1130,6 +1130,7 @@ let trayReady = false
 const trayData = () => ({
   version: app.getVersion(), edit: shortKey(config.edit), quick: shortKey(config.quick), full: shortKey(config.full),
   widget: config.widget.visible, paused: hotkeysPaused,
+  newer: release?.newer ? release.latest : '', // found by the check at start (or a later one), so the menu offers it too
   recent: recentCaptures(5).map((file) => ({ path: file, thumb: nativeImage.createFromPath(file).resize({ height: 96, quality: 'good' }).toDataURL() }))
 })
 ipcMain.on('tray-size', (e, h: number) => {

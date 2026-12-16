@@ -1,5 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
+**New in 2.15.18:**
+- **Double-click a picture in the folder strip to edit it.** In view mode a click on a thumbnail shows that picture; a double-click opens it for editing.
+- **The tray menu shows a waiting update.** When SnapMark has found a newer version (it checks when it starts), the top of the tray menu says “Version … is available” with **Update now**, instead of only the current version.
+
 **New in 2.15.17:**
 - **Big photos open and step much faster.** SnapForge shows a camera photo straight from its file instead of converting it first, so opening one or pressing ← → takes a fraction of a second instead of several. The strip along the bottom shows at once and fills in its thumbnails afterwards (from Windows' own thumbnail cache), starting next to the picture you're on.
 - **The folder strip lists every picture of the folder in name order**, as File Explorer does, so → goes to the next file name. It keeps the picture you're on in view.

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import Logo from '../Logo'
 import { Icon, ICONS, Switch } from '../ui'
 
-type Data = { version: string; edit: string; quick: string; full: string; widget: boolean; paused: boolean; recent: { path: string; thumb: string }[] }
+type Data = { version: string; edit: string; quick: string; full: string; widget: boolean; paused: boolean; newer: string; recent: { path: string; thumb: string }[] }
 
 const ITEM = 'flex h-9 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-fg hover:bg-hover focus-visible:bg-hover focus-visible:outline-none'
 const KBD = 'font-mono text-xs text-fg-2'
@@ -14,8 +14,10 @@ export default function TrayMenu() {
   const [upd, setUpd] = useState<{ text: string; newer?: boolean; busy?: boolean }>()
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    window.snap.init().then(setD)
-    window.snap.onTrayData((nd) => (setD(nd as Data), setUpd(undefined))) // the window is reused: fresh data on every open
+    // a version found by an earlier check shows at once, with Update now
+    const show = (nd: Data) => (setD(nd), setUpd(nd.newer ? { text: `Version ${nd.newer} is available`, newer: true } : undefined))
+    window.snap.init().then((nd) => nd && show(nd as Data))
+    window.snap.onTrayData((nd) => show(nd as Data)) // the window is reused: fresh data on every open
   }, [])
   // main sizes the window to the menu
   useLayoutEffect(() => {
