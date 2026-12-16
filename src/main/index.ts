@@ -13,6 +13,7 @@ import {
 } from '../shared/keys'
 import { Stitcher, type Frame } from '../shared/stitch'
 import { jpegPdf, pagesFor, parseLayout, type PdfLayout } from '../shared/pdf'
+import { cleanPrint, printLayout } from '../shared/print'
 import FORGE_ICON from '../../build/forge.ico?asset' // SnapForge shortcut icon; inside app.asar, so quick updates bring it too
 
 const REPO = 'https://github.com/mneyshtadt-stack/SnapMark'
@@ -750,17 +751,23 @@ ipcMain.on('pin-image', (_e, dataUrl: string) => {
   if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png;base64,')) pinImage(nativeImage.createFromDataURL(dataUrl))
 })
 
-// SnapForge Print… (Ctrl+P): the picture alone on a page, through the Windows print dialog
-ipcMain.handle('print-image', async (_e, dataUrl: string) => {
+// SnapForge Print… (Ctrl+P): the print preview's layout (paper, margins, size, copies) on one page, through the Windows print dialog
+ipcMain.handle('print-image', async (_e, dataUrl: string, options?: unknown) => {
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return false
+  const image = nativeImage.createFromDataURL(dataUrl)
+  const o = cleanPrint(options)
+  const { page, cells } = printLayout(o, image.getSize().width, image.getSize().height)
+  if (!cells.length) return false
   const dir = join(app.getPath('temp'), 'SnapMark', 'print')
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(join(dir, 'picture.png'), Buffer.from(dataUrl.slice(22), 'base64'))
-  fs.writeFileSync(join(dir, 'print.html'), '<!doctype html><title>SnapMark</title><style>@page{margin:12mm}html,body{margin:0}img{display:block;max-width:100%;max-height:100vh;margin:auto;object-fit:contain}</style><img src="picture.png">')
+  const mm = (v: number) => `${v.toFixed(2)}mm`
+  const imgs = cells.map((c) => `<img src="picture.png" style="left:${mm(c.x)};top:${mm(c.y)};width:${mm(c.w)};height:${mm(c.h)}">`).join('')
+  fs.writeFileSync(join(dir, 'print.html'), `<!doctype html><title>SnapMark</title><style>@page{size:${mm(page[0])} ${mm(page[1])};margin:0}html,body{margin:0}.p{position:relative;width:${mm(page[0])};height:${mm(page[1])};overflow:hidden}img{position:absolute}</style><div class="p">${imgs}</div>`)
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
   try {
     await win.loadFile(join(dir, 'print.html'))
-    return await new Promise<boolean>((done) => win.webContents.print({}, (ok) => done(ok)))
+    return await new Promise<boolean>((done) => win.webContents.print({ pageSize: o.paper, landscape: o.landscape, margins: { marginType: 'none' } }, (ok) => done(ok)))
   } finally {
     win.destroy()
   }

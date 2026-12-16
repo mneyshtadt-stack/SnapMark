@@ -1,6 +1,7 @@
 A fast, free screen capture and annotation tool for Windows.
 
 **New in 2.15.16:**
+- **Print preview.** Print… (Ctrl+P) now shows the page first. Choose A4 or Letter, portrait or landscape, fit the picture to the page or print it at a scale, set the margins (None, Narrow, Normal, Wide or each side in mm), and put several copies on one page: 2, 4, 6, 9 or 12, or any number across and down with a gap. SnapForge remembers your choices.
 - **The colour picker moved into the colour palette.** Instead of a separate tool, every colour palette in SnapForge now ends with an eyedropper button. Click it, then click the picture: that colour is used for the tool you're drawing with (or the selected object), and you stay in that tool. Press **I** to start it, **Esc** to cancel. The Fill, Outline, Text color and Border color palettes have one too.
 
 **2.15.15:**

@@ -5,6 +5,7 @@ import {
 } from './render'
 import Logo from '../Logo'
 import { FEATURES, findFeatures, POPULAR, type Feature } from './find'
+import PrintPreview from './PrintPreview'
 import { adjust, adjustFilter, BACKDROPS, beautify, border, crop, cutOut, erase, flatten, flip, floodFill, forOcr, resize, rotate90, shadow, skew, type Beautify } from './image'
 
 // SnapForge: SnapMark's editor. Annotations stay editable objects until an image operation merges them in;
@@ -353,6 +354,7 @@ export default function Editor() {
   const [dropper, setDropper] = useState<{ label: string; set: (hex: string) => void } | null>(null)
   // added after the others: the e2e test reads earlier state by hook position (scripts/e2e-forge.mjs __st)
   const [stripFolder, setStripFolder] = useState('') // '' = the captures folder
+  const [printing, setPrinting] = useState<{ src: string; w: number; h: number } | null>(null) // the print preview's picture
   const loupeCv = useRef<HTMLCanvasElement>(null)
   const [adj, setAdj] = useState({ b: 0, c: 0 }) // brightness / contrast being previewed, -100..100
   const [menu, setMenu] = useState<{ x: number; y: number; obj?: boolean; recent?: Recent; bar?: boolean; file?: boolean } | null>(null) // right-click menu
@@ -911,7 +913,7 @@ export default function Editor() {
       const el = e.target as HTMLElement
       // only text fields keep their own keys; sliders, colour picker and checkboxes must not swallow the editor's shortcuts
       const typing = el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && !['range', 'color', 'checkbox'].includes((el as HTMLInputElement).type))
-      if (text || typing) return
+      if (text || typing || printing) return
       if (el.tagName === 'INPUT') el.blur()
       const k = keyOf(e)
       if (k === ' ' && !e.ctrlKey) return void (e.preventDefault(), setSpacePan(true)) // held: pan, as in PDF readers and Photoshop
@@ -1004,7 +1006,11 @@ export default function Editor() {
     if (f.panel) setPanel('image')
     if (f.target) setTimeout(() => point(f.target!), 150)
   }
-  const printPicture = () => base && window.snap.printImage(shown().toDataURL('image/png'))
+  const printPicture = () => {
+    if (!base) return
+    const c = shown()
+    setPrinting({ src: c.toDataURL('image/png'), w: c.width, h: c.height })
+  }
   // File menu: both open in this window unless it has unsaved edits (then a new one, so nothing is lost)
   const openPicture = () => window.snap.trayMenu('editor-open')
   const newPicture = () => window.snap.trayMenu('new')
@@ -2250,6 +2256,10 @@ export default function Editor() {
         </aside>
       </div>
 
+      {printing && (
+        <PrintPreview {...printing} onClose={() => setPrinting(null)}
+          onPrint={async (o) => (await window.snap.printImage(printing.src, o)) || (flash('Not printed'), false)} />
+      )}
       {loupe && dropper && (() => {
         const w = LOUPE_N * LOUPE_Z
         const left = loupe.cx + 24 + w > innerWidth ? loupe.cx - 24 - w : loupe.cx + 24

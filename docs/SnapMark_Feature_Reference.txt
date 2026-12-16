@@ -85,6 +85,7 @@ Recent strip keys (2.15.8): Left/Right, Home and End step through the recent cap
 Recent strip delete button (2.15.11): an X on a thumbnail's corner (shown on hover) moves that capture, or the Ctrl+click selection, to the Recycle Bin after a confirm.
 Start with Windows (2.15.12): the sign-in task waits 30 s, and the widget removes any taskbar button Windows gives it.
 Tool rail (2.15.13): in a short window the rail's columns no longer flip every frame (SnapForge shook).
+Print preview (2.15.16): Ctrl+P / File › Print shows the page as it will print (paper, orientation, fit or scale, margins, copies on the page); its options are kept for next time.
 Eyedropper (2.15.16): a button after the custom-colour swatch in each colour palette; click it, then a pixel: that palette's colour changes, the tool stays.
 Recent strip folder (2.15.15): a picture opened from outside the captures folder (Open with, File › Open, a dropped file) makes the strip list that folder's 15 newest PNG/JPG pictures, with the folder name at its left; a capture switches it back to the captures folder.
 Tray (2.15.14): only the SnapMark tray icon; SnapForge's separate tray icon is gone (the tray menu's Open SnapForge does the same).
@@ -295,7 +296,7 @@ Other export functions:
 - [AVAILABLE] Export images individually (Save as, Ctrl+S).
 - [PLANNED] Export multiple images.
 - [AVAILABLE] Copy images to the clipboard (Ctrl+C).
-- [AVAILABLE] Print images (2.13.0, Ctrl+P or the picture's right-click menu).
+- [AVAILABLE] Print images (2.13.0, Ctrl+P or the picture's right-click menu). 2.15.16: print preview: A4 or Letter, portrait or landscape, fit to page or a scale (% of screen size), margins (presets or each side in mm), and 1-100 copies tiled on one page (across x down, with a gap); then the Windows print dialog.
 - [AVAILABLE] Set as desktop background (2.13.0, picture's right-click menu).
 - [PLANNED] Send images to Microsoft Office applications.
 - [PLANNED] Save to cloud storage.
