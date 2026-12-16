@@ -1461,7 +1461,8 @@ export default function Editor() {
           </button>
         </div>
         {/* Find a feature: type what you want to do (Ctrl+F) */}
-        <div className="relative mx-2 max-w-[340px] min-w-[120px] flex-1">
+        {/* invisible, not removed, in view mode: keeps the top bar's layout and can't take focus (Ctrl+F too) */}
+        <div className={`${viewing ? 'invisible' : ''} relative mx-2 max-w-[340px] min-w-[120px] flex-1`}>
           <div className={`flex h-9 items-center gap-2 rounded-lg border px-2.5 text-fg-2 ${finder ? 'border-accent bg-surface' : 'border-line-strong bg-sunken hover:border-fg-3'}`}>
             {I(<><circle cx="8.5" cy="8.5" r="5.5" /><path d="M12.5 12.5L17 17" /></>)}
             <input ref={findInput} aria-label="Find a feature" placeholder="Find a feature…" value={finder?.q ?? ''}

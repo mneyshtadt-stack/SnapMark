@@ -1,7 +1,7 @@
 A fast, free screen capture and annotation tool for Windows.
 
 **New in 2.15.18:**
-- **Double-click a picture in the folder strip to edit it.** In view mode a click on a thumbnail shows that picture; a double-click opens it for editing.
+- **Double-click a picture in the folder strip to edit it.** In view mode a click on a thumbnail shows that picture; a double-click opens it for editing. The **Find a feature** box is hidden while you only view a picture; it comes back when you edit.
 - **The tray menu shows a waiting update.** When SnapMark has found a newer version (it checks when it starts), the top of the tray menu says “Version … is available” with **Update now**, instead of only the current version.
 
 **New in 2.15.17:**
