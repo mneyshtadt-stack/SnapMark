@@ -744,6 +744,17 @@ await step('paint features', async () => {
   check('Fill: objects stay editable', (await S()).ops.length === nOps)
   check('Fill: one undo step', (await S()).past >= 1)
   await reset()
+  // Eyedropper: in the colour palette (no tool of its own); it sets the tool's colour and draws nothing
+  check('Eyedropper: no Color picker tool on the rail', !(await ev(`!!__el('Color picker')`)))
+  await key('a'); const n0 = (await S()).ops.length
+  const px = (await ev('__px(300, 200)')).slice(0, 3)
+  await press('Colour: pick from the picture')
+  await clickImg(300, 200)
+  check('Eyedropper: the tool takes the clicked pixel', hex((await S()).style.color).join() === px.join(), [(await S()).style.color, px])
+  check('Eyedropper: draws nothing, tool stays', (await S()).ops.length === n0 && (await S()).tool === 'arrow')
+  await key('i'); await key('Escape')
+  check('Eyedropper: I starts it, Esc cancels', (await ev(`document.querySelector('[aria-label="Colour: pick from the picture"]').getAttribute('aria-pressed')`)) === 'false')
+  await reset()
   // Eraser: a white stroke, 3x the size
   await key('e')
   await drag(100, 100, 300, 120)

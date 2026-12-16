@@ -75,7 +75,7 @@ SnapForge is SnapMark's editor: the workspace for annotating, editing, enhancing
 
 SNAPFORGE AT A GLANCE (version 2.4.0)
 Open it: Capture + edit (PrintScreen), the widget's SnapForge button, its Start menu/desktop shortcuts (2.14.3, SnapMark.exe --forge; its own tray icon was removed in 2.15.14), the tray menu (Open SnapForge: the last capture, or a blank canvas to paste into when there are none; Open image in SnapForge), the recent-captures strip, SnapMark.exe --edit <image>, or drop an image file on the picture (opens in a new SnapForge window).
-Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, rounded, ellipse, line and 14 Paint shapes, solid fill), Stamp (K), Step (S), Pen (P), Fill (F), Eraser (E), Highlight (H), Redact (B), Magnify (M), Spotlight (L), Crop (X), Grab text (G), Color picker (I), Measure (U).
+Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, rounded, ellipse, line and 14 Paint shapes, solid fill), Stamp (K), Step (S), Pen (P), Fill (F), Eraser (E), Highlight (H), Redact (B), Magnify (M), Spotlight (L), Crop (X), Grab text (G), Measure (U). The eyedropper (I) is a button in every colour palette, not a tool (2.15.16).
 Saving (2.11.0): edits to a capture save by themselves and stay editable when you reopen it; other files use Save (Ctrl+S, over the file) and Save as (Ctrl+Shift+S); closing with unsaved changes asks Save / Don't save / Cancel. Header: Pin to screen, Drag (into a chat, mail or folder), Copy image.
 Objects: click to select, drag to move, Delete to remove, double-click text or a callout to edit it, restyle from the properties panel.
 Open with (2.15.7): right-click a picture in File Explorer › Open with › SnapForge. SnapForge opens PNG, JPEG, BMP, GIF, TIFF, ICO and WebP (and HEIC/AVIF when Windows has their extensions); pictures it can't save back in their own type are saved as PNG.
@@ -85,6 +85,7 @@ Recent strip keys (2.15.8): Left/Right, Home and End step through the recent cap
 Recent strip delete button (2.15.11): an X on a thumbnail's corner (shown on hover) moves that capture, or the Ctrl+click selection, to the Recycle Bin after a confirm.
 Start with Windows (2.15.12): the sign-in task waits 30 s, and the widget removes any taskbar button Windows gives it.
 Tool rail (2.15.13): in a short window the rail's columns no longer flip every frame (SnapForge shook).
+Eyedropper (2.15.16): a button after the custom-colour swatch in each colour palette; click it, then a pixel: that palette's colour changes, the tool stays.
 Recent strip folder (2.15.15): a picture opened from outside the captures folder (Open with, File › Open, a dropped file) makes the strip list that folder's 15 newest PNG/JPG pictures, with the folder name at its left; a capture switches it back to the captures folder.
 Tray (2.15.14): only the SnapMark tray icon; SnapForge's separate tray icon is gone (the tray menu's Open SnapForge does the same).
 Find a feature (2.15.5): a search field at the top of SnapForge (Ctrl+F): type what you want to do (background, text, blur…) and pick a result to jump to the tool or button, which flashes. The website has the same search for every feature: https://mneyshtadt-stack.github.io/SnapMark/find.html
@@ -211,7 +212,7 @@ Smart Move, Simplify, OCR, and Edit Text are intelligent image-processing featur
 
 2.4 Image effects and visual enhancement
 - [AVAILABLE] Redact: hide selected areas with a solid box, pixelation or a real blur.
-- [AVAILABLE] Color picker (I, 2.11.0): copies a pixel's colour as #RRGGBB and uses it for drawing. 2.15.1: a magnifier follows the pointer (11 x 11 pixels, the picked one outlined, hex and position).
+- [AVAILABLE] Color picker / eyedropper (I, 2.11.0): copies a pixel's colour as #RRGGBB and uses it for drawing. 2.15.1: a magnifier follows the pointer (11 x 11 pixels, the picked one outlined, hex and position). 2.15.16: no longer a separate tool; an eyedropper button ends every colour palette (Color, Fill, Outline, Text color, Border color) and sets that colour for the current tool or selection; I starts it, Esc cancels.
 - [AVAILABLE] Measure (U, 2.11.0): pixel distance and width x height, Shift keeps it straight.
 - [AVAILABLE] Beautify (2.11.0): padding, gradient or solid background, rounded corners, shadow, Auto/16:9/1:1.
 - [AVAILABLE] Spotlight: emphasize a selected region while dimming surrounding content.

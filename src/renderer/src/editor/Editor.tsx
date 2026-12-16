@@ -11,7 +11,7 @@ import { adjust, adjustFilter, BACKDROPS, beautify, border, crop, cutOut, erase,
 // a .snapforge project keeps them editable on disk.
 type Tool =
   | 'select' | 'pan' | 'arrow' | 'text' | 'callout' | 'shape' | 'stamp' | 'highlight' | 'blur' | 'step' | 'pen'
-  | 'magnify' | 'spotlight' | 'crop' | 'ocr' | 'pick' | 'measure' | 'fill' | 'eraser'
+  | 'magnify' | 'spotlight' | 'crop' | 'ocr' | 'measure' | 'fill' | 'eraser'
 type Shape = 'rect' | 'round' | 'ellipse' | 'line' | Poly
 type Style = {
   color: string; width: number; opacity: number; fill: boolean; dash: Dash; heads: 'end' | 'both'; seq: Seq; fx: Fx; hollow: boolean
@@ -56,13 +56,12 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'spotlight', label: 'Spotlight', key: 'L', icon: I(<><rect x="2.5" y="2.5" width="15" height="15" rx="1.5" strokeDasharray="2 2" /><rect x="6.5" y="6.5" width="7" height="7" rx="1" /></>) },
   { id: 'crop', label: 'Crop', key: 'X', icon: I(<path d="M5.5 2v12.5H18M2 5.5h12.5V18" />) },
   { id: 'ocr', label: 'Grab text', key: 'G', icon: I(<><path d="M2.5 6V3.5H5M15 3.5h2.5V6M17.5 14v2.5H15M5 16.5H2.5V14" /><path d="M7 7h6M10 7v6.5" /></>) },
-  { id: 'pick', label: 'Color picker', key: 'I', icon: I(<><path d="M12.5 3.5l4 4-1.5 1.5-4-4z" /><path d="M11.5 6.5l-7 7-1 3 3-1 7-7" /></>) },
   { id: 'measure', label: 'Measure', key: 'U', icon: I(<><path d="M3 13.5L13.5 3l3.5 3.5L6.5 17z" /><path d="M6 10.5l1.5 1.5M8.5 8l1.5 1.5M11 5.5l1.5 1.5" /></>) }
 ]
 // rail groups: pick | draw | hide or emphasize | edit (a line between groups)
 const GROUP: Record<Tool, number> = {
   select: 0, pan: 0, arrow: 1, text: 1, callout: 1, shape: 1, stamp: 1, step: 1, pen: 1, fill: 1, eraser: 1,
-  highlight: 2, blur: 2, magnify: 2, spotlight: 2, crop: 3, ocr: 3, pick: 3, measure: 3
+  highlight: 2, blur: 2, magnify: 2, spotlight: 2, crop: 3, ocr: 3, measure: 3
 }
 // one line under the tool name in the panel
 const TIPS: Record<Tool, string> = {
@@ -82,7 +81,6 @@ const TIPS: Record<Tool, string> = {
   spotlight: 'Drag to keep an area bright and dim the rest.',
   crop: 'Drag the area to keep.',
   ocr: 'Drag around text to copy it as text. A click reads the whole image.',
-  pick: 'Click a pixel to copy its colour and use it for drawing.',
   measure: 'Drag to measure a distance in pixels. Nothing is drawn on the picture.',
   pan: 'Drag to move around the picture. Hold Space to pan with any tool.'
 }
@@ -325,7 +323,6 @@ export default function Editor() {
   const [text, setText] = useState<TextEdit | null>(null)
   const [zoom, setZoom] = useState(1)
   const [recent, setRecent] = useState<Recent[]>([])
-  const [stripFolder, setStripFolder] = useState('') // '' = the captures folder
   const [showRecent, setShowRecent] = useState(true)
   const [note, setNote] = useState<{ text: string; undo?: boolean; error?: boolean } | null>(null)
   const [rev, setRev] = useState(0) // bumps on every change of the picture or its objects
@@ -351,7 +348,11 @@ export default function Editor() {
   const rail = useRef<HTMLElement>(null)
   useEffect(() => setPanel('tool'), [tool]) // picking a tool shows its settings
   const [borderColor, setBorderColor] = useState('#1b1f24') // Image > Add border
-  const [loupe, setLoupe] = useState<{ x: number; y: number; cx: number; cy: number } | null>(null) // Color picker magnifier: image and screen position
+  const [loupe, setLoupe] = useState<{ x: number; y: number; cx: number; cy: number } | null>(null) // eyedropper magnifier: image and screen position
+  // the eyedropper of a colour row: on until a pixel is clicked (or Esc); the click sets that row's colour, the tool stays
+  const [dropper, setDropper] = useState<{ label: string; set: (hex: string) => void } | null>(null)
+  // added after the others: the e2e test reads earlier state by hook position (scripts/e2e-forge.mjs __st)
+  const [stripFolder, setStripFolder] = useState('') // '' = the captures folder
   const loupeCv = useRef<HTMLCanvasElement>(null)
   const [adj, setAdj] = useState({ b: 0, c: 0 }) // brightness / contrast being previewed, -100..100
   const [menu, setMenu] = useState<{ x: number; y: number; obj?: boolean; recent?: Recent; bar?: boolean; file?: boolean } | null>(null) // right-click menu
@@ -816,7 +817,7 @@ export default function Editor() {
       setBgBusy('')
     }
   }
-  /** Colour picker: the pixel under the click, with annotations, copied as #RRGGBB and used for drawing. */
+  /** Eyedropper: the pixel under the click, with annotations, copied as #RRGGBB and used as the colour it was opened for. */
   const LOUPE_N = 11, LOUPE_Z = 12
   const loupeHex = (() => {
     if (!loupe || !canvas.current) return ''
@@ -844,13 +845,28 @@ export default function Editor() {
     g.strokeStyle = '#fff'
     g.strokeRect(h * LOUPE_Z - 2, h * LOUPE_Z - 2, LOUPE_Z + 4, LOUPE_Z + 4)
   }, [loupe, ops, base])
-  useEffect(() => { if (tool !== 'pick') setLoupe(null) }, [tool])
+  useEffect(() => { if (!dropper) setLoupe(null) }, [dropper])
+  useEffect(() => setDropper(null), [tool, sel])
   const pickColor = (x: number, y: number) => {
+    if (!dropper) return
     const d = canvas.current!.getContext('2d')!.getImageData(x, y, 1, 1).data
     const hex = `#${[d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`
-    restyle({ color: hex })
+    dropper.set(hex)
+    setDropper(null)
     navigator.clipboard.writeText(hex.toUpperCase())
-    flash(`${hex.toUpperCase()} copied and set as the colour`)
+    flash(`${hex.toUpperCase()} copied and set as the ${dropper.label}`)
+  }
+  const mainDropper = () => setDropper({ label: 'colour', set: (c) => restyle({ color: c }) })
+  /** the eyedropper button at the end of a colour row */
+  const dropperBtn = (label: string, set: (hex: string) => void, size: string) => {
+    const on = dropper?.label === label
+    return (
+      <button aria-label={`${label[0].toUpperCase()}${label.slice(1)}: pick from the picture`} aria-pressed={on} title={`Pick the ${label} from the picture${label === 'colour' ? ' (I)' : ''}. Esc cancels`}
+        onClick={() => (on ? setDropper(null) : setDropper({ label, set }))}
+        className={`grid ${size} place-items-center rounded-full border ${on ? 'border-accent bg-accent-soft text-accent ring-2 ring-accent ring-offset-1' : 'border-line-strong text-fg-2 hover:bg-hover'}`}>
+        <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12.5 3.5l4 4-1.5 1.5-4-4z" /><path d="M11.5 6.5l-7 7-1 3 3-1 7-7" /></svg>
+      </button>
+    )
   }
   const dragOut = (e: React.DragEvent) => {
     e.preventDefault()
@@ -925,7 +941,9 @@ export default function Editor() {
         else if (k === '[' || k === '{') reorder(e.shiftKey ? 'back' : 'backward')
         else return
       } else if ((k === 'delete' || k === 'backspace') && sel.length) (remove(), flash(`${sel.length > 1 ? `${sel.length} objects` : 'Object'} deleted`, { undo: true }))
+      else if (k === 'escape' && dropper) setDropper(null)
       else if (k === 'escape') (select([]), setMeasure(null), setZoomMenu(false))
+      else if (k === 'i') mainDropper()
       else if (k === 'f1') help()
       else if (k.startsWith('arrow') && sel.length) {
         const step = e.shiftKey ? 10 : 1
@@ -1116,6 +1134,7 @@ export default function Editor() {
     setPicked([])
     ;(document.activeElement as HTMLElement | null)?.blur() // a focused thumbnail or button must not keep the editor's keys
     const [x, y] = pos(e)
+    if (dropper) return pickColor(x, y)
     const s = { color: style.color, width: style.width, opacity: style.opacity }
     if (tool === 'select') {
       const i = topHit(ctx(), ops, x, y)
@@ -1135,7 +1154,6 @@ export default function Editor() {
       e.preventDefault() // otherwise the click's focus change blurs (and closes) the new text box
       return setText({ x, y, value: '' })
     }
-    if (tool === 'pick') return pickColor(x, y)
     if (tool === 'fill') return base && commit(floodFill(base, x, y, clear ? '' : style.color), ops) // the picture only: objects stay editable
     if (tool === 'step') return add({ kind: 'step', ...s, pts: [x, y], n: nextStep(ops), ...(style.seq !== 'num' && { seq: style.seq }) })
     if (tool === 'stamp') return add({ kind: 'stamp', ...s, pts: [x, y], text: stamp })
@@ -1173,7 +1191,7 @@ export default function Editor() {
     const p = panning.current
     if (p) return void area.current?.scrollTo(p.left - (e.clientX - p.x), p.top - (e.clientY - p.y))
     const d = drag.current
-    if (tool === 'pick' && !d) {
+    if (dropper && !d) {
       const [x, y] = pos(e)
       setLoupe({ x, y, cx: e.clientX, cy: e.clientY })
     }
@@ -1302,8 +1320,8 @@ export default function Editor() {
     : selOps.length && selOps.every((o) => o.kind === selOps[0].kind) ? (['blur', 'spotlight'].includes(selOps[0].kind) ? 'none' : selOps[0].kind) : selOps.length ? 'rect' : 'none'
   // controls a tool ignores: blur, crop and grab text use no colour, size or opacity; spotlight only opacity
   const panelKinds: string[] = tool === 'select' ? [...new Set(selOps.map((o) => o.kind))] : [tool]
-  const noColor = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'spotlight', 'crop', 'ocr', 'pick', 'measure', 'eraser'].includes(k) || (k === 'fill' && clear))
-  const noOpacity = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'crop', 'ocr', 'pick', 'measure', 'fill', 'eraser'].includes(k))
+  const noColor = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'spotlight', 'crop', 'ocr', 'measure', 'eraser'].includes(k) || (k === 'fill' && clear))
+  const noOpacity = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'crop', 'ocr', 'measure', 'fill', 'eraser'].includes(k))
   const showRedact = (tool === 'blur' && !selOps.length) || selOps.some((o) => o.kind === 'blur')
   const redactOf = selOps.find((o) => o.kind === 'blur')?.mode ?? (selOps.some((o) => o.kind === 'blur') ? 'pixel' : style.redact)
   const showSeq = (tool === 'step' && !selOps.length) || selOps.some((o) => o.kind === 'step')
@@ -1362,6 +1380,7 @@ export default function Editor() {
         <label title={`${label}: custom`} className="relative h-6 w-6 cursor-pointer rounded-full border border-line-strong bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]">
           <input type="color" aria-label={`${label}: custom`} value={value || '#ffffff'} onChange={(e) => pick(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
         </label>
+        {dropperBtn(label.toLowerCase(), pick, 'h-6 w-6')}
       </div>
     </div>
   )
@@ -1531,7 +1550,7 @@ export default function Editor() {
             <div className="relative shadow-[0_1px_2px_rgba(16,24,40,.08),0_12px_32px_rgba(16,24,40,.12)]">
               <canvas
                 ref={canvas}
-                className={`block ${tool === 'pan' || spacePan ? 'cursor-grab active:cursor-grabbing' : tool === 'select' ? 'cursor-default' : 'cursor-crosshair'}`}
+                className={`block ${tool === 'pan' || spacePan ? 'cursor-grab active:cursor-grabbing' : tool === 'select' && !dropper ? 'cursor-default' : 'cursor-crosshair'}`}
                 // the checkerboard shows through transparent parts of the picture (Fill/Eraser Transparent, Beautify shadow)
                 style={base ? { width: base.width * k, height: base.height * k, filter: adj.b || adj.c ? adjustFilter(adj.b, adj.c) : undefined, background: 'repeating-conic-gradient(#e3e5e8 0 25%, #fff 0 50%) 0 0 / 16px 16px' } : undefined}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDouble} onContextMenu={onContext}
@@ -1878,6 +1897,7 @@ export default function Editor() {
                   <label title="Custom color" className="relative grid h-7 w-7 cursor-pointer place-items-center rounded-full border border-line-strong bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]">
                     <input type="color" value={style.color} onChange={(e) => restyle({ color: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" />
                   </label>
+                  {dropperBtn('colour', (c) => restyle({ color: c }), 'h-7 w-7')}
                 </div>
               </div>
               )}
@@ -2026,7 +2046,6 @@ export default function Editor() {
                 </div>
               )}
 
-              {tool === 'pick' && <p className="m-0 text-xs text-fg-2">Current colour: <span className="font-mono">{style.color.toUpperCase()}</span></p>}
               {tool === 'measure' && measure && (
                 <p className="m-0 font-mono text-xs text-fg-2">
                   {Math.round(Math.hypot(measure[2] - measure[0], measure[3] - measure[1]))} px long, {Math.abs(measure[2] - measure[0])} × {Math.abs(measure[3] - measure[1])} px. Shift keeps it straight.
@@ -2231,7 +2250,7 @@ export default function Editor() {
         </aside>
       </div>
 
-      {loupe && tool === 'pick' && (() => {
+      {loupe && dropper && (() => {
         const w = LOUPE_N * LOUPE_Z
         const left = loupe.cx + 24 + w > innerWidth ? loupe.cx - 24 - w : loupe.cx + 24
         const top = loupe.cy + 24 + w + 28 > innerHeight ? loupe.cy - 24 - w - 28 : loupe.cy + 24

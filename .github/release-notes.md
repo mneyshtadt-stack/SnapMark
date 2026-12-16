@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.15:**
+**New in 2.15.16:**
+- **The colour picker moved into the colour palette.** Instead of a separate tool, every colour palette in SnapForge now ends with an eyedropper button. Click it, then click the picture: that colour is used for the tool you're drawing with (or the selected object), and you stay in that tool. Press **I** to start it, **Esc** to cancel. The Fill, Outline, Text color and Border color palettes have one too.
+
+**2.15.15:**
 - **The recent strip follows your folder.** Open a picture from anywhere else, for example with Explorer's Open with › SnapForge in Downloads, and the strip at the bottom of SnapForge shows the newest PNG and JPG pictures of that folder, with the folder's name at the left. Click one to open it. Captures still show your captures folder.
 
 **2.15.14:**

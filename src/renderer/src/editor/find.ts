@@ -27,7 +27,7 @@ const C = (name: string, run: Cmd, words: string, where: string): Feature => ({ 
 const toolName: Record<string, string> = {
   select: 'Select', pan: 'Pan', arrow: 'Arrow', text: 'Text', callout: 'Callout', shape: 'Shape', stamp: 'Stamp', step: 'Step', pen: 'Pen',
   fill: 'Fill', eraser: 'Eraser', highlight: 'Highlight', blur: 'Redact', magnify: 'Magnify', spotlight: 'Spotlight',
-  crop: 'Crop', ocr: 'Grab text', pick: 'Color picker', measure: 'Measure'
+  crop: 'Crop', ocr: 'Grab text', measure: 'Measure'
 }
 
 export const FEATURES: Feature[] = [
@@ -50,7 +50,7 @@ export const FEATURES: Feature[] = [
   T('Spotlight', 'spotlight', 'L', 'spotlight focus dim darken'),
   T('Crop', 'crop', 'X', 'crop trim cut edges'),
   T('Grab text from part of the picture (OCR)', 'ocr', 'G', 'grab text ocr copy text read recognize extract'),
-  T('Color picker (eyedropper)', 'pick', 'I', 'color colour picker eyedropper pipette hex code'),
+  T('Color picker (eyedropper)', 'arrow', 'I', 'color colour picker eyedropper pipette hex code', 'Colour: pick from the picture', 'Tool tab › Color › eyedropper (after the swatches) · I'),
   T('Measure pixels', 'measure', 'U', 'measure ruler distance pixels size'),
   // tool options
   T('Curved arrow', 'arrow', 'A', 'curve curved bend bezier arrow', 'Bezier curve', 'Arrow › Tool tab › Bezier curve'),
