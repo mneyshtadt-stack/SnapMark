@@ -1,5 +1,8 @@
 A fast, free screen capture and annotation tool for Windows.
 
+**New in 2.15.20:**
+- **No more SnapMark button for the widget on the taskbar.** After a restart the widget could get its own (black) taskbar button; it is now a tool window, which Windows never puts on the taskbar.
+
 **New in 2.15.19:**
 - **The widget stays where you put it.** After a restart it comes back to the spot you dragged it to, even when a monitor or the display scaling is ready only after you sign in.
 - **SnapForge starts with your top-left tool.** Drag the tool you use most to the top of the tool rail and SnapForge starts with it.

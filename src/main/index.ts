@@ -1040,6 +1040,9 @@ function createWidget() {
   const w = (widget = new BrowserWindow({
     x, y, ...size, frame: false, transparent: true, resizable: false, maximizable: false,
     minimizable: false, skipTaskbar: true, show: false, hasShadow: false, focusable: false,
+    // a tool window (WS_EX_TOOLWINDOW) never gets a taskbar button; skipTaskbar alone came back after sign-in and
+    // whenever the edge tab's click-through style changed
+    type: 'toolbar',
     thickFrame: false, minWidth: 1, minHeight: 1, // else Windows' minimum window height (~37 DIP) swallows the thin edge tab
     webPreferences: { preload: PRELOAD, autoplayPolicy: 'no-user-gesture-required' } // it plays the capture sound
   }))
