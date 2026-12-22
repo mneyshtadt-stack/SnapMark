@@ -529,7 +529,8 @@ export function render(ctx: Ctx, base: CanvasImageSource, ops: Op[]) {
   for (const op of ops) drawOp(ctx, op)
 }
 
-export const nextStep = (ops: Op[]) => ops.filter((o) => o.kind === 'step').length + 1
+/** One past the highest number in use, so deleting an earlier step never repeats a number. */
+export const nextStep = (ops: Op[]) => ops.reduce((n, o) => (o.kind === 'step' ? Math.max(n, o.n ?? 1) : n), 0) + 1
 
 /** The area an op covers (x, y, w, h), for the selection frame and hit testing. */
 export function bounds(ctx: Ctx, op: Op): Box {

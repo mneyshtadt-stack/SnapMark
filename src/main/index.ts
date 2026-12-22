@@ -62,14 +62,15 @@ const hasRunValue = () => {
     return false // reg exits 1 when the value is missing
   }
 }
-function startsAtLogin() {
+const hasLoginTask = () => {
   try {
     execFileSync('schtasks', ['/query', '/tn', LOGIN_TASK], quiet)
     return true
   } catch {
-    return hasRunValue() // an install from before 2.15.2 (moved to the task by moveLoginToTask)
+    return false
   }
 }
+const startsAtLogin = () => hasLoginTask() || hasRunValue() // Run: an install from before 2.15.2, or no task could be made
 const xmlText = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 function loginTaskXml() {
   const user = xmlText(`${process.env.USERDOMAIN}\\${process.env.USERNAME}`)
@@ -97,9 +98,9 @@ function writeLoginTask(on: boolean) {
       fs.rmSync(f, { force: true })
     } else execFileSync('schtasks', ['/delete', '/tn', LOGIN_TASK, '/f'], quiet)
   } catch {
-    // off and no task yet: nothing to delete
+    // off and no task yet: nothing to delete; on: Windows refused the task, see below
   }
-  app.setLoginItemSettings({ openAtLogin: false, ...LOGIN_ITEM }) // the old Run value never comes back
+  app.setLoginItemSettings({ openAtLogin: on && !hasLoginTask(), ...LOGIN_ITEM }) // the Run value only stands in for a task Windows refused
 }
 // Started right at sign-in (2026-12-14: 26 s after boot), the widget got a taskbar button and SnapForge drew blank, so the
 // task waits 30 s (<Delay>). A task made before 2.15.12 has no delay: rewrite it once.
@@ -193,6 +194,9 @@ function startHelper() {
     if (!quitting && !hookFailed) setTimeout(startHelper, 1000)
   })
   sendKeys()
+  // a restarted helper knows nothing of a pause
+  if (hotkeysPaused || settingsKeys) tell('pause')
+  if (settingsKeys) tell('record on')
 }
 
 function onHelperLine(line: string) {
@@ -849,22 +853,25 @@ const prepareEditor = () => {
   if (!editorSpare || editorSpare.isDestroyed()) editorSpare = makeEditor()
 }
 
-/** Opens a picture in SnapForge: in the last SnapForge window when it has nothing unsaved, else in a new one. */
-function openEditor(image: NativeImage, file: string, ops?: unknown, layout?: PdfLayout, view = false) {
+/** Brings forward the window that already shows this file (other than `not`); false when there is none. */
+function showOpen(file: string, not?: number) {
+  const open = editors().find((w) => w.isVisible() && w.webContents.id !== not && editorFile.get(w.webContents.id)?.toLowerCase() === file.toLowerCase())
+  if (!open) return false
+  if (open.isMinimized()) open.restore()
+  open.show()
+  open.focus()
+  return true
+}
+/** Opens a picture in SnapForge: in the last SnapForge window when it has nothing unsaved, else (or with `fresh`) in a new one. */
+function openEditor(image: NativeImage, file: string, ops?: unknown, layout?: PdfLayout, view = false, fresh = false) {
   // already open in a window: show that one, so two windows never save over each other
-  const open = file && BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible() && editorFile.get(w.webContents.id)?.toLowerCase() === file.toLowerCase())
-  if (open) {
-    if (open.isMinimized()) open.restore()
-    open.show()
-    open.focus()
-    return
-  }
+  if (file && showOpen(file)) return
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
   const wa = d.workArea
   const { width, height } = image.getSize()
   const edits = file && !ops ? readEdits(file) : null
   const data = { dataUrl: edits?.image ?? (file && STRIP_TYPES.test(file) && !isCapture(file) ? fileUrl(file) : image.toDataURL()), path: file, ops: edits?.ops ?? ops, auto: !!file && isCapture(file), pages: layout?.pages, view }
-  const reuse = lastEditor && !lastEditor.isDestroyed() && lastEditor.isVisible() && !dirty.get(lastEditor.webContents.id) ? lastEditor : null
+  const reuse = !fresh && lastEditor && !lastEditor.isDestroyed() && lastEditor.isVisible() && !dirty.get(lastEditor.webContents.id) ? lastEditor : null
   const win = reuse ?? (editorSpare && !editorSpare.isDestroyed() ? editorSpare : makeEditor())
   if (win === editorSpare) editorSpare = null
   const id = win.webContents.id
@@ -908,6 +915,20 @@ function readEdits(file: string) {
     return null
   }
 }
+/** Edits hold the picture as it was before redaction: remove those whose capture was deleted outside SnapMark. A missing
+ *  folder (unplugged drive) proves nothing, and files from before 2.15.21 don't name their capture: both are kept. */
+async function cleanEdits() {
+  for (const name of await fs.promises.readdir(EDITS).catch(() => [] as string[])) {
+    const f = join(EDITS, name)
+    try {
+      const h = await fs.promises.open(f)
+      const head = await h.read(Buffer.alloc(65536), 0, 65536, 0).finally(() => h.close()) // the path comes before the picture
+      const m = /^\{"app":"SnapForge","version":1,"path":("(?:[^"\\]|\\.)*")/.exec(head.buffer.toString('utf8', 0, head.bytesRead))
+      const file = m && (JSON.parse(m[1]) as string)
+      if (file && fs.existsSync(dirname(file)) && !fs.existsSync(file)) await fs.promises.rm(f, { force: true })
+    } catch { /* unreadable or in use: next start */ }
+  }
+}
 /** Saves the editor's picture over its own file (flattened) and, for a capture, its editable annotations beside it. */
 ipcMain.handle('save-over', (e, dataUrl: string, edits: string | null) => {
   const file = editorFile.get(e.sender.id)
@@ -925,7 +946,7 @@ ipcMain.handle('save-over', (e, dataUrl: string, edits: string | null) => {
     const j = JSON.parse(edits)
     if (typeof j?.image !== 'string' || !j.image.startsWith('data:image/png;base64,')) throw new Error('Bad edits')
     fs.mkdirSync(EDITS, { recursive: true })
-    fs.writeFileSync(editsFile(file), JSON.stringify({ app: 'SnapForge', version: 1, image: j.image, ops: j.ops, mtime: fs.statSync(file).mtimeMs }))
+    fs.writeFileSync(editsFile(file), JSON.stringify({ app: 'SnapForge', version: 1, path: resolve(file), image: j.image, ops: j.ops, mtime: fs.statSync(file).mtimeMs }))
   }
 })
 
@@ -1183,7 +1204,7 @@ function openTrayMenu() {
 
 /** Opens an image file in the editor; the editor's Save as starts from that file's name. view: a picture opens in view mode
  *  (Explorer's Open with); a PDF or project always opens for editing. */
-async function openInEditor(file: string, view = false) {
+async function openInEditor(file: string, view = false, fresh = false) {
   if (/\.snapforge$/i.test(file)) {
     const project = readProject(file)
     if (!project) return notify(`SnapMark can't open ${basename(file)}: not a SnapForge project.`)
@@ -1198,7 +1219,7 @@ async function openInEditor(file: string, view = false) {
   let image = nativeImage.createFromPath(file)
   if (image.isEmpty()) image = nativeImage.createFromBuffer((await decodeWithWindows(file)) ?? Buffer.alloc(0))
   if (image.isEmpty()) return notify(`SnapMark can't open ${basename(file)}.`)
-  openEditor(image, file, undefined, undefined, view)
+  openEditor(image, file, undefined, undefined, view, fresh)
 }
 // A PDF as one picture of its pages under each other, drawn by Windows' own PDF renderer (Windows.Data.Pdf). It prints
 // a line "y height widthPt heightPt" for each page it drew and "of N" for the page count.
@@ -1610,7 +1631,7 @@ ipcMain.handle('capture-action', async (e, file: unknown, action: unknown) => {
   if (!inStrip(e.sender.id, file) || !fs.existsSync(file)) throw new Error('Not in the recent strip')
   if (action === 'folder') shell.showItemInFolder(file)
   else if (action === 'copy') return copyPng(nativeImage.createFromPath(file).toPNG())
-  else if (action === 'window') openInEditor(file)
+  else if (action === 'window') openInEditor(file, false, true)
   else if (action === 'delete') {
     await shell.trashItem(file) // Recycle Bin, so it can be restored
     fs.rmSync(editsFile(file), { force: true })
@@ -1625,6 +1646,7 @@ ipcMain.handle('capture-action', async (e, file: unknown, action: unknown) => {
 })
 ipcMain.handle('open-recent', (e, file: string) => {
   if (!inStrip(e.sender.id, file)) throw new Error('Not in the recent strip')
+  if (showOpen(file, e.sender.id)) return null // open in another window: two windows never save over each other
   const image = nativeImage.createFromPath(file)
   if (image.isEmpty()) throw new Error('Unreadable image')
   const edits = isCapture(file) ? readEdits(file) : null
@@ -1658,6 +1680,7 @@ ipcMain.handle('settings-set', (_e, key: string, value: unknown): string => {
     config = { ...config, edit: d.edit, quick: d.quick, full: d.full, capture: d.capture }
     saveConfig()
     sendKeys()
+    widget?.webContents.send('widget-keys', Object.fromEntries(widgetKeys()))
     setWidgetStyle(d.widget.style)
   }
   return ''
@@ -1706,8 +1729,9 @@ async function download(a: Asset, file: string, progress: (pct: number) => void)
   if (!r.ok || !r.body) throw new Error(`Download failed (${r.status})`)
   const hash = createHash('sha256')
   const out = fs.createWriteStream(file)
-  const opened = new Promise<void>((res, rej) => (out.once('open', () => res()), out.once('error', rej)))
-  await opened // a resources folder we can't write to fails here, before anything is downloaded
+  const failed = new Promise<never>((_, rej) => out.once('error', rej)) // a full disk: 'drain' and 'finish' never come
+  failed.catch(() => {})
+  await Promise.race([failed, new Promise<void>((res) => out.once('open', () => res()))]) // a resources folder we can't write to fails here, before anything is downloaded
   const reader = r.body.getReader()
   let got = 0
   try {
@@ -1715,12 +1739,13 @@ async function download(a: Asset, file: string, progress: (pct: number) => void)
       const { done, value } = await reader.read()
       if (done) break
       hash.update(value)
-      if (!out.write(value)) await new Promise((res) => out.once('drain', res))
+      if (!out.write(value)) await Promise.race([failed, new Promise((res) => out.once('drain', res))])
       got += value.length
       progress(Math.floor((got * 100) / a.size))
     }
   } finally {
-    await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())))
+    reader.cancel().catch(() => {}) // stops the rest of a failed download; nothing left to stop after a whole one
+    await Promise.race([failed, new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())))])
   }
   if (got !== a.size || hash.digest('hex') !== a.sha256) throw new Error('The download is damaged; try again')
 }
@@ -1910,5 +1935,6 @@ else {
     makeForgeShortcuts()
     registerOpenWith()
     setTimeout(moveLoginToTask, 5000)
+    setTimeout(cleanEdits, 8000)
   })
 }

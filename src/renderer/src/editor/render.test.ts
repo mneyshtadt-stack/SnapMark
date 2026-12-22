@@ -49,6 +49,7 @@ describe('render', () => {
   it('numbers steps in order', () => {
     expect(nextStep([])).toBe(1)
     expect(nextStep([op('step', [1, 1], { n: 1 }), op('rect', [0, 0, 1, 1]), op('step', [2, 2], { n: 2 })])).toBe(3)
+    expect(nextStep([op('step', [1, 1], { n: 2 }), op('step', [2, 2], { n: 3 })])).toBe(4) // step 1 was deleted
   })
 })
 

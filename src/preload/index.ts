@@ -57,7 +57,8 @@ const api = {
   recent: (): Promise<{ folder: string; files: { path: string; t: number }[] }> => ipcRenderer.invoke('recent'),
   stripThumb: (path: string): Promise<string> => ipcRenderer.invoke('strip-thumb', path),
   captureAction: (path: string, action: 'folder' | 'copy' | 'window' | 'delete') => ipcRenderer.invoke('capture-action', path, action),
-  openRecent: (path: string): Promise<{ dataUrl: string; path: string; ops?: unknown; auto?: boolean }> => ipcRenderer.invoke('open-recent', path),
+  /** null: another window already shows it, and is brought forward */
+  openRecent: (path: string): Promise<{ dataUrl: string; path: string; ops?: unknown; auto?: boolean } | null> => ipcRenderer.invoke('open-recent', path),
   /** Applies one setting at once; '' = done, else why not (hotkeys). */
   setSetting: (key: string, value: unknown): Promise<string> => ipcRenderer.invoke('settings-set', key, value),
   settingsData: () => ipcRenderer.invoke('settings-data'),

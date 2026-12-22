@@ -1,5 +1,12 @@
 A fast, free screen capture and annotation tool for Windows.
 
+**New in 2.15.21:**
+- **A capture is never overwritten with another picture.** If you opened another capture while **Redact private details** or **Remove background** was still working, the result could land on that capture and be saved over it. SnapForge now drops the result and asks you to try again.
+- **Open in new window** on the recent strip really opens a new window, and a capture that is already open in another window is brought to the front instead of being opened twice.
+- **Fewer surprises while editing.** Paste in the right-click menu works when you copied a picture in another app, a failed **Save as** tells you why, and step numbers no longer repeat after you delete one.
+- **Originals of redacted captures don't linger.** SnapMark keeps an editable original of each annotated capture. When you delete the capture in File Explorer, that original is now removed the next time SnapMark starts (for captures edited in 2.15.21 or later).
+- **Start with Windows** keeps working when Windows refuses to create the sign-in task, paused hotkeys stay paused, and an update stops with an error instead of hanging when the disk is full.
+
 **New in 2.15.20:**
 - **No more SnapMark button for the widget on the taskbar.** After a restart the widget could get its own (black) taskbar button; it is now a tool window, which Windows never puts on the taskbar.
 

@@ -422,6 +422,10 @@ export default function Editor() {
   const thumbs = useRef(new Map<string, string>())
   const thumbRun = useRef(0)
   const pathRef = useRef('') // the strip's refresh runs from listeners that would see an old path
+  // slow work (OCR, Remove background, the clipboard) must not land on a picture opened or edited meanwhile: a capture would auto-save it over its file
+  const live = useRef({ base, ops })
+  live.current = { base, ops }
+  const unchanged = () => live.current.base === base && live.current.ops === ops
   const refreshRecent = async () => {
     const r = await window.snap.recent()
     const key = (f: { path: string; t: number }) => `${f.path}|${f.t}`
@@ -597,6 +601,7 @@ export default function Editor() {
   const cutImage = async () => {
     if (!base) return
     await copyImage()
+    if (!unchanged()) return
     const blank = toCanvas(base, base.width, base.height)
     const g = blank.getContext('2d')!
     g.fillStyle = '#fff'
@@ -616,13 +621,15 @@ export default function Editor() {
   const cutObjects = async () => {
     if (!sel.length) return
     await copyObjects()
-    remove()
+    if (unchanged()) remove()
   }
   const paste = async () => {
     const dataUrl = await window.snap.clipboardImage()
+    if (!unchanged()) return
     if (dataUrl && base) {
       const img = new Image()
       img.onload = () => {
+        if (!unchanged()) return
         if (samePicture(img, base)) return pasteObjects()
         commit(toCanvas(img, img.naturalWidth, img.naturalHeight), [])
         select([])
@@ -636,7 +643,8 @@ export default function Editor() {
   }
   const pasteObjects = () => {
     const items = sanitizeOps(JSON.parse(localStorage.getItem(CLIP_KEY) ?? '[]'))
-    if (!items.length || !base) return
+    if (!base) return
+    if (!items.length) return flash('Nothing to paste')
     const d = 20 * ++pasteCount.current
     add(...items.map((o) => moveOp(o, d, d)))
     setTool('select')
@@ -664,6 +672,10 @@ export default function Editor() {
     return out.toDataURL(type, 0.92)
   }
   const projectJson = () => JSON.stringify({ app: 'SnapForge', version: 1, image: base!.toDataURL('image/png'), ops })
+  const saveFailed = (err: unknown) => {
+    flash(`Couldn't save: ${(err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`, { error: true })
+    return false
+  }
   /** Ctrl+S: save over the file (a capture also keeps its annotations editable); Untitled asks where. True when saved. */
   const save = async (): Promise<boolean> => {
     if (!canvas.current || !base) return false
@@ -677,8 +689,7 @@ export default function Editor() {
       setSavedAt(time())
       return true
     } catch (err) {
-      flash(`Couldn't save: ${(err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`, { error: true })
-      return false
+      return saveFailed(err)
     } finally {
       setSaving(false)
     }
@@ -720,8 +731,12 @@ export default function Editor() {
       /\.pdf$/i.test(path) ? (/ \(marked up\)\.pdf$/i.test(path) ? path : path.replace(/\.pdf$/i, ' (marked up).pdf'))
         : path && !/\.(png|jpe?g|webp|snapforge)$/i.test(path) ? path.replace(/\.[^.\\/]+$/, '.png') : path)
     if (!p) return false
-    if (/\.snapforge$/i.test(p)) await window.snap.writeProject(p, projectJson())
-    else await window.snap.writeImage(p, encoded(p))
+    try {
+      if (/\.snapforge$/i.test(p)) await window.snap.writeProject(p, projectJson())
+      else await window.snap.writeImage(p, encoded(p))
+    } catch (err) {
+      return saveFailed(err)
+    }
     setPath(p)
     setAuto(false) // a file the user chose: Ctrl+S saves there, nothing saves by itself
     setSavedRev(rev)
@@ -741,7 +756,8 @@ export default function Editor() {
       if (auto) { if (!keepFile() && !(await save())) return } // a capture keeps its edits; a failed save keeps it open
       else if (!(await ask('Open another picture?', 'Your changes to this picture aren’t saved.', 'Discard changes'))) return
     }
-    load(await window.snap.openRecent(p))
+    const d = await window.snap.openRecent(p)
+    if (d) load(d)
   }
   /** A Windows dialog with real verbs instead of OK / Cancel. */
   const ask = (message: string, detail: string, ok: string) => window.snap.ask({ message, detail, ok })
@@ -814,6 +830,7 @@ export default function Editor() {
     flash('Looking for private details…')
     try {
       const found = secretBoxes(await window.snap.ocr(flatten(base, ops).toDataURL('image/png'), true))
+      if (!unchanged()) return flash('The picture changed while it was being read, so nothing was hidden. Try again.', { error: true })
       if (!found.length) return flash('No emails, phone numbers, IP addresses or keys found')
       add(...found.map((b): Op => ({ kind: 'blur', color: '#1b1f24', width: 4, mode: 'solid', pts: [b[0], b[1], b[0] + b[2], b[1] + b[3]] })))
       setTool('select')
@@ -842,6 +859,7 @@ export default function Editor() {
       setBgBusy('Removing background…')
       const { removeBackground } = await import('./bgremove')
       const out = await removeBackground(flat, files!)
+      if (!unchanged()) return flash('The picture changed meanwhile, so its background was kept. Try again.', { error: true })
       if (!out) return flash('No clear subject found – Remove background works best on a person, animal, product or logo, not a landscape', { error: true })
       commit(out, [])
       setSel([])
@@ -1059,7 +1077,6 @@ export default function Editor() {
   }
 
   // ---------- right-click menus ----------
-  const hasClip = () => !!JSON.parse(localStorage.getItem(CLIP_KEY) ?? '[]').length
   const onContext = (e: React.MouseEvent<HTMLCanvasElement>) => {
     e.preventDefault()
     if (!base || text) return
@@ -1138,10 +1155,10 @@ export default function Editor() {
         ? [
             ['Cut', cutObjects, false, 'Ctrl+X'], ['Copy', copyObjects, false, 'Ctrl+C'], ['Duplicate', duplicate, false, 'Ctrl+D'], ['Delete', remove, false, 'Del'], null,
             ['Bring to front', () => reorder('front'), false, 'Ctrl+Shift+]'], ['Send to back', () => reorder('back'), false, 'Ctrl+Shift+['], null,
-            ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A']
+            ['Paste', paste, false, 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A']
           ]
         : [
-            ['Cut', cutImage, false, 'Ctrl+X'], ['Copy image', copyImage, false, 'Ctrl+C'], ['Paste', paste, !hasClip(), 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
+            ['Cut', cutImage, false, 'Ctrl+X'], ['Copy image', copyImage, false, 'Ctrl+C'], ['Paste', paste, false, 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
             ['Save', save, false, 'Ctrl+S'], ['Save as…', saveAs, false, 'Ctrl+Shift+S'], ['Print…', printPicture, false, 'Ctrl+P'], ['Pin to screen', () => window.snap.pinImage(shown().toDataURL('image/png'))],
             ['Set as desktop background', setWallpaper], null,
             ['Grab text from image', () => grabText(null)], ['Redact private details', redactText]
