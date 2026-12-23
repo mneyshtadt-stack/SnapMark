@@ -810,9 +810,9 @@ await step('paint features', async () => {
   // Print preview (Ctrl+P): copies tile the page; Esc closes it without printing
   await key('p', 2); await sleep(500)
   check('Print preview: Ctrl+P opens it', await ev(`!!document.querySelector('[role=dialog][aria-label="Print preview"]')`))
-  await clickC(await ev(`(() => { const b = [...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.trim() === '6'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`))
+  await clickC(await ev(`(() => { const b = [...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.trim() === '6'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`))
   check('Print preview: 6 copies on the page', (await ev(`document.querySelectorAll('[aria-label=Page] img').length`)) === 6)
-  await clickC(await ev(`(() => { const b = [...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.trim() === '1'); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`))
+  await clickC(await ev(`(() => { const b = [...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.trim() === '1'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`))
   await key('Escape')
   check('Print preview: Esc closes it', !(await ev(`!!document.querySelector('[role=dialog]')`)))
 })

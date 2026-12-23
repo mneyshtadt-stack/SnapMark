@@ -79,7 +79,7 @@ Tools (key): Select (V), Arrow (A), Text (T), Callout (C), Shape (R: rectangle, 
 Saving (2.11.0): edits to a capture save by themselves and stay editable when you reopen it; other files use Save (Ctrl+S, over the file) and Save as (Ctrl+Shift+S); closing with unsaved changes asks Save / Don't save / Cancel. Header: Pin to screen, Drag (into a chat, mail or folder), Copy image.
 Objects: click to select, drag to move, Delete to remove, double-click text or a callout to edit it, restyle from the properties panel.
 Open with (2.15.7): right-click a picture in File Explorer › Open with › SnapForge. SnapForge opens PNG, JPEG, BMP, GIF, TIFF, ICO and WebP (and HEIC/AVIF when Windows has their extensions); pictures it can't save back in their own type are saved as PNG.
-PDF mark-up (next version): open a PDF in SnapForge (Open, drag in, or Explorer › Open with › SnapForge). Windows draws its pages, one under the other, to annotate with every tool. Save as › PDF writes "<name> (marked up).pdf" with the same pages and page sizes; the pages are pictures (the PDF's text is no longer selectable), and the original PDF is left as it is. Up to about 14 A4 pages open at once (longer PDFs open their first pages); password-protected PDFs can't be opened.
+PDF mark-up (2.15.8): open a PDF in SnapForge (Open, drag in, or Explorer › Open with › SnapForge). Windows draws its pages, one under the other, to annotate with every tool. Save as › PDF writes "<name> (marked up).pdf" with the same pages and page sizes; the pages are pictures (the PDF's text is no longer selectable), and the original PDF is left as it is. Up to about 14 A4 pages open at once (longer PDFs open their first pages); password-protected PDFs can't be opened.
 PDF view and Pan (2.15.10): a PDF opens at its page width with a page counter in the zoom bar (Page 2 of 4, previous/next, Page Up/Page Down); Fit width replaces Fit, and the zoom menu adds Fit width, Fit page, Actual size and Whole document. Pan tool (hand, after Select; or hold Space with any tool) drags the view around.
 Recent strip keys (2.15.8): Left/Right, Home and End step through the recent captures and open each one.
 Recent strip delete button (2.15.11): an X on a thumbnail's corner (shown on hover) moves that capture, or the Ctrl+click selection, to the Recycle Bin after a confirm.
@@ -296,7 +296,7 @@ SnapMark is not a full Photoshop-style layered image editor. The screenshot is a
 - [PLANNED] TIFF.
 - [PLANNED] BMP.
 - [AVAILABLE] WEBP (keeps transparency).
-- [AVAILABLE] PDF (next version): pages as pictures; a PDF opened in SnapForge keeps its pages and page sizes.
+- [AVAILABLE] PDF (2.15.8): pages as pictures; a PDF opened in SnapForge keeps its pages and page sizes.
 
 Other export functions:
 - [AVAILABLE] Export images individually (Save as, Ctrl+S).
@@ -367,7 +367,7 @@ Other export functions:
    Planned: batch processing, presets, repeatable workflows.
 
 9. Export:
-   Available: PNG, JPG, WebP, PDF (next version), clipboard.
+   Available: PNG, JPG, WebP, PDF, clipboard.
    Planned: native project format, GIF, TIFF, BMP, print, destinations.
 
 10. Collaboration:

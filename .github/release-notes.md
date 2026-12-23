@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.22:**
+**New in 2.15.23:**
+- **A big picture that opens slowly can't replace another one.** If you opened a large picture and quickly moved on to a capture, the large one could finish loading late, land on that capture and be saved over it. SnapForge now ignores a picture you have already moved on from.
+
+**2.15.22:**
 - **Delete the picture you are looking at.** SnapForge has a bin button at the end of the zoom bar, and **Delete** in the picture's right-click menu. It asks first, moves the file to the Recycle Bin and opens the next picture. Marks you haven't saved on a picture that isn't a capture stay on screen, so you can still use Save as.
 
 **2.15.21:**
@@ -10,22 +13,22 @@ A fast, free screen capture and annotation tool for Windows.
 - **Originals of redacted captures don't linger.** SnapMark keeps an editable original of each annotated capture. When you delete the capture in File Explorer, that original is now removed the next time SnapMark starts (for captures edited in 2.15.21 or later).
 - **Start with Windows** keeps working when Windows refuses to create the sign-in task, paused hotkeys stay paused, and an update stops with an error instead of hanging when the disk is full.
 
-**New in 2.15.20:**
+**2.15.20:**
 - **No more SnapMark button for the widget on the taskbar.** After a restart the widget could get its own (black) taskbar button; it is now a tool window, which Windows never puts on the taskbar.
 
-**New in 2.15.19:**
+**2.15.19:**
 - **The widget stays where you put it.** After a restart it comes back to the spot you dragged it to, even when a monitor or the display scaling is ready only after you sign in.
 - **SnapForge starts with your top-left tool.** Drag the tool you use most to the top of the tool rail and SnapForge starts with it.
 
-**New in 2.15.18:**
+**2.15.18:**
 - **Double-click a picture in the folder strip to edit it.** In view mode a click on a thumbnail shows that picture; a double-click opens it for editing. The **Find a feature** box is hidden while you only view a picture; it comes back when you edit.
 - **The tray menu shows a waiting update.** When SnapMark has found a newer version (it checks when it starts), the top of the tray menu says “Version … is available” with **Update now**, instead of only the current version.
 
-**New in 2.15.17:**
+**2.15.17:**
 - **Big photos open and step much faster.** SnapForge shows a camera photo straight from its file instead of converting it first, so opening one or pressing ← → takes a fraction of a second instead of several. The strip along the bottom shows at once and fills in its thumbnails afterwards (from Windows' own thumbnail cache), starting next to the picture you're on.
 - **The folder strip lists every picture of the folder in name order**, as File Explorer does, so → goes to the next file name. It keeps the picture you're on in view.
 
-**New in 2.15.16:**
+**2.15.16:**
 - **Pictures from File Explorer open in view mode.** Open a picture with **Open with › SnapForge** (or double-click it when SnapForge is your picture app) and SnapForge shows just the picture: step through the folder with the arrow buttons or ← →, with the folder's pictures along the bottom. Double-click the picture, press Enter or click **Edit** to start marking it up.
 - **Print preview.** Print… (Ctrl+P) now shows the page first. Choose A4 or Letter, portrait or landscape, fit the picture to the page or print it at a scale, set the margins (None, Narrow, Normal, Wide or each side in mm), and put several copies on one page: 2, 4, 6, 9 or 12, or any number across and down with a gap. SnapForge remembers your choices.
 - **The colour picker moved into the colour palette.** Instead of a separate tool, every colour palette in SnapForge now ends with an eyedropper button. Click it, then click the picture: that colour is used for the tool you're drawing with (or the selected object), and you stay in that tool. Press **I** to start it, **Esc** to cancel. The Fill, Outline, Text color and Border color palettes have one too.

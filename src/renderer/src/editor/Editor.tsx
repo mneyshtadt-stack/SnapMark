@@ -389,9 +389,11 @@ export default function Editor() {
   const load = ({ dataUrl, path, ops: saved, auto: isCapture, pages: pdf, view }: Start) => {
     if (view !== undefined) setViewing(view) // a strip click (open-recent) keeps the mode
     const img = new Image()
+    newest.current = img
     loading.current = true
     const doc = Array.isArray(pdf) && pdf.length ? pdf : null
     img.onload = () => {
+      if (newest.current !== img) return // another picture was opened meanwhile: this one would land on it and auto-save over its file
       const c = toCanvas(img, img.naturalWidth, img.naturalHeight)
       loadedBase.current = c
       setBase(c)
@@ -423,6 +425,7 @@ export default function Editor() {
   const thumbRun = useRef(0)
   const pathRef = useRef('') // the strip's refresh runs from listeners that would see an old path
   // slow work (OCR, Remove background, the clipboard) must not land on a picture opened or edited meanwhile: a capture would auto-save it over its file
+  const newest = useRef<HTMLImageElement | null>(null) // the picture load() is waiting for
   const live = useRef({ base, ops })
   live.current = { base, ops }
   const unchanged = () => live.current.base === base && live.current.ops === ops
