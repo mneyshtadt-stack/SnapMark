@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.21:**
+**New in 2.15.22:**
+- **Delete the picture you are looking at.** SnapForge has a bin button at the end of the zoom bar, and **Delete** in the picture's right-click menu. It asks first, moves the file to the Recycle Bin and opens the next picture. Marks you haven't saved on a picture that isn't a capture stay on screen, so you can still use Save as.
+
+**2.15.21:**
 - **A capture is never overwritten with another picture.** If you opened another capture while **Redact private details** or **Remove background** was still working, the result could land on that capture and be saved over it. SnapForge now drops the result and asks you to try again.
 - **Open in new window** on the recent strip really opens a new window, and a capture that is already open in another window is brought to the front instead of being opened twice.
 - **Fewer surprises while editing.** Paste in the right-click menu works when you copied a picture in another app, a failed **Save as** tells you why, and step numbers no longer repeat after you delete one.

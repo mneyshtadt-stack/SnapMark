@@ -1097,13 +1097,24 @@ export default function Editor() {
   const items = stripFolder ? 'files' : 'captures'
   const copyCapture = (r: Recent) => window.snap.captureAction(r.path, 'copy').then(() => flash('Image copied'))
   const deleteCaptures = async (paths: string[]) => {
-    if (!paths.length) return
+    if (!paths.length) return false
     const many = paths.length > 1
-    if (!(await ask(many ? `Move ${paths.length} ${items} to the Recycle Bin?` : `Move ${basename(paths[0])} to the Recycle Bin?`, 'You can restore them from the Recycle Bin.', 'Move to Recycle Bin'))) return
+    if (!(await ask(many ? `Move ${paths.length} ${items} to the Recycle Bin?` : `Move ${basename(paths[0])} to the Recycle Bin?`, 'You can restore them from the Recycle Bin.', 'Move to Recycle Bin'))) return false
     for (const p of paths) await window.snap.captureAction(p, 'delete')
     setPicked([])
     flash('Moved to the Recycle Bin')
     refreshRecent()
+    return true
+  }
+  /** Delete the open picture (zoom bar, right-click menu), then show its neighbour in the strip. */
+  const canDelete = !!path && (auto || recent.some((r) => r.path === path))
+  const deleteOpen = async () => {
+    const i = recent.findIndex((r) => r.path === path)
+    const next = recent[i + 1] ?? recent[i - 1]
+    if (!(await deleteCaptures([path])) || !next || (dirty && !auto)) return // unsaved marks stay on screen for Save as
+    // not openRecent(): it would first save the edits back to the deleted file
+    const d = await window.snap.openRecent(next.path)
+    if (d) load(d)
   }
   const pickedOr = (r: Recent) => (picked.length > 1 && picked.includes(r.path) ? picked : [r.path])
   // keys in the recent strip (a focused thumbnail or the strip itself); they never reach the editor's handler
@@ -1161,7 +1172,8 @@ export default function Editor() {
             ['Cut', cutImage, false, 'Ctrl+X'], ['Copy image', copyImage, false, 'Ctrl+C'], ['Paste', paste, false, 'Ctrl+V'], ['Select all', selectAll, false, 'Ctrl+A'], null,
             ['Save', save, false, 'Ctrl+S'], ['Save as…', saveAs, false, 'Ctrl+Shift+S'], ['Print…', printPicture, false, 'Ctrl+P'], ['Pin to screen', () => window.snap.pinImage(shown().toDataURL('image/png'))],
             ['Set as desktop background', setWallpaper], null,
-            ['Grab text from image', () => grabText(null)], ['Redact private details', redactText]
+            ['Grab text from image', () => grabText(null)], ['Redact private details', redactText], null,
+            ['Delete', deleteOpen, !canDelete]
           ]
   useEffect(() => {
     if (!menu) return
@@ -1786,6 +1798,11 @@ export default function Editor() {
             </button>
             <span className="mx-1 h-4 w-px bg-line" />
             <span className="px-1.5 whitespace-nowrap tabular-nums text-fg-2">{base ? `${base.width} × ${base.height} px` : ''}</span>
+            <span className="mx-1 h-4 w-px bg-line" />
+            <button aria-label="Delete this picture" title="Delete this picture (moves it to the Recycle Bin)" disabled={!canDelete} onClick={deleteOpen}
+              className="grid h-8 w-8 place-items-center rounded-lg hover:bg-hover hover:text-danger disabled:opacity-40">
+              {I(<path d="M4 6h12M8 6V4h4v2M5.5 6l.7 10h7.6l.7-10M8.5 9v4.5M11.5 9v4.5" />)}
+            </button>
           </div>
         </div>
 
