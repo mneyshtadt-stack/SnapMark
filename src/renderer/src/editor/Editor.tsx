@@ -413,6 +413,7 @@ export default function Editor() {
     setPast([])
     setFuture([])
     setSel([])
+    setWhole(false) // or Del would hit the next picture too
     setText(null)
     setOcr(null)
     setPath(path)
@@ -1001,7 +1002,8 @@ export default function Editor() {
         else if (k === ']' || k === '}') reorder(e.shiftKey ? 'front' : 'forward')
         else if (k === '[' || k === '{') reorder(e.shiftKey ? 'back' : 'backward')
         else return
-      } else if ((k === 'delete' || k === 'backspace') && sel.length) (remove(), flash(`${sel.length > 1 ? `${sel.length} objects` : 'Object'} deleted`, { undo: true }))
+      } else if (k === 'delete' && whole && canDelete) deleteOpen() // Ctrl+A, Del: the picture itself (it asks first)
+      else if ((k === 'delete' || k === 'backspace') && sel.length) (remove(), flash(`${sel.length > 1 ? `${sel.length} objects` : 'Object'} deleted`, { undo: true }))
       else if (k === 'escape' && dropper) setDropper(null)
       else if (k === 'escape') (select([]), setMeasure(null), setZoomMenu(false))
       else if (k === 'i') mainDropper()
@@ -1144,7 +1146,7 @@ export default function Editor() {
     e.preventDefault()
     e.stopPropagation()
   }
-  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash('Picture selected – Ctrl+C copies it, Ctrl+X cuts it'))
+  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash(`Picture selected – Ctrl+C copies it, Ctrl+X cuts it${canDelete ? ', Del deletes it' : ''}`))
   // built at render time, so the actions see the selection the right-click made
   const menuItems: MenuItem[] = !menu
     ? []
@@ -1176,7 +1178,7 @@ export default function Editor() {
             ['Save', save, false, 'Ctrl+S'], ['Save as…', saveAs, false, 'Ctrl+Shift+S'], ['Print…', printPicture, false, 'Ctrl+P'], ['Pin to screen', () => window.snap.pinImage(shown().toDataURL('image/png'))],
             ['Set as desktop background', setWallpaper], null,
             ['Grab text from image', () => grabText(null)], ['Redact private details', redactText], null,
-            ['Delete', deleteOpen, !canDelete]
+            ['Delete', deleteOpen, !canDelete, whole ? 'Del' : undefined]
           ]
   useEffect(() => {
     if (!menu) return
@@ -1802,7 +1804,7 @@ export default function Editor() {
             <span className="mx-1 h-4 w-px bg-line" />
             <span className="px-1.5 whitespace-nowrap tabular-nums text-fg-2">{base ? `${base.width} × ${base.height} px` : ''}</span>
             <span className="mx-1 h-4 w-px bg-line" />
-            <button aria-label="Delete this picture" title="Delete this picture (moves it to the Recycle Bin)" disabled={!canDelete} onClick={deleteOpen}
+            <button aria-label="Delete this picture" title="Delete this picture (moves it to the Recycle Bin) · Ctrl+A, Del" disabled={!canDelete} onClick={deleteOpen}
               className="grid h-8 w-8 place-items-center rounded-lg hover:bg-hover hover:text-danger disabled:opacity-40">
               {I(<path d="M4 6h12M8 6V4h4v2M5.5 6l.7 10h7.6l.7-10M8.5 9v4.5M11.5 9v4.5" />)}
             </button>

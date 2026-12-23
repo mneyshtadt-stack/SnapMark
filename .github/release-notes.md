@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.23:**
+**New in 2.15.24:**
+- **Delete the selected picture with Del.** Press Ctrl+A to select the whole picture, then Del. SnapForge asks first, moves the file to the Recycle Bin and opens the next picture. Marks on the picture go with it; to remove only marks, select them and press Del as before.
+
+**2.15.23:**
 - **A big picture that opens slowly can't replace another one.** If you opened a large picture and quickly moved on to a capture, the large one could finish loading late, land on that capture and be saved over it. SnapForge now ignores a picture you have already moved on from.
 
 **2.15.22:**
