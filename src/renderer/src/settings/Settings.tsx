@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { hotkeyProblem, keyName, shortKey, type After, type Capture, type Hotkey, type HotkeyName, type WidgetStyle } from '../../../shared/keys'
+import { hotkeyProblem, shortKey, type After, type Capture, type Hotkey, type HotkeyName, type WidgetStyle } from '../../../shared/keys'
 import Logo from '../Logo'
 import { Icon, ICONS, Switch } from '../ui'
 

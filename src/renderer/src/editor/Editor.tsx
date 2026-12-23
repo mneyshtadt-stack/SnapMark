@@ -921,7 +921,7 @@ export default function Editor() {
     return (
       <button aria-label={`${label[0].toUpperCase()}${label.slice(1)}: pick from the picture`} aria-pressed={on} title={`Pick the ${label} from the picture${label === 'colour' ? ' (I)' : ''}. Esc cancels`}
         onClick={() => (on ? setDropper(null) : setDropper({ label, set }))}
-        className={`grid ${size} place-items-center rounded-full border ${on ? 'border-accent bg-accent-soft text-accent ring-2 ring-accent ring-offset-1' : 'border-line-strong text-fg-2 hover:bg-hover'}`}>
+        className={`grid ${size} place-items-center rounded-full border ${on ? 'border-accent bg-accent-soft text-accent ring-2 ring-accent ring-offset-1 ring-offset-surface' : 'border-line-strong text-fg-2 hover:bg-hover'}`}>
         <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12.5 3.5l4 4-1.5 1.5-4-4z" /><path d="M11.5 6.5l-7 7-1 3 3-1 7-7" /></svg>
       </button>
     )
@@ -1454,7 +1454,7 @@ export default function Editor() {
         )}
         {['#ffffff', '#1b1f24', '#e5322d', '#f08c00', '#f5c400', '#2f9e44', '#1f6feb'].map((c) => (
           <button key={c} aria-label={`${label}: ${c}`} aria-pressed={value === c} onClick={() => pick(c)}
-            className={`h-6 w-6 rounded-full border ${value === c ? 'ring-2 ring-accent ring-offset-1' : ''} ${c === '#ffffff' ? 'border-line-strong' : 'border-transparent'}`}
+            className={`h-6 w-6 rounded-full border ${value === c ? 'ring-2 ring-accent ring-offset-1 ring-offset-surface' : ''} ${c === '#ffffff' ? 'border-line-strong' : 'border-transparent dark:border-line-strong'}`}
             style={{ background: c }} />
         ))}
         <label title={`${label}: custom`} className="relative h-6 w-6 cursor-pointer rounded-full border border-line-strong bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]">
@@ -1496,8 +1496,9 @@ export default function Editor() {
         </div>
         {/* Find a feature: type what you want to do (Ctrl+F) */}
         {/* invisible, not removed, in view mode: keeps the top bar's layout and can't take focus (Ctrl+F too) */}
-        <div className={`${viewing ? 'invisible' : ''} relative mx-2 max-w-[340px] min-w-[120px] flex-1`}>
-          <div className={`flex h-9 items-center gap-2 rounded-lg border px-2.5 text-fg-2 ${finder ? 'border-accent bg-surface' : 'border-line-strong bg-sunken hover:border-fg-3'}`}>
+        <div className={`${viewing ? 'invisible' : ''} relative mx-2 max-w-[340px] ${finder ? 'min-w-[80px]' : 'min-w-[42px]'} min-[950px]:min-w-[120px] min-[1150px]:min-w-[215px] flex-1`}>
+          {/* a label: in a narrow window only the magnifier shows, and a click on it opens the field */}
+          <label title="Find a feature · Ctrl+F" className={`flex h-9 items-center gap-2 rounded-lg border px-2.5 text-fg-2 ${finder ? 'border-accent bg-surface' : 'max-[950px]:gap-0 border-line-strong bg-sunken hover:border-fg-3'}`}>
             {I(<><circle cx="8.5" cy="8.5" r="5.5" /><path d="M12.5 12.5L17 17" /></>)}
             <input ref={findInput} aria-label="Find a feature" placeholder="Find a feature…" value={finder?.q ?? ''}
               role="combobox" aria-expanded={!!finder && found.length > 0} aria-controls="find-list" aria-activedescendant={finder && found.length ? `find-${finder.i}` : undefined}
@@ -1514,7 +1515,7 @@ export default function Editor() {
                 else if (e.key === 'Enter' && found[finder.i]) (e.preventDefault(), goFeature(found[finder.i]))
               }} />
             {!finder && <kbd className="hidden shrink-0 min-[1150px]:inline rounded-sm border border-line px-1 text-[11px] text-fg-3">Ctrl+F</kbd>}
-          </div>
+          </label>
           {finder && (
             // pointerdown is cancelled so the field keeps focus (and the list stays) until a result is clicked
             <div className="pop-in absolute top-11 left-0 z-50 w-[420px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-line-strong bg-surface text-fg shadow-[0_12px_40px_rgba(16,24,40,.25)]"
@@ -1556,7 +1557,7 @@ export default function Editor() {
             className="flex h-9 cursor-grab items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-sm hover:bg-hover active:cursor-grabbing"
           >
             {I(<path d="M7 4.5h.01M7 10h.01M7 15.5h.01M13 4.5h.01M13 10h.01M13 15.5h.01" strokeWidth="2.6" />)}
-            Drag
+            <span className="max-[950px]:hidden">Drag</span>
           </span>
           <button className={`${BTN} !h-9 !border-accent !bg-accent !px-4 font-semibold text-white hover:!bg-accent-hover`} onClick={copyImage} title="Copy image · Ctrl+C">
             {I(<><rect x="7" y="7" width="10" height="10" rx="1.5" /><path d="M13 7V4.5A1.5 1.5 0 0 0 11.5 3h-7A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13H7" /></>)}
@@ -1615,8 +1616,8 @@ export default function Editor() {
           ))}
         </nav>
 
-        {/* canvas */}
-        <div className="relative flex min-w-0 flex-1">
+        {/* canvas (a container: the zoom bar drops the picture size when it gets narrow) */}
+        <div className="@container relative flex min-w-0 flex-1">
           {viewing && recent.length > 1 && ([[-1, 'Previous picture', 'M12.5 4l-6 6 6 6', 'left-3'], [1, 'Next picture', 'M7.5 4l6 6-6 6', 'right-3']] as const).map(([d, label, icon, side]) => (
             <button key={d} aria-label={label} title={`${label} · ${d < 0 ? '←' : '→'}`} onClick={() => step(d)}
               className={`absolute top-1/2 z-10 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full border border-line-strong bg-surface/90 text-fg shadow-md hover:bg-hover ${side}`}>
@@ -1801,8 +1802,8 @@ export default function Editor() {
               className={`grid h-8 w-8 place-items-center rounded-lg ${grid ? 'bg-accent-soft text-accent' : 'hover:bg-hover'}`}>
               {I(<path d="M3 7h14M3 13h14M7 3v14M13 3v14" />)}
             </button>
-            <span className="mx-1 h-4 w-px bg-line" />
-            <span className="px-1.5 whitespace-nowrap tabular-nums text-fg-2">{base ? `${base.width} × ${base.height} px` : ''}</span>
+            <span className="mx-1 hidden h-4 w-px bg-line @min-[400px]:block" />
+            <span className="hidden px-1.5 whitespace-nowrap tabular-nums text-fg-2 @min-[400px]:block">{base ? `${base.width} × ${base.height} px` : ''}</span>
             <span className="mx-1 h-4 w-px bg-line" />
             <button aria-label="Delete this picture" title="Delete this picture (moves it to the Recycle Bin) · Ctrl+A, Del" disabled={!canDelete} onClick={deleteOpen}
               className="grid h-8 w-8 place-items-center rounded-lg hover:bg-hover hover:text-danger disabled:opacity-40">
@@ -1985,7 +1986,7 @@ export default function Editor() {
                       aria-label={c}
                       aria-pressed={style.color === c}
                       onClick={() => restyle({ color: c })}
-                      className={`h-7 w-7 rounded-full border ${style.color === c ? 'ring-2 ring-accent ring-offset-2' : ''} ${c === '#ffffff' ? 'border-line-strong' : 'border-transparent'}`}
+                      className={`h-7 w-7 rounded-full border ${style.color === c ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface' : ''} ${c === '#ffffff' ? 'border-line-strong' : 'border-transparent dark:border-line-strong'}`}
                       style={{ background: c }}
                     />
                   ))}

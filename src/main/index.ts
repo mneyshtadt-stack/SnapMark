@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import {
-  captureName, freeName, HOTKEYS, hotkeyProblem, isNewer, isWidgetStyle, keyName, parseConfig, shortKey, widgetOrder,
+  captureName, freeName, HOTKEYS, hotkeyProblem, isNewer, isWidgetStyle, parseConfig, shortKey, widgetOrder,
   type Capture, type Config, type Hotkey, type HotkeyName, type WidgetStyle
 } from '../shared/keys'
 import { Stitcher, type Frame } from '../shared/stitch'

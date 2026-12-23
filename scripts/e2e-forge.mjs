@@ -18,6 +18,7 @@ const call = (method, params = {}) =>
     ws.addEventListener('message', on)
     ws.send(JSON.stringify({ id: my, method, params }))
   })
+await call('Emulation.setFocusEmulationEnabled', { enabled: true }) // else the run stalls or fails when someone uses the PC meanwhile
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const ev = async (expr) => {
   const r = await call('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })

@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.24:**
+**New in 2.15.25:**
+- **SnapForge fits narrow windows.** The file name stays readable, the top bar no longer runs off the edge, and the bin button stays in the zoom bar. **Find a feature** has room for its text, and in a narrow window it becomes a magnifier you click.
+- **Better dark mode.** Sliders no longer have a glaring white track, and dark colours in the palettes have an edge.
+
+**2.15.24:**
 - **Delete the selected picture with Del.** Press Ctrl+A to select the whole picture, then Del. SnapForge asks first, moves the file to the Recycle Bin and opens the next picture. Marks on the picture go with it; to remove only marks, select them and press Del as before.
 
 **2.15.23:**
