@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
-import { arrange, blockSize, bounds, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, POLYS, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
+import { arrange, blockSize, bounds, dragFrame, drawOp, frame, hit, ink, moveOp, nextStep, pictures, POLYS, render, resizeBy, resizeOp, sanitizeOps, stepLabel, topHit, type Op } from './render'
 import { adjust, applyMask, beautify, border, crop, cutOut, erase, forOcr, maskInput, flip, floodFill, resize, rotate90, shadow, skew } from './image'
 import { captureName, freeName, hotkeyProblem, isNewer, keyName, parseConfig, widgetOrder, DEFAULT_CAPTURE, DEFAULT_KEYS } from '../../../shared/keys'
 import { selRect } from '../overlay/Overlay'
@@ -105,6 +105,25 @@ describe('object editing', () => {
     expect(ok).toHaveLength(1)
     expect(ok[0].rot).toBe(1)
     expect(sanitizeOps('nope')).toEqual([])
+  })
+  it('draws a pasted picture in its box, keeps its proportions from a corner and only accepts picture data', () => {
+    const red = createCanvas(10, 5)
+    const g = red.getContext('2d')
+    g.fillStyle = '#ff0000'
+    g.fillRect(0, 0, 10, 5)
+    const img = 'data:image/png;base64,AAAA'
+    pictures.set(img, red as unknown as CanvasImageSource)
+    const p = op('image', [50, 50, 90, 70], { img })
+    const b = blank()
+    drawOp(b.ctx, p)
+    expect([...b.ctx.getImageData(70, 60, 1, 1).data]).toEqual([255, 0, 0, 255])
+    expect([...b.ctx.getImageData(45, 60, 1, 1).data]).toEqual([255, 255, 255, 255])
+    expect(topHit(b.ctx, [p], 70, 60)).toBe(0)
+    expect(resizeBy(b.ctx, p, frame(b.ctx, p), 'se', 40, 0).pts).toEqual([50, 50, 130, 90])
+    expect(resizeBy(b.ctx, p, frame(b.ctx, p), 'nw', -40, 0).pts).toEqual([10, 30, 90, 70])
+    expect(resizeBy(b.ctx, p, frame(b.ctx, p), 'e', 40, 0).pts).toEqual([50, 50, 130, 70])
+    expect(sanitizeOps([p])[0].img).toBe(img)
+    expect(sanitizeOps([{ ...p, img: 'https://example.com/a.png' }, { ...p, img: undefined }])).toEqual([])
   })
   it('keeps the opposite side in place when resizing a rotated shape', () => {
     const r = op('rect', [50, 90, 150, 110], { rot: Math.PI / 2 }) // upright bar, centre (100, 100)

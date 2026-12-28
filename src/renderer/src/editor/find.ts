@@ -3,7 +3,7 @@
 // (a control's aria-label or its visible text). Keep names in step with the wiki's Find-a-feature page.
 
 export type Cmd =
-  | 'open' | 'new' | 'save' | 'saveAs' | 'print' | 'copy' | 'pin' | 'wallpaper' | 'folder' | 'settings'
+  | 'open' | 'new' | 'save' | 'saveAs' | 'print' | 'copy' | 'paste' | 'pin' | 'wallpaper' | 'folder' | 'settings'
   | 'grid' | 'fit' | 'actual' | 'recent' | 'undo' | 'redo' | 'help' | 'redactAuto' | 'grabAll'
 
 export type Feature = {
@@ -82,6 +82,7 @@ export const FEATURES: Feature[] = [
   C('Save as PNG, JPG, WebP, PDF or project', 'saveAs', 'save as export png jpg jpeg webp pdf snapforge project format', 'Top bar › Save as… · Ctrl+Shift+S'),
   C('Print', 'print', 'print printer paper', 'File › Print… · Ctrl+P'),
   C('Copy image', 'copy', 'copy clipboard image paste share', 'Top bar › Copy image · Ctrl+C'),
+  C('Put a copied picture on top', 'paste', 'paste insert add picture image logo photo overlay combine merge layer second', 'Right-click the picture › Paste · Ctrl+V'),
   C('Pin to screen', 'pin', 'pin float on top always keep sticky', 'Top bar › Pin to screen'),
   C('Set as desktop background', 'wallpaper', 'wallpaper desktop background', 'Right-click the picture › Set as desktop background'),
   C('Open captures folder', 'folder', 'folder captures files explorer pictures library', 'File › Open captures folder'),

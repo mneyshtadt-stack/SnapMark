@@ -585,6 +585,38 @@ await step('cut whole picture', async () => {
   check('Ctrl+Z brings the picture back', (await ev('__sum()')) === before)
 })
 
+await step('paste a picture on top', async () => {
+  await reset()
+  // a 200 x 100 red picture copied "in another app" (copy without marks is an ordinary picture on the clipboard)
+  const copyRed = (w, h) => ev(`(() => { const c = document.createElement('canvas'); c.width = ${w}; c.height = ${h}; const g = c.getContext('2d'); g.fillStyle = '#f00'; g.fillRect(0, 0, ${w}, ${h}); return window.snap.copy(c.toDataURL()) })()`)
+  await copyRed(200, 100)
+  await key('v', CTRL); await sleep(500)
+  let s = await S()
+  const p = s.ops[0]?.pts ?? []
+  check('paste: the picture lands on top as an object', s.ops.length === 1 && s.ops[0].kind === 'image' && s.w === 800 && s.h === 500 && p[2] - p[0] === 200 && p[3] - p[1] === 100 && s.sel.join() === '0', p)
+  const mid = [(p[0] + p[2]) / 2, (p[1] + p[3]) / 2]
+  check('paste: it is drawn', (await ev(`__px(${mid})`)).join() === '255,0,0,255')
+  await drag(...mid, mid[0] - 100, mid[1] - 50)
+  s = await S()
+  check('paste: it moves', Math.abs(s.ops[0].pts[0] - (p[0] - 100)) <= 2 && Math.abs(s.ops[0].pts[1] - (p[1] - 50)) <= 2, s.ops[0].pts)
+  await key('c', CTRL); await sleep(300); await key('v', CTRL); await sleep(500)
+  check('paste: a copied picture object pastes as an object', (await S()).ops.length === 2)
+  await key('z', CTRL); await key('z', CTRL); await key('z', CTRL)
+  check('paste: undo takes it away', (await S()).ops.length === 0)
+  await key('Escape'); await key('c', CTRL); await sleep(300); await key('v', CTRL); await sleep(500)
+  s = await S()
+  check('paste: SnapForge\'s own Copy image pastes on top, a bit smaller', s.ops.length === 1 && s.ops[0].kind === 'image' && s.ops[0].pts.join() === '80,50,720,450', s.ops[0]?.pts)
+  await key('z', CTRL)
+  await copyRed(1600, 400)
+  await key('v', CTRL); await sleep(500)
+  const q = (await S()).ops[0]?.pts ?? []
+  check('paste: a larger picture is made smaller to fit, same proportions', q[2] - q[0] === 640 && q[3] - q[1] === 160, q)
+  await key('a', CTRL); await key('v', CTRL); await sleep(500)
+  s = await S()
+  check('Ctrl+A, Ctrl+V: replaces the picture', s.w === 1600 && s.h === 400 && s.ops.length === 0, [s.w, s.h])
+  await key('z', CTRL); await key('z', CTRL)
+})
+
 await step('crop cut', async () => {
   await key('x')
   await panel('Crop')

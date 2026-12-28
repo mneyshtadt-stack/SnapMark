@@ -51,6 +51,7 @@ SnapForge has its own Start menu entry and desktop shortcut, so you can use it a
 
 - **Annotate.** Arrows (curved, two heads, shadow), text in any font, callouts in six shapes, numbered steps that count themselves, stamps, highlight, magnify and spotlight.
 - **Paint and draw.** Pen, fill and eraser, rectangles, ellipses, lines and 14 more shapes (stars, arrows, heart, lightning), an eyedropper in every colour palette, a measuring tool and gridlines.
+- **Combine pictures.** Paste a copied picture on top of the open one, then move, resize, rotate or fade it.
 - **Edit the whole picture.** The Image tab has crop and cut out, rotate and flip, resize by percent or pixels, skew, brightness and contrast, border and shadow.
 - **AI on your PC.** **Remove background** cuts out the subject in seconds, and Fill and Eraser can make any area see-through (saved as a transparent PNG). Nothing is uploaded.
 - **Hide what's private.** Redact with a solid box, pixelate or blur, and let SnapForge find emails, phone numbers, IP addresses, card numbers and keys for you.

@@ -22,9 +22,10 @@ const api = {
   /** A selection that crosses displays is drawn on every overlay. */
   overlaySel: (r: Rect | null) => ipcRenderer.send('overlay-sel', r),
   onOverlaySel: (cb: (r: Rect | null) => void) => ipcRenderer.on('overlay-sel', (_e, r) => cb(r)),
-  copy: (dataUrl: string) => ipcRenderer.invoke('copy', dataUrl),
+  /** ops: the marks behind this picture (JSON) when marks were copied; Ctrl+V in SnapForge then pastes those */
+  copy: (dataUrl: string, ops?: string) => ipcRenderer.invoke('copy', dataUrl, ops),
   /** A picture on the clipboard that did not come from an editor, as a data URL. */
-  clipboardImage: (): Promise<string | null> => ipcRenderer.invoke('clipboard-image'),
+  clipboardImage: (): Promise<{ image: string | null; ops: string }> => ipcRenderer.invoke('clipboard-image'),
   /** Opens a dropped file in SnapForge. */
   openFile: (file: File) => ipcRenderer.invoke('open-file', webUtils.getPathForFile(file)),
   saveDialog: (defaultPath: string): Promise<string | null> => ipcRenderer.invoke('save-dialog', defaultPath),

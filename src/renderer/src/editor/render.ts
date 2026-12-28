@@ -1,7 +1,7 @@
 // Pure drawing of annotation ops (port of v1 Python render()). Works on any 2D canvas context.
 export type Kind =
-  | 'arrow' | 'rect' | 'ellipse' | 'line' | 'pen' | 'text' | 'highlight' | 'blur' | 'step' | 'callout' | 'stamp' | 'magnify' | 'spotlight'
-export const KINDS: Kind[] = ['arrow', 'rect', 'ellipse', 'line', 'pen', 'text', 'highlight', 'blur', 'step', 'callout', 'stamp', 'magnify', 'spotlight']
+  | 'arrow' | 'rect' | 'ellipse' | 'line' | 'pen' | 'text' | 'highlight' | 'blur' | 'step' | 'callout' | 'stamp' | 'magnify' | 'spotlight' | 'image'
+export const KINDS: Kind[] = ['arrow', 'rect', 'ellipse', 'line', 'pen', 'text', 'highlight', 'blur', 'step', 'callout', 'stamp', 'magnify', 'spotlight', 'image']
 export interface Op {
   kind: Kind
   color: string
@@ -37,8 +37,12 @@ export interface Op {
   tc?: string // callout: text colour (default black or white, whichever reads on the fill)
   pad?: number // text, callout: padding as a share of the font size (default 0.3 text box, 0.55 callout)
   shape?: CShape // callout: bubble shape, default 'round'
+  img?: string // image: a picture pasted on top, as a data URL (decoded in `pictures`)
   mode?: Redact // blur (the Redact tool): solid box, pixelate or blur; missing = pixelate (projects before 2.11)
 }
+/** Decoded pictures of image ops by data URL: drawing can't wait, so the editor fills this before such an op is shown.
+ *  shortcut: kept until the window closes (undo needs them), evict if someone pastes hundreds */
+export const pictures = new Map<string, CanvasImageSource>()
 /** How the Redact tool hides an area. Only solid is safe for text: pixelated or blurred large text can sometimes be read back. */
 export type Redact = 'solid' | 'pixel' | 'blur'
 export const REDACTS: Redact[] = ['solid', 'pixel', 'blur']
@@ -110,7 +114,7 @@ export function stepLabel(n: number, seq: Seq = 'num') {
 }
 
 /** Kinds that turn with a rotation handle; the others are reshaped through their points. */
-export const canRotate = (k: Kind) => k === 'rect' || k === 'ellipse' || k === 'text' || k === 'stamp' || k === 'highlight'
+export const canRotate = (k: Kind) => k === 'rect' || k === 'ellipse' || k === 'text' || k === 'stamp' || k === 'highlight' || k === 'image'
 /** Kinds whose resize changes their size setting (text height) rather than their points. */
 export const sized = (k: Kind) => k === 'text' || k === 'stamp' || k === 'step' || k === 'callout'
 type Ctx = CanvasRenderingContext2D
@@ -509,6 +513,12 @@ export function drawOp(ctx: Ctx, op: Op) {
       ctx.stroke()
       break
     }
+    case 'image': {
+      const pic = pictures.get(op.img ?? '')
+      ctx.imageSmoothingQuality = 'high'
+      if (pic) ctx.drawImage(pic, ...box(p))
+      break
+    }
     case 'spotlight':
       // dim everything outside the box
       ctx.globalAlpha = 0.55 * (op.opacity ?? 1)
@@ -551,7 +561,7 @@ export function bounds(ctx: Ctx, op: Op): Box {
   }
   const xs = p.filter((_, i) => i % 2 === 0)
   const ys = p.filter((_, i) => i % 2 === 1)
-  const pad = kind === 'highlight' || kind === 'blur' || kind === 'magnify' || kind === 'spotlight' ? 0 : w / 2
+  const pad = kind === 'highlight' || kind === 'blur' || kind === 'magnify' || kind === 'spotlight' || kind === 'image' ? 0 : w / 2
   const x = Math.min(...xs) - pad
   const y = Math.min(...ys) - pad
   return [x, y, Math.max(...xs) + pad - x, Math.max(...ys) + pad - y]
@@ -641,7 +651,13 @@ export function resizeOp(op: Op, from: Box, to: Box): Op {
 
 /** Resizes by dragging `handle` (dx, dy in the op's own unrotated frame); the opposite side stays where it is on screen. */
 export function resizeBy(ctx: Ctx, op: Op, from: Box, handle: string, dx: number, dy: number): Op {
-  const next = resizeOp(op, from, dragFrame(from, handle, dx, dy))
+  const to = dragFrame(from, handle, dx, dy)
+  if (op.kind === 'image' && handle.length === 2) {
+    // a picture's corners keep its proportions; its sides stretch it
+    const k = Math.max(to[2] / from[2], to[3] / from[3])
+    ;[to[2], to[3]] = [from[2] * k, from[3] * k]
+  }
+  const next = resizeOp(op, from, to)
   const r = op.rot && canRotate(op.kind) ? op.rot : 0
   // the fixed point (opposite handle) on screen, around the frame's centre, which is also the rotation centre
   const fixed = (b: Box) => {
@@ -680,10 +696,12 @@ export function sanitizeOps(data: unknown): Op[] {
   if (!Array.isArray(data)) return []
   return data.flatMap((o): Op[] => {
     if (!o || typeof o !== 'object') return []
-    const { kind, color, width, pts, text, n, opacity, fill, round, fx, hollow, rot, zoom, dash, heads, seq, shadow, s0, s1, curve, font, bold, italic, under, strike, align, poly, bg, line, tc, pad, shape, mode } = o as Record<string, unknown>
+    const { kind, color, width, pts, text, n, opacity, fill, round, fx, hollow, rot, zoom, dash, heads, seq, shadow, s0, s1, curve, font, bold, italic, under, strike, align, poly, bg, line, tc, pad, shape, mode, img } = o as Record<string, unknown>
     const col = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v)
     const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
     if (!KINDS.includes(kind as Kind) || typeof color !== 'string' || !num(width) || !Array.isArray(pts) || !pts.length || !pts.every(num)) return []
+    const pic = typeof img === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(img)
+    if (kind === 'image' && (!pic || pts.length !== 4)) return []
     return [{
       kind: kind as Kind, color: color.slice(0, 32), width: width as number, pts: pts as number[],
       ...(typeof text === 'string' && { text: text.slice(0, 2000) }), ...(num(n) && { n: n as number }),
@@ -700,7 +718,8 @@ export function sanitizeOps(data: unknown): Op[] {
       ...(col(bg) && { bg: bg as string }), ...(col(line) && { line: line as string }), ...(col(tc) && { tc: tc as string }),
       ...(num(pad) && { pad: Math.min(2, Math.max(0, pad as number)) }),
       ...(CSHAPES.includes(shape as CShape) && shape !== 'round' && { shape: shape as CShape }),
-      ...(kind === 'blur' && REDACTS.includes(mode as Redact) && { mode: mode as Redact })
+      ...(kind === 'blur' && REDACTS.includes(mode as Redact) && { mode: mode as Redact }),
+      ...(kind === 'image' && { img: img as string })
     }]
   })
 }

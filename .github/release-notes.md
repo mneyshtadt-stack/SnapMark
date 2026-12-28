@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.25:**
+**New in 2.15.26:**
+- **Put one picture on top of another.** Copy a picture and press Ctrl+V in SnapForge: it lands on the open picture as an object you can move, resize, rotate, fade and put in front or behind. It stays movable when you reopen the capture. Before, Ctrl+V replaced the open picture; to do that, press Ctrl+A first.
+- **Copy image pastes into another picture.** A picture copied with SnapForge's own Copy image could not be pasted in SnapForge.
+
+**2.15.25:**
 - **SnapForge fits narrow windows.** The file name stays readable, the top bar no longer runs off the edge, and the bin button stays in the zoom bar. **Find a feature** has room for its text, and in a narrow window it becomes a magnifier you click.
 - **Better dark mode.** Sliders no longer have a glaring white track, and dark colours in the palettes have an edge.
 

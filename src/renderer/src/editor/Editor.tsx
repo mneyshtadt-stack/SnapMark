@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  arrange, box, canRotate, CSHAPES, dashable, drawOp, FONTS, frame, ink, moveOp, nextStep, opFont, polyPath, POLYS, REDACTS, render, resizeBy, sanitizeOps, shadowable, sized, textSize, topHit,
+  arrange, box, canRotate, CSHAPES, dashable, drawOp, FONTS, frame, ink, moveOp, nextStep, opFont, pictures, polyPath, POLYS, REDACTS, render, resizeBy, sanitizeOps, shadowable, sized, textSize, topHit,
   type Align, type Box, type CShape, type Dash, type Fx, type Kind, type Op, type Poly, type Redact, type Seq
 } from './render'
 import Logo from '../Logo'
@@ -254,11 +254,10 @@ function savedSettings() {
 
 const NAMES: Record<Kind, string> = {
   arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line', pen: 'Pen', text: 'Text', highlight: 'Highlight',
-  blur: 'Redaction', step: 'Step', callout: 'Callout', stamp: 'Stamp', magnify: 'Magnify', spotlight: 'Spotlight'
+  blur: 'Redaction', step: 'Step', callout: 'Callout', stamp: 'Stamp', magnify: 'Magnify', spotlight: 'Spotlight', image: 'Picture'
 }
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 const CURSOR: Record<string, string> = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' }
-const CLIP_KEY = 'snapforge-clipboard' // shared by every SnapForge window
 const isShape = (o: Op) => o.kind === 'rect' || o.kind === 'ellipse' || o.kind === 'line'
 
 const basename = (p: string) => p.split(/[\\/]/).pop() ?? p
@@ -297,13 +296,18 @@ const NUM = 'h-8 w-full rounded-lg border border-line-strong px-2 text-sm'
 const SEG = (on: boolean) => `h-7 flex-1 rounded-lg text-xs ${on ? 'bg-surface font-semibold shadow-[0_1px_3px_rgba(0,0,0,.15)]' : 'hover:bg-hover'}`
 const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]
 
-/** True when an image has exactly the pixels of a canvas (the capture just copied, pasted back into its own window). */
-function samePicture(img: HTMLImageElement, c: HTMLCanvasElement) {
-  if (img.naturalWidth !== c.width || img.naturalHeight !== c.height) return false
-  const a = toCanvas(img, c.width, c.height).getContext('2d')!.getImageData(0, 0, c.width, c.height).data
-  const b = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
-  return true
+/** All white: a new picture, or what is left after cutting the whole picture. */
+const isBlank = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.every((v) => v === 255)
+
+/** Decodes the pictures inside the ops, so they can be drawn at once; drops ops whose picture is damaged. */
+async function withPictures(ops: Op[]) {
+  await Promise.all(ops.map(async ({ img }) => {
+    if (!img || pictures.has(img)) return
+    const pic = new Image()
+    pic.src = img
+    await pic.decode().then(() => pictures.set(img, pic), () => {})
+  }))
+  return ops.filter((o) => !o.img || pictures.has(o.img))
 }
 
 export default function Editor() {
@@ -392,11 +396,13 @@ export default function Editor() {
     newest.current = img
     loading.current = true
     const doc = Array.isArray(pdf) && pdf.length ? pdf : null
-    img.onload = () => {
+    img.onload = async () => {
+      const marks = await withPictures(sanitizeOps(saved)) // before they show: auto-save must never write the file without them
       if (newest.current !== img) return // another picture was opened meanwhile: this one would land on it and auto-save over its file
       const c = toCanvas(img, img.naturalWidth, img.naturalHeight)
       loadedBase.current = c
       setBase(c)
+      setOps(marks)
       // a PDF opens at its page width, like a PDF reader; a picture fits the window
       setZoom(doc ? fitWidth(img.naturalWidth) : Math.min(1, fitZoom(img.naturalWidth, img.naturalHeight)))
       scrollTo.current = 0
@@ -409,7 +415,7 @@ export default function Editor() {
     setRev(0)
     setSavedRev(0)
     img.src = dataUrl
-    setOps(sanitizeOps(saved))
+    setOps([])
     setPast([])
     setFuture([])
     setSel([])
@@ -551,7 +557,7 @@ export default function Editor() {
     setWhole(false)
     coalesce.current = ''
     const o = ops[next[0]]
-    if (!o) return
+    if (!o || o.kind === 'image') return // a pasted picture has no colour or size to pick up
     setStyle((st) => ({
       ...st, color: o.color, width: o.width, opacity: o.opacity ?? 1, fill: !!o.fill,
       ...(dashable(o.kind) && { dash: o.dash ?? 'solid' }), ...(o.kind === 'arrow' && { heads: o.heads ?? 'end' }),
@@ -616,10 +622,9 @@ export default function Editor() {
     flash('Picture cut and copied – paste it with Ctrl+V', { undo: true })
   }
   const copyObjects = async () => {
-    localStorage.setItem(CLIP_KEY, JSON.stringify(sel.map((i) => ops[i])))
     pasteCount.current = 0
     // the annotated image goes to the Windows clipboard too, so Ctrl+V works in other apps
-    if (canvas.current) await window.snap.copy(shown().toDataURL('image/png'))
+    if (canvas.current) await window.snap.copy(shown().toDataURL('image/png'), JSON.stringify(sel.map((i) => ops[i])))
     flash(`${sel.length} object${sel.length > 1 ? 's' : ''} copied (image on clipboard)`)
   }
   const cutObjects = async () => {
@@ -628,26 +633,37 @@ export default function Editor() {
     if (unchanged()) remove()
   }
   const paste = async () => {
-    const dataUrl = await window.snap.clipboardImage()
+    const clip = await window.snap.clipboardImage()
+    if (!unchanged() || !base) return
+    if (!clip.image) return pasteObjects(clip.ops)
+    const [pic] = await withPictures([{ kind: 'image', color: style.color, width: style.width, pts: [0, 0, 1, 1], img: clip.image }])
     if (!unchanged()) return
-    if (dataUrl && base) {
-      const img = new Image()
-      img.onload = () => {
-        if (!unchanged()) return
-        if (samePicture(img, base)) return pasteObjects()
-        commit(toCanvas(img, img.naturalWidth, img.naturalHeight), [])
-        select([])
-        setZoom(Math.min(1, fitZoom(img.naturalWidth, img.naturalHeight)))
-        flash('Picture pasted from the clipboard', { undo: true })
-      }
-      img.src = dataUrl
-      return
+    if (!pic) return flash("Couldn't read the copied picture", { error: true })
+    const img = pictures.get(clip.image) as HTMLImageElement
+    const [w, h] = [img.naturalWidth, img.naturalHeight]
+    setViewing(false)
+    // an empty picture becomes the pasted one, and so does a selected one (Ctrl+A); otherwise it goes on top, as an object
+    if (whole || (!ops.length && isBlank(base))) {
+      commit(toCanvas(img, w, h), [])
+      select([])
+      setZoom(Math.min(1, fitZoom(w, h)))
+      return flash('Picture pasted from the clipboard', { undo: true })
     }
-    pasteObjects()
+    // too large, or just as large (it would hide the whole picture): a bit smaller than the picture
+    const k = w > base.width || h > base.height || (w === base.width && h === base.height) ? Math.min((base.width * 0.8) / w, (base.height * 0.8) / h) : 1
+    // in the middle of the part on screen, inside the picture
+    const [a, c] = [area.current!.getBoundingClientRect(), canvas.current!.getBoundingClientRect()]
+    const place = (a0: number, a1: number, c0: number, c1: number, full: number, size: number) =>
+      Math.round(Math.max(0, Math.min(full - size, (((Math.max(a0, c0) + Math.min(a1, c1)) / 2 - c0) / (c1 - c0)) * full - size / 2)))
+    const x = place(a.left, a.right, c.left, c.right, base.width, w * k)
+    const y = place(a.top, a.bottom, c.top, c.bottom, base.height, h * k)
+    add({ ...pic, pts: [x, y, x + w * k, y + h * k] })
+    setTool('select')
+    flash('Picture pasted on top – drag it to move, or a corner to resize', { undo: true })
   }
-  const pasteObjects = () => {
-    const items = sanitizeOps(JSON.parse(localStorage.getItem(CLIP_KEY) ?? '[]'))
-    if (!base) return
+  const pasteObjects = async (json: string) => {
+    const items = await withPictures(sanitizeOps(JSON.parse(json)))
+    if (!base || !unchanged()) return
     if (!items.length) return flash('Nothing to paste')
     const d = 20 * ++pasteCount.current
     add(...items.map((o) => moveOp(o, d, d)))
@@ -1056,7 +1072,7 @@ export default function Editor() {
     findInput.current?.blur()
     if (f.run) {
       const run: Record<NonNullable<Feature['run']>, () => unknown> = {
-        open: openPicture, new: newPicture, save, saveAs, print: printPicture, copy: copyImage,
+        open: openPicture, new: newPicture, save, saveAs, print: printPicture, copy: copyImage, paste,
         pin: () => canvas.current && window.snap.pinImage(shown().toDataURL('image/png')), wallpaper: setWallpaper,
         folder: () => window.snap.trayMenu('library'), settings: () => window.snap.trayMenu('settings'),
         grid: () => setGrid(!grid), fit, actual: () => setZoom(1), recent: () => setShowRecent(!showRecent), undo, redo, help,
@@ -1146,7 +1162,7 @@ export default function Editor() {
     e.preventDefault()
     e.stopPropagation()
   }
-  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash(`Picture selected – Ctrl+C copies it, Ctrl+X cuts it${canDelete ? ', Del deletes it' : ''}`))
+  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash(`Picture selected – Ctrl+C copies it, Ctrl+X cuts it, Ctrl+V replaces it${canDelete ? ', Del deletes it' : ''}`))
   // built at render time, so the actions see the selection the right-click made
   const menuItems: MenuItem[] = !menu
     ? []
@@ -1397,10 +1413,10 @@ export default function Editor() {
   // what the generic tiles picture: the tool, or under Select the selection's kind; none for tools without colour
   const quickKind: Kind | Tool | 'none' =
     tool !== 'select' ? (['blur', 'crop', 'ocr', 'spotlight', 'fill', 'eraser'].includes(tool) ? 'none' : tool)
-    : selOps.length && selOps.every((o) => o.kind === selOps[0].kind) ? (['blur', 'spotlight'].includes(selOps[0].kind) ? 'none' : selOps[0].kind) : selOps.length ? 'rect' : 'none'
+    : selOps.length && selOps.every((o) => o.kind === selOps[0].kind) ? (['blur', 'spotlight', 'image'].includes(selOps[0].kind) ? 'none' : selOps[0].kind) : selOps.length ? 'rect' : 'none'
   // controls a tool ignores: blur, crop and grab text use no colour, size or opacity; spotlight only opacity
   const panelKinds: string[] = tool === 'select' ? [...new Set(selOps.map((o) => o.kind))] : [tool]
-  const noColor = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'spotlight', 'crop', 'ocr', 'measure', 'eraser'].includes(k) || (k === 'fill' && clear))
+  const noColor = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'spotlight', 'image', 'crop', 'ocr', 'measure', 'eraser'].includes(k) || (k === 'fill' && clear))
   const noOpacity = panelKinds.length > 0 && panelKinds.every((k) => ['blur', 'crop', 'ocr', 'measure', 'fill', 'eraser'].includes(k))
   const showRedact = (tool === 'blur' && !selOps.length) || selOps.some((o) => o.kind === 'blur')
   const redactOf = selOps.find((o) => o.kind === 'blur')?.mode ?? (selOps.some((o) => o.kind === 'blur') ? 'pixel' : style.redact)

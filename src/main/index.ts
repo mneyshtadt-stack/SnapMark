@@ -1510,20 +1510,26 @@ ipcMain.handle('choose-library', async () => {
   saveConfig()
   return { library: LIBRARY, libraryLabel: folderLabel(LIBRARY) }
 })
-let editorClip: Electron.NativeImage | null = null // what an editor last copied: Ctrl+V then pastes its objects, not that picture
-ipcMain.handle('copy', (_e, dataUrl: string) => {
-  editorClip = nativeImage.createFromDataURL(dataUrl)
-  return copyPng(editorClip.toPNG())
+// marks last copied in SnapForge (JSON, shared by its windows) and the picture that went to the clipboard with them:
+// while that picture is still there, Ctrl+V pastes the marks and not the picture
+let editorClip: Electron.NativeImage | null = null
+let editorOps = '[]'
+ipcMain.handle('copy', (_e, dataUrl: string, ops?: string) => {
+  const image = nativeImage.createFromDataURL(dataUrl)
+  editorClip = ops ? image : null
+  if (ops) editorOps = String(ops)
+  return copyPng(image.toPNG())
 })
-/** The clipboard's picture as a data URL, or null when there is none or an editor copied it itself. */
+/** The clipboard's picture as a data URL (null when there is none, or it only stands for copied marks), and the copied marks. */
 ipcMain.handle('clipboard-image', async () => {
+  const none = { image: null, ops: editorOps }
   const item = (await clipboard.read())[0]
   const type = item?.types.find((t) => t.startsWith('image/'))
-  if (!type) return null
+  if (!type) return none
   const image = nativeImage.createFromBuffer(Buffer.from(await ((await item.getType(type)) as Blob).arrayBuffer()))
-  if (image.isEmpty()) return null
+  if (image.isEmpty()) return none
   const own = editorClip && image.getSize().width === editorClip.getSize().width && image.getSize().height === editorClip.getSize().height && image.toBitmap().equals(editorClip.toBitmap())
-  return own ? null : image.toDataURL()
+  return own ? none : { image: image.toDataURL(), ops: '[]' }
 })
 // a file dropped on an editor opens in a new editor window (the open dialog's file types)
 ipcMain.handle('open-file', (_e, file: unknown) => {
