@@ -31,9 +31,9 @@ type Page = { y: number; h: number } // a PDF page in the picture (image px)
 type Start = { dataUrl: string; path: string; ops?: unknown; auto?: boolean; pages?: Page[]; view?: boolean }
 type Drag =
   | { mode: 'move'; x0: number; y0: number; start: Snapshot; moved: boolean }
-  | { mode: 'resize'; handle: string; x0: number; y0: number; start: Snapshot; orig: Op; frame: Box; moved: boolean }
+  | { mode: 'resize'; handle: string; x0: number; y0: number; start: Snapshot; orig: Op; frame: Box; moved: boolean; lifted?: boolean }
   | { mode: 'bend'; start: Snapshot; orig: Op; moved: boolean }
-  | { mode: 'rotate'; start: Snapshot; orig: Op; cx: number; cy: number; moved: boolean }
+  | { mode: 'rotate'; start: Snapshot; orig: Op; cx: number; cy: number; moved: boolean; lifted?: boolean }
   | { mode: 'marquee'; x0: number; y0: number; keep: number[] }
 
 const I = (d: ReactNode) => (
@@ -298,6 +298,15 @@ const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]
 
 /** All white: a new picture, or what is left after cutting the whole picture. */
 const isBlank = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.every((v) => v === 255)
+
+/** A white picture of the same size. */
+function blankLike(c: HTMLCanvasElement) {
+  const blank = toCanvas(c, c.width, c.height)
+  const g = blank.getContext('2d')!
+  g.fillStyle = '#fff'
+  g.fillRect(0, 0, blank.width, blank.height)
+  return blank
+}
 
 /** Decodes the pictures inside the ops, so they can be drawn at once; drops ops whose picture is damaged. */
 async function withPictures(ops: Op[]) {
@@ -612,10 +621,7 @@ export default function Editor() {
     if (!base) return
     await copyImage()
     if (!unchanged()) return
-    const blank = toCanvas(base, base.width, base.height)
-    const g = blank.getContext('2d')!
-    g.fillStyle = '#fff'
-    g.fillRect(0, 0, blank.width, blank.height)
+    const blank = blankLike(base)
     cutBlank.current = blank
     commit(blank, [])
     select([])
@@ -1162,7 +1168,7 @@ export default function Editor() {
     e.preventDefault()
     e.stopPropagation()
   }
-  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash(`Picture selected – Ctrl+C copies it, Ctrl+X cuts it, Ctrl+V replaces it${canDelete ? ', Del deletes it' : ''}`))
+  const selectAll = () => (setTool('select'), select(ops.map((_, j) => j)), setWhole(true), flash(`Picture selected – drag a corner to resize it. Ctrl+C copies, Ctrl+X cuts, Ctrl+V replaces${canDelete ? ', Del deletes' : ''}`))
   // built at render time, so the actions see the selection the right-click made
   const menuItems: MenuItem[] = !menu
     ? []
@@ -1269,17 +1275,32 @@ export default function Editor() {
     })
   }
 
+  /** The selected whole picture (Ctrl+A), with its marks, becomes an object on a white picture of the same size, as in Paint. */
+  const liftPicture = (): { start: Snapshot; orig: Op } => {
+    const flat = flatten(base!, ops)
+    const img = flat.toDataURL('image/png')
+    pictures.set(img, flat)
+    const orig: Op = { kind: 'image', color: style.color, width: style.width, pts: [0, 0, flat.width, flat.height], img }
+    const blank = blankLike(flat)
+    cutBlank.current = blank // deleting the object must not auto-save an empty picture over the capture
+    commit(blank, [orig])
+    setSel([0])
+    setWhole(false)
+    setViewing(false)
+    return { start: { base: blank, ops: [orig] }, orig }
+  }
   const startHandle = (e: React.PointerEvent, handle: string) => {
-    if (e.button !== 0 || sel.length !== 1) return
+    if (e.button !== 0 || (!whole && sel.length !== 1)) return
     e.stopPropagation()
-    e.currentTarget.setPointerCapture(e.pointerId)
+    ;(whole ? canvas.current! : e.currentTarget).setPointerCapture(e.pointerId) // the whole picture's handles are replaced by the object's
     const [x, y] = pos(e)
-    const orig = ops[sel[0]]
-    if (handle === 'bend') drag.current = { mode: 'bend', start: snapshot(), orig, moved: false }
+    const lifted = whole
+    const { start, orig } = whole ? liftPicture() : { start: snapshot(), orig: ops[sel[0]] }
+    if (handle === 'bend') drag.current = { mode: 'bend', start, orig, moved: false }
     else if (handle === 'rotate') {
       const [fx, fy, fw, fh] = frame(ctx(), orig)
-      drag.current = { mode: 'rotate', start: snapshot(), orig, cx: fx + fw / 2, cy: fy + fh / 2, moved: false }
-    } else drag.current = { mode: 'resize', handle, x0: x, y0: y, start: snapshot(), orig, frame: frame(ctx(), orig), moved: false }
+      drag.current = { mode: 'rotate', start, orig, cx: fx + fw / 2, cy: fy + fh / 2, moved: false, lifted }
+    } else drag.current = { mode: 'resize', handle, x0: x, y0: y, start, orig, frame: frame(ctx(), orig), moved: false, lifted }
   }
 
   const onMove = (e: React.PointerEvent) => {
@@ -1342,6 +1363,8 @@ export default function Editor() {
           return fx < m[0] + m[2] && fx + fw > m[0] && fy < m[1] + m[3] && fy + fh > m[1] ? [i] : []
         })
         select([...new Set([...d.keep, ...inside])])
+      } else if ('lifted' in d && d.lifted) {
+        if (!d.moved) undo() // only clicked; else lifting it was the undo step
       } else if (d.moved) {
         setPast((p) => [...p, d.start])
         setFuture([])
@@ -1669,7 +1692,7 @@ export default function Editor() {
                 const line = 'rgba(128,128,128,.45) 1px, transparent 1px'
                 return <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ backgroundImage: `linear-gradient(to right, ${line}), linear-gradient(to bottom, ${line})`, backgroundSize: `${step * k}px ${step * k}px` }} />
               })()}
-              {whole && <div className="pointer-events-none absolute inset-0 bg-accent/10 outline-2 outline-offset-2 outline-dashed outline-accent" />}
+              {whole && <div className="pointer-events-none absolute inset-0 bg-accent/10" />}
               {measure && (
                 <svg className="pointer-events-none absolute inset-0 overflow-visible" width="100%" height="100%" aria-hidden="true">
                   <line x1={measure[0] * k} y1={measure[1] * k} x2={measure[2] * k} y2={measure[3] * k} stroke="#fff" strokeWidth="3" />
@@ -1683,11 +1706,11 @@ export default function Editor() {
                   {Math.round(Math.hypot(measure[2] - measure[0], measure[3] - measure[1]))} px · {Math.abs(measure[2] - measure[0])} × {Math.abs(measure[3] - measure[1])}
                 </span>
               )}
-              {c2 && !text && sel.map((i) => {
-                const o = ops[i]
+              {c2 && !text && (whole && base ? [-1, ...sel] : sel).map((i) => {
+                const o: Op = i < 0 ? { ...DEFAULT_OP, kind: 'image', pts: [0, 0, base!.width, base!.height] } : ops[i] // -1: the whole picture
                 if (!o) return null
                 const f = frame(c2, o)
-                const handles = selOps.length === 1
+                const handles = whole ? i < 0 : selOps.length === 1
                 return (
                   <div
                     key={i}

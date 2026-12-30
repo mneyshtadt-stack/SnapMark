@@ -617,6 +617,24 @@ await step('paste a picture on top', async () => {
   await key('z', CTRL); await key('z', CTRL)
 })
 
+await step('resize the whole picture', async () => {
+  await reset()
+  const before = await ev('__sum()')
+  const handle = (i) => ev(`(() => { const r = [...document.querySelectorAll('[class*="h-2.5 w-2.5"]')][${i}].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()`)
+  await key('a', CTRL); await sleep(100)
+  check('Ctrl+A: the picture has 8 handles', (await ev(`document.querySelectorAll('[class*="h-2.5 w-2.5"]').length`)) === 8)
+  const se = await handle(4)
+  await clickC(se); await sleep(100)
+  check('whole picture: a click on a handle changes nothing', (await S()).ops.length === 0 && (await ev('__sum()')) === before)
+  await key('a', CTRL); await sleep(100)
+  const from = await handle(4), to = await at(400, 250), edge = await at(800, 500)
+  await dragC(from, [from[0] - (edge[0] - to[0]), from[1] - (edge[1] - to[1])]); await sleep(100)
+  const s = await S(), p = s.ops[0]?.pts ?? []
+  check('whole picture: a corner makes it smaller on white, same proportions', s.w === 800 && s.h === 500 && s.ops.length === 1 && Math.abs(p[2] - 400) < 6 && Math.abs(p[3] - p[2] / 1.6) < 1 && p[0] === 0 && (await ev('__px(700, 450)')).join() === '255,255,255,255', p)
+  await key('z', CTRL)
+  check('whole picture: one undo brings it back', (await S()).ops.length === 0 && (await ev('__sum()')) === before)
+})
+
 await step('crop cut', async () => {
   await key('x')
   await panel('Crop')

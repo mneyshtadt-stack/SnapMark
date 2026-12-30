@@ -245,6 +245,7 @@ Today every annotation is drawn onto the image in order and can only be undone; 
 - [PARTIAL] Manipulate multiple selections (move, restyle, arrange, copy, delete together); grouping is planned.
 - [PLANNED] Reuse styles and annotations.
 - [AVAILABLE] Copy and paste annotations (Ctrl+C, Ctrl+V, Ctrl+D duplicate; also between SnapForge windows).
+- [AVAILABLE] Resize or rotate the whole picture on its canvas (Ctrl+A, then drag a handle; 2.15.27), as in Paint: the space around it is white.
 - [AVAILABLE] Paste a picture on top of the open one (Ctrl+V, 2.15.26): a Picture object to move, resize (corners keep its proportions), rotate, fade and reorder. On an empty picture, or after Ctrl+A, it replaces the picture.
 - [AVAILABLE] Undo and redo (Ctrl+Z, Ctrl+Y).
 

@@ -1,6 +1,9 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.26:**
+**New in 2.15.27:**
+- **Resize the selected picture, as in Paint.** Press Ctrl+A in SnapForge and drag a corner to make the picture smaller on a white background, a side to stretch it, or the round handle to rotate it. Then drag it where you want. One Ctrl+Z brings the original back.
+
+**2.15.26:**
 - **Put one picture on top of another.** Copy a picture and press Ctrl+V in SnapForge: it lands on the open picture as an object you can move, resize, rotate, fade and put in front or behind. It stays movable when you reopen the capture. Before, Ctrl+V replaced the open picture; to do that, press Ctrl+A first.
 - **Copy image pastes into another picture.** A picture copied with SnapForge's own Copy image could not be pasted in SnapForge.
 
