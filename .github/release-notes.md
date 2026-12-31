@@ -1,6 +1,10 @@
 A fast, free screen capture and annotation tool for Windows.
 
-**New in 2.15.27:**
+**New in 2.15.28:**
+- **Open SVG files.** File › Open, drag it in, or Open with › SnapForge. An SVG opens as a picture to mark up; small icons are enlarged and stay sharp, and see-through backgrounds stay see-through. Scripts and links inside the file are ignored, and the SVG itself is never changed.
+- **Fixed:** in a small window, the message shown after Ctrl+A could cover the corner you drag to resize the picture.
+
+**2.15.27:**
 - **Resize the selected picture, as in Paint.** Press Ctrl+A in SnapForge and drag a corner to make the picture smaller on a white background, a side to stretch it, or the round handle to rotate it. Then drag it where you want. One Ctrl+Z brings the original back.
 
 **2.15.26:**

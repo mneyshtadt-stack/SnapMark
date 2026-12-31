@@ -1216,10 +1216,41 @@ async function openInEditor(file: string, view = false, fresh = false) {
     if (pdf.layout.pages.length < pdf.total) notify(`Opened pages 1–${pdf.layout.pages.length} of ${pdf.total} of ${basename(file)}.`)
     return openEditor(pdf.image, file, undefined, pdf.layout)
   }
-  let image = nativeImage.createFromPath(file)
-  if (image.isEmpty()) image = nativeImage.createFromBuffer((await decodeWithWindows(file)) ?? Buffer.alloc(0))
+  let image = /\.svg$/i.test(file) ? await renderSvg(file) : nativeImage.createFromPath(file)
+  if (image.isEmpty() && !/\.svg$/i.test(file)) image = nativeImage.createFromBuffer((await decodeWithWindows(file)) ?? Buffer.alloc(0))
   if (image.isEmpty()) return notify(`SnapMark can't open ${basename(file)}.`)
   openEditor(image, file, undefined, undefined, view, fresh)
+}
+/** An SVG as a picture, drawn by Chromium in a hidden page. As an <img> its scripts don't run and it can't load anything
+ *  from the disk or the internet. Small ones (icons) are drawn 1024 px large, so they stay sharp; empty when it can't be drawn. */
+async function renderSvg(file: string) {
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
+  let timer: NodeJS.Timeout | undefined
+  try {
+    const src = `data:image/svg+xml;base64,${fs.readFileSync(file).toString('base64')}`
+    await win.loadURL('about:blank')
+    const drawn = win.webContents.executeJavaScript(`new Promise((done, fail) => {
+      const img = new Image()
+      img.onerror = () => fail(new Error('Not an SVG'))
+      img.onload = () => {
+        const w = img.naturalWidth || 300, h = img.naturalHeight || 150
+        const k = Math.min(Math.max(1, 1024 / Math.max(w, h)), Math.sqrt(40e6 / (w * h)), 16000 / Math.max(w, h))
+        const c = document.createElement('canvas')
+        c.width = Math.max(1, Math.round(w * k))
+        c.height = Math.max(1, Math.round(h * k))
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+        done(c.toDataURL('image/png'))
+      }
+      img.src = ${JSON.stringify(src)}
+    })`) as Promise<string>
+    const late = new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error('Too slow')), 20000)))
+    return nativeImage.createFromDataURL(await Promise.race([drawn, late]))
+  } catch {
+    return nativeImage.createEmpty()
+  } finally {
+    clearTimeout(timer)
+    win.destroy()
+  }
 }
 // A PDF as one picture of its pages under each other, drawn by Windows' own PDF renderer (Windows.Data.Pdf). It prints
 // a line "y height widthPt heightPt" for each page it drew and "of N" for the page count.
@@ -1410,7 +1441,7 @@ function makeForgeShortcuts() {
 // Explorer's right-click › Open with › SnapForge for pictures and projects. Per user (HKCU), written at start so quick
 // updates and moved installs get it too; the uninstaller removes it (build/installer.nsh).
 const OPEN_WITH = 'HKCU\\Software\\Classes\\SnapMark.Edit'
-const PICTURE_TYPES = ['.png', '.jpg', '.jpeg', '.jpe', '.jfif', '.bmp', '.dib', '.gif', '.tif', '.tiff', '.ico', '.webp', '.heic', '.heif', '.avif']
+const PICTURE_TYPES = ['.png', '.jpg', '.jpeg', '.jpe', '.jfif', '.bmp', '.dib', '.gif', '.tif', '.tiff', '.ico', '.webp', '.heic', '.heif', '.avif', '.svg']
 const OPEN_WITH_TYPES = [...PICTURE_TYPES, '.pdf', '.snapforge']
 function registerOpenWith() {
   if (!app.isPackaged || TEST_PROFILE) return

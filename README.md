@@ -47,7 +47,7 @@ A **full image editor**, not just a markup layer: 18 tools, AI background remova
 
 <p align="center"><img src="docs/snapforge-editor.png" width="860" alt="SnapForge with a report marked up: a numbered step, a red box round the title, a yellow highlight, a blue callout and an arrow, with the tool bar on the left and arrow settings on the right"></p>
 
-SnapForge has its own Start menu entry and desktop shortcut, so you can use it as an everyday image editor. Open a PNG, JPG, BMP, GIF, TIFF, WebP or a PDF with **File › Open** (Ctrl+O), drag it onto the window, or right-click it in File Explorer › Open with › SnapForge, or start from a blank canvas (Ctrl+N). A picture opened from File Explorer starts in view mode: step through the folder with ← and →, and double-click to edit. Mark up a PDF and **Save as › PDF** to get a marked-up copy with the same pages.
+SnapForge has its own Start menu entry and desktop shortcut, so you can use it as an everyday image editor. Open a PNG, JPG, BMP, GIF, TIFF, WebP, SVG or a PDF with **File › Open** (Ctrl+O), drag it onto the window, or right-click it in File Explorer › Open with › SnapForge, or start from a blank canvas (Ctrl+N). A picture opened from File Explorer starts in view mode: step through the folder with ← and →, and double-click to edit. Mark up a PDF and **Save as › PDF** to get a marked-up copy with the same pages.
 
 - **Annotate.** Arrows (curved, two heads, shadow), text in any font, callouts in six shapes, numbered steps that count themselves, stamps, highlight, magnify and spotlight.
 - **Paint and draw.** Pen, fill and eraser, rectangles, ellipses, lines and 14 more shapes (stars, arrows, heart, lightning), an eyedropper in every colour palette, a measuring tool and gridlines.

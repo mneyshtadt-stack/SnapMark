@@ -1781,10 +1781,11 @@ export default function Editor() {
         </div>
           {/* one place for every message: above the zoom bar, with Undo after something was removed */}
           {note && (
-            <div role="status" className="pop-in absolute bottom-[72px] left-1/2 z-40 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-3 rounded-lg bg-[#1b1f24]/95 py-2 pr-2 pl-4 text-sm text-white shadow-lg">
+            // clicks go through it, and with the whole picture selected it sits on the zoom bar: it covered the corner to drag
+            <div role="status" className={`pop-in pointer-events-none absolute ${whole ? 'bottom-4' : 'bottom-[72px]'} left-1/2 z-40 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-3 rounded-lg bg-[#1b1f24]/95 py-2 pr-2 pl-4 text-sm text-white shadow-lg`}>
               <span className={`truncate ${note.error ? 'text-[#ffb4ab]' : ''}`}>{note.text}</span>
               {note.undo && (
-                <button className="h-7 shrink-0 rounded-lg px-2.5 font-semibold text-[#9cc2ff] hover:bg-white/10" onClick={() => (undo(), setNote(null))}>Undo</button>
+                <button className="pointer-events-auto h-7 shrink-0 rounded-lg px-2.5 font-semibold text-[#9cc2ff] hover:bg-white/10" onClick={() => (undo(), setNote(null))}>Undo</button>
               )}
               {!note.undo && <span className="w-2" />}
             </div>

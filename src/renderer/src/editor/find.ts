@@ -75,7 +75,7 @@ export const FEATURES: Feature[] = [
   I('Beautify (background, padding, rounded corners)', 'Apply background', 'beautify pretty background padding rounded corners gradient slides', 'Image tab › Beautify'),
   C('Grab all text in the picture (OCR)', 'grabAll', 'grab text ocr whole image all copy text read', 'Image tab › Grab text from the whole image'),
   // commands
-  C('Open a picture', 'open', 'open file load image picture browse', 'File › Open… · Ctrl+O'),
+  C('Open a picture', 'open', 'open file load image picture browse svg vector logo icon', 'File › Open… · Ctrl+O'),
   C('Mark up a PDF', 'open', 'pdf document mark up annotate sign open', 'File › Open… › your PDF · Ctrl+O'),
   C('New blank picture', 'new', 'new blank empty canvas start', 'File › New · Ctrl+N'),
   C('Save', 'save', 'save store keep', 'Top bar › Save · Ctrl+S'),
